@@ -58,6 +58,9 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 		return d, err
 	}
 	add("Contato com o patchd", pass(a.now().Sub(e.LastSeen) <= deliveryFresh), "último em "+a.stamp(e.LastSeen))
+	if err := a.domainItem(ctx, o, e.ID, add); err != nil {
+		return d, err
+	}
 	if err := a.updatesItem(ctx, e.ID, add); err != nil {
 		return d, err
 	}
@@ -190,6 +193,39 @@ func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.In
 		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+image.Edition)
 	default:
 		add("Sistema", provision.Pass, system)
+	}
+	return nil
+}
+
+// domainItem: o computador está no domínio que a imagem pede. Quem sabe é o último diagnóstico dele.
+func (a *api) domainItem(ctx context.Context, o provision.Order, id string, add func(string, string, string)) error {
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == o.ImageID })
+	if i < 0 || images[i].Answer.Domain == "" {
+		return nil
+	}
+	const label = "Domínio"
+	want := images[i].Answer.Domain
+	l, err := a.store.Diagnostics(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(l) == 0 || l[0].Data.Domain == nil {
+		add(label, provision.NotSeen, "faça o diagnóstico do computador para conferir se ele está no "+want)
+		return nil
+	}
+	switch d := l[0].Data.Domain; {
+	case !d.Joined:
+		add(label, provision.Pending, "fora do domínio; a imagem pede o "+want)
+	case !strings.EqualFold(d.Name, want):
+		add(label, provision.Pending, "no domínio "+d.Name+"; a imagem pede o "+want)
+	case d.SecureChannel != nil && !*d.SecureChannel:
+		add(label, provision.Pending, "no domínio "+d.Name+", e o controlador não o reconhece")
+	default:
+		add(label, provision.Pass, d.Name)
 	}
 	return nil
 }
@@ -532,7 +568,7 @@ func init() {
 <div class="card"><h2>Conferência</h2><div class="tabela"><table><thead><tr><th>O que</th><th>Resultado</th><th>O que se viu</th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Label}}</td><td class="nowrap"><span class="nivel-pill {{.Class}}">{{.Result}}</span></td><td class="col-texto">{{if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>
 <div class="card"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
-{{if .Done}}<div class="card"><h2>Roteiro da casa</h2><dl class="dados">{{range .Done}}<dt>{{.Step}}</dt><dd>{{.Who}}</dd>{{end}}</dl></div>{{end}}
+{{if .Done}}<div class="card{{if and .Steps .CanTick}} so-papel{{end}}"><h2>Roteiro da casa</h2><dl class="dados">{{range .Done}}<dt>{{.Step}}</dt><dd>{{.Who}}</dd>{{end}}</dl></div>{{end}}
 {{if and .Steps .CanTick}}<div class="so-tela">{{template "prov-roteiro" .}}</div>{{end}}
 {{with .D.Terms}}<div class="card" id="termo"><h2>Termo de responsabilidade</h2><p class="help-texto">{{.}}</p></div>{{end}}
 <div class="assinaturas"><p>Entregue por<span>{{if .Delivered}}{{.D.By}}{{end}}</span></p><p>Recebido por<span>{{if .Delivered}}{{.D.To}}{{end}}</span></p><p>Data<span></span></p></div>

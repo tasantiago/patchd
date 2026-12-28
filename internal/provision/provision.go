@@ -132,6 +132,8 @@ type Answer struct {
 	Keyboard string `json:"teclado,omitempty"` // Windows: "0416:00010416"
 	Account  string `json:"conta,omitempty"`   // a conta local de administrador; vazio: o instalador pergunta
 	KMS      bool   `json:"kms,omitempty"`     // Windows: a chave pública da edição, para quem ativa por volume
+	Domain   string `json:"dominio,omitempty"` // Windows: o domínio em que o computador entra ("exemplo.local"); vazio: quem põe é o técnico
+	Unit     string `json:"ou,omitempty"`      // e em que unidade organizacional ("OU=Computadores,DC=exemplo,DC=local"); vazio: a de sempre
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)

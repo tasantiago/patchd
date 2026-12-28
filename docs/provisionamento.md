@@ -130,6 +130,11 @@ senha da conta local. Se a série não for a da ficha, a instalação **para ant
 outra vez, só existe para a ficha que tem a série, e só vale para o computador de **um disco só**: com dois, a instalação para e avisa.
 No Windows, também para se o computador ligou no modo antigo (BIOS ou *Legacy*): as partições são as do UEFI.
 
+**Nenhum disco aparece.** Nos computadores com o disco atrás do Intel VMD ou RST, o instalador do Windows não o enxerga sem o driver do fabricante: a conferência
+para e diz isso. Há dois caminhos: na configuração da placa, mudar VMD, RST ou RAID para **AHCI** (ou NVMe); ou baixar o driver no site do fabricante, extrair, e
+pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também
+para o Windows instalado. O mesmo vale para a placa de rede que o Windows não conhece.
+
 **A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
 [troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
 sem senha.
@@ -145,7 +150,27 @@ chave gravada na placa pelo fabricante; no computador que não tem uma, o instal
 cancelar a ficha e desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
 
-O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
+### Entrar no domínio (Windows)
+
+O pen drive põe o computador no domínio **sem levar a senha de ninguém** que possa criar computadores no Active Directory. Quem faz isso é o `djoin`, o
+ingresso *offline* da Microsoft:
+
+1. Na imagem, em Provisionamento › **Imagens**, escreva o **domínio** (`exemplo.local`) e, se quiser, a **unidade organizacional**.
+2. Na ficha autorizada, o quadro do pen drive mostra o comando pronto. Rode-o num computador do domínio, com a conta de quem pode criar computadores nele:
+
+   ```
+   djoin /provision /domain exemplo.local /machine PC-041200 /machineou "OU=Computadores,DC=exemplo,DC=local" /reuse /savefile PC-041200.txt
+   ```
+
+3. Escolha o `PC-041200.txt` no mesmo quadro e baixe o pacote. O patchd confere se ele é daquele computador e daquele domínio, e não guarda cópia.
+
+- O arquivo tem a **senha inicial da conta daquele computador**, e nada mais: guarde-o como o pen drive. Ele sai do pen drive depois de usado, e no fim da
+  instalação o computador troca essa senha no controlador. Sem o controlador por perto nessa hora, o Windows a troca sozinho, em até 30 dias.
+- O `/reuse` aproveita a conta que já existe com aquele nome, o que é comum ao formatar. Se um **outro** computador ainda usa esse nome, ele sai do domínio.
+- O arquivo serve **uma vez**: para refazer a instalação, rode o comando de novo e baixe outro pacote.
+- Sem rede até o controlador, o computador entra no domínio do mesmo jeito, mas a primeira entrada com uma conta do domínio precisa dele.
+- Sem o arquivo, pôr no domínio continua sendo um passo do técnico, e pode ficar no [roteiro da casa](#o-roteiro-da-casa).
+- Na conferência da entrega aparece **Domínio**, com o que o último diagnóstico do computador viu: em qual ele está, e se o controlador o reconhece.
 
 ### Acompanhar a instalação
 
@@ -233,6 +258,16 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 
 *Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
 
+### A bancada
+
+**Provisionamento › Bancada** põe todos os computadores em andamento numa tela só, cada um na coluna do ponto em que está: falta autorizar, pode formatar,
+instalando, conferir e entregar, e os entregues de hoje. O que precisa de alguém vem primeiro, com o motivo: a autorização que venceu, a instalação há mais de 3
+horas sem sinal, o pen drive ligado no computador errado, a ficha esperando há mais de 3 dias. A página se atualiza a cada minuto; o **Modo TV** serve para a
+tela da oficina.
+
+Embaixo, **Quanto tempo leva**: a mediana dos últimos 90 dias, da ficha à autorização, da autorização à volta e da volta à entrega. É por aí que se vê onde o
+trabalho espera.
+
 ## 8. Acompanhar pelo Telegram
 
 **No canal**, cada computador tem uma mensagem só, que se atualiza no lugar: falta autorizar, pode formatar até quando, entregue. Quando ele **volta**, sai uma
@@ -242,7 +277,7 @@ quem já escolheu os avisos do canal o marca em Configuração › Parâmetros �
 
 **No robô**:
 
-- `/fichas` lista os computadores em andamento; `/fichas 41200` abre um, pelo tombo, pela série ou pelo nome;
+- `/fichas` lista os computadores em andamento, com o que pede atenção no alto; `/fichas 41200` abre um, pelo tombo, pela série ou pelo nome;
 - na que falta autorizar, os avisos das conferências e **Autorizar a formatação**, por 3 dias, com o código do autenticador;
 - na autorizada, **Desfazer a autorização**, com o porquê;
 - na que voltou, a conferência inteira e **Registrar a entrega**: escreva quem recebeu, e o código. Dá para fazer do lado da mesa da pessoa. O relatório para

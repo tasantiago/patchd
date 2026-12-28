@@ -100,6 +100,7 @@ for d in /sys/block/*; do
   case $(readlink -f "$d") in */usb[0-9]*) continue ;; esac
   N=$((N + 1)); DISCO=/dev/$n
 done
+[ "$N" = 0 ] && { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "O INSTALADOR NAO ENXERGA NENHUM DISCO INTERNO." "Na configuracao da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe). O disco pode tambem estar com defeito."; }
 [ "$N" = 1 ] || { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
 echo "$DISCO" > /tmp/patchd-disco
 comeca

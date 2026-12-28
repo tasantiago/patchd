@@ -4,13 +4,17 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
@@ -295,5 +299,107 @@ func TestPenDriveDoLinux(t *testing.T) {
 				t.Errorf("token: %+v", l)
 			}
 		})
+	}
+}
+
+func arquivoDoDjoin(computador, dominio string) []byte {
+	em16 := func(s string) (b []byte) {
+		for _, u := range utf16.Encode([]rune(s)) {
+			b = append(b, byte(u), byte(u>>8))
+		}
+		return append(b, 0, 0)
+	}
+	raw := append(append(bytes.Repeat([]byte{1}, 200), em16(dominio)...), em16(computador)...)
+	return append([]byte{0xff, 0xfe}, em16(base64.StdEncoding.EncodeToString(raw))...)
+}
+
+// O domínio: a imagem diz qual, a ficha dá o comando, e o arquivo do djoin só entra no pacote do computador dele.
+func TestPenDriveNoDominio(t *testing.T) {
+	ctx := context.Background()
+	h, st, log := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo patchd-registro.json"})), "v0.90.0"))
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	parqueDeProvisionamento(t, st)
+	n := navegador{t, h}
+	img := imagemWindows()
+	for _, c := range [][3]string{{"exemplo", "", "por extenso"}, {"", "OU=X", "diga o domínio"}, {"exemplo.local", "Sala 1", "como no Active Directory"}} {
+		img.Set("dominio", c[0])
+		img.Set("ou", c[1])
+		if code, loc, b := n.manda(sessaoAdmin, "/painel/imagens", img); code == http.StatusSeeOther && !strings.Contains(loc, c[2]) || code != http.StatusSeeOther && !strings.Contains(b, c[2]) {
+			t.Errorf("%v: %d %s %s", c, code, loc, b)
+		}
+	}
+	img.Set("dominio", "Exemplo.local")
+	img.Set("ou", "OU=Sala 1,DC=exemplo,DC=local")
+	if c, loc, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther || !strings.Contains(loc, "feito") {
+		t.Fatalf("imagem: %d %s %s", c, loc, b)
+	}
+	p := n.fichaPronta(url.Values{"maquina": {"PC-041200"}, "tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	if c, loc := n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}}); c != http.StatusSeeOther || !strings.Contains(loc, "feito") {
+		t.Fatalf("autorizar: %d %s", c, loc)
+	}
+	n.tem("a ficha", n.ver(sessaoN1, p), "djoin /provision /domain exemplo.local /machine PC-041200 /machineou &#34;OU=Sala 1,DC=exemplo,DC=local&#34; /reuse /savefile PC-041200.txt", `enctype="multipart/form-data"`, `type="file"`)
+	baixa := func(arquivo []byte) (int, string, []byte) {
+		t.Helper()
+		var b bytes.Buffer
+		m := multipart.NewWriter(&b)
+		_ = m.WriteField("disco", "escolher")
+		if arquivo != nil {
+			f, err := m.CreateFormFile("dominio", "PC-041200.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = f.Write(arquivo)
+		}
+		_ = m.Close()
+		r := httptest.NewRequest("POST", p+"/pendrive", &b)
+		r.Header.Set("Content-Type", m.FormDataContentType())
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoN1})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		loc, _ := url.QueryUnescape(w.Header().Get("Location"))
+		return w.Code, loc, w.Body.Bytes()
+	}
+	for nome, c := range map[string]struct {
+		arquivo []byte
+		diz     string
+	}{"outro computador": {arquivoDoDjoin("PC-041201", "exemplo.local"), "de outro computador"}, "outro domínio": {arquivoDoDjoin("PC-041200", "outro.local"), "de outro domínio"}, "outra coisa": {[]byte("oi"), "não é o que o djoin grava"}} {
+		if code, loc, _ := baixa(c.arquivo); code != http.StatusSeeOther || !strings.Contains(loc, c.diz) {
+			t.Errorf("%s: %d %s", nome, code, loc)
+		}
+	}
+	if code, _, _ := baixa(bytes.Repeat([]byte("A"), 1<<20)); code != http.StatusBadRequest {
+		t.Errorf("grande demais: %d", code)
+	}
+	if l, _ := st.EnrollmentTokens(ctx); len(l) != 0 {
+		t.Errorf("uma recusa criou token: %+v", l)
+	}
+	code, _, corpo := baixa(nil)
+	if code != http.StatusOK || dentroDoZip(t, corpo)["patchd/dominio.txt"] != "" {
+		t.Errorf("sem o arquivo: %d", code)
+	}
+	bom := arquivoDoDjoin("PC-041200", "exemplo.local")
+	code, _, corpo = baixa(bom)
+	if code != http.StatusOK {
+		t.Fatalf("com o arquivo: %d", code)
+	}
+	if f := dentroDoZip(t, corpo); f["patchd/dominio.txt"] != string(bom) || !strings.Contains(f["patchd/agente.cmd"], "djoin.exe /requestodj") {
+		t.Error("o arquivo não foi no pacote")
+	}
+	trilha, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "provisionamento.pendrive"})
+	if len(trilha) != 2 || !strings.Contains(trilha[0].Detail+trilha[1].Detail, "entra no domínio exemplo.local") {
+		t.Errorf("auditoria: %+v", trilha)
+	}
+	if strings.Contains(log.String(), base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 30))) {
+		t.Error("o arquivo do domínio foi para o log")
+	}
+	// No Linux o pen drive não entra em domínio.
+	deb := imagemWindows()
+	deb.Set("nome", "Debian da casa")
+	deb.Set("sistema", "linux")
+	deb.Set("instalador", string(provision.KindDebian))
+	deb.Set("dominio", "exemplo.local")
+	if code, loc, b := n.manda(sessaoAdmin, "/painel/imagens", deb); !strings.Contains(loc+b, "só põe no domínio o Windows") {
+		t.Errorf("Linux com domínio: %d %s %s", code, loc, b)
 	}
 }

@@ -172,7 +172,7 @@ func TestConferencia(t *testing.T) {
 		"outra série":           {"XYZ", map[string][3]string{"sda": {sata, "0", "1000"}}, "um-disco", "", "ESTE NAO E O COMPUTADOR"},
 		"sem série":             {"", map[string][3]string{"sda": {sata, "0", "1000"}}, "um-disco", "", "Este computador diz: nada"},
 		"dois discos":           {"ABC 1200", map[string][3]string{"sda": {sata, "0", "1000"}, "nvme0n1": {sata, "0", "1000"}}, "um-disco", "", "tem 2 discos internos"},
-		"nenhum disco":          {"ABC 1200", map[string][3]string{"sdb": {usb, "0", "50"}, "sda": {sata, "0", "0"}}, "um-disco", "", "tem 0 discos internos"},
+		"nenhum disco":          {"ABC 1200", map[string][3]string{"sdb": {usb, "0", "50"}, "sda": {sata, "0", "0"}}, "um-disco", "", "NAO ENXERGA NENHUM DISCO"},
 		"vencida":               {"ABC 1200", map[string][3]string{"sda": {sata, "0", "1000"}}, "vencida", "", "VENCEU"},
 		"dois discos, escolher": {"ABC 1200", map[string][3]string{"sda": {sata, "0", "1000"}, "sdb": {sata, "0", "1000"}}, "", "", ""},
 	} {

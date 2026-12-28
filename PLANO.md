@@ -627,8 +627,8 @@ Pedido: *"Agora temos uma ideia básica do módulo de provisionamento, agora evo
 |---|---|---|
 | EV1 | Um pen drive para a bancada inteira: cada computador acha a sua ficha pela série | a fazer |
 | EV2 | A troca: o computador novo vai para o lugar do antigo, com o destino, a pessoa e os programas dele; a entrega compara os dois, e o antigo que continua em uso aparece | **feito** |
-| EV3 | Entrar no domínio pelo pen drive, com o arquivo do `djoin`, sem senha | a fazer |
+| EV3 | Entrar no domínio pelo pen drive, com o arquivo do `djoin`, sem senha de pessoa | **feito** |
 | EV4 | O roteiro da casa: os passos que só a equipe conhece, marcados na ficha com quem fez, cobrados na autorização e na entrega; e o termo de responsabilidade, com os campos preenchidos | **feito** |
-| EV5 | A tela da bancada ao vivo, e o tempo de cada etapa | a fazer |
+| EV5 | A bancada: todos os computadores em andamento numa tela que se atualiza, com o que pede atenção primeiro, o modo TV e o tempo que cada parte leva | **feito** |
 | EV6 | O driver do disco que falta no instalador | a fazer |
 | EV99 | Caça a bugs, testes que faltam e o relatório | a fazer |

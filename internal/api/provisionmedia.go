@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -41,6 +42,8 @@ type mediaView struct {
 	CanWipe bool // só com a série: o pen drive confere o computador antes de apagar
 	Serial  string
 	Account string
+	// A entrada no domínio, quando a imagem diz qual: o comando que cria a conta do computador, e o arquivo que ele grava.
+	Domain, Join, JoinFile string
 }
 
 func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
@@ -48,7 +51,37 @@ func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
 	if agent == nil && problem == "" {
 		return nil
 	}
-	return &mediaView{Kind: image.Kind, Where: mediaWhere[image.Kind], CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+	v := &mediaView{Kind: image.Kind, Where: mediaWhere[image.Kind], CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+	if image.Kind == provision.KindWindows && image.Answer.Domain != "" {
+		v.Domain, v.Join, v.JoinFile = image.Answer.Domain, winmedia.JoinCommand(image.Answer.Domain, image.Answer.Unit, o.Hostname), winmedia.JoinFileName(o.Hostname)
+	}
+	return v
+}
+
+// joinUpload lê o formulário do pen drive e o arquivo do djoin, se veio um. O arquivo não é guardado: vai no pacote, e só. ok falso: já respondeu.
+func joinUpload(w http.ResponseWriter, r *http.Request) (data []byte, ok bool) {
+	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "multipart/form-data" {
+		return nil, parseProvisionForm(w, r)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, winmedia.MaxJoinFile+64<<10)
+	if err := parseUpload(r, winmedia.MaxJoinFile+64<<10); err != nil {
+		http.Error(w, "formulário inválido, ou arquivo grande demais: o do domínio tem poucos KB", http.StatusBadRequest)
+		return nil, false
+	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	f, _, err := r.FormFile("dominio")
+	if errors.Is(err, http.ErrMissingFile) {
+		return nil, true
+	}
+	if err == nil {
+		defer f.Close()
+		data, err = io.ReadAll(io.LimitReader(f, winmedia.MaxJoinFile+1))
+	}
+	if err != nil {
+		http.Error(w, "não deu para ler o arquivo do domínio", http.StatusBadRequest)
+		return nil, false
+	}
+	return data, true
 }
 
 var mediaWhere = map[string]string{
@@ -101,7 +134,11 @@ func (a *api) mediaAgent(image provision.Image) (build func(token string) (data 
 // provisionMediaAction: POST /painel/provisionamento/{id}/pendrive (disco: "escolher" ou "apagar").
 func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	o, ok := a.provisionOrder(w, r)
-	if !ok || !parseProvisionForm(w, r) {
+	if !ok {
+		return
+	}
+	join, ok := joinUpload(w, r)
+	if !ok {
 		return
 	}
 	ctx := r.Context()
@@ -129,7 +166,17 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 		refuse("para apagar o disco sem perguntar, escreva o " + label + " do computador")
 		return
 	}
-	data, name, problem, err := a.mediaKit(ctx, o, image, wipe)
+	if len(join) > 0 {
+		if image.Answer.Domain == "" || image.Kind != provision.KindWindows {
+			refuse("a imagem desta ficha não diz o domínio")
+			return
+		}
+		if err := winmedia.CheckJoinFile(join, o.Hostname, image.Answer.Domain); err != nil {
+			refuse(err.Error())
+			return
+		}
+	}
+	data, name, problem, err := a.mediaKit(ctx, o, image, wipe, join)
 	if err != nil {
 		a.internalError(w, r, "montar o pen drive", err)
 		return
@@ -138,8 +185,8 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 		refuse(problem)
 		return
 	}
-	a.logger.Info("pen drive de instalação baixado", "ficha", o.ID, "username", s.Username, "apaga_o_disco", wipe, "request_id", RequestID(ctx))
-	a.audit(r, s, "provisionamento.pendrive", o.MachineID, texto.Clip(provisionAudit(o)+map[bool]string{true: " · apaga o primeiro disco", false: " · o disco é escolhido na tela"}[wipe], 900))
+	a.logger.Info("pen drive de instalação baixado", "ficha", o.ID, "username", s.Username, "apaga_o_disco", wipe, "dominio", len(join) > 0, "request_id", RequestID(ctx))
+	a.audit(r, s, "provisionamento.pendrive", o.MachineID, texto.Clip(provisionAudit(o)+map[bool]string{true: " · apaga o primeiro disco", false: " · o disco é escolhido na tela"}[wipe]+map[bool]string{true: " · entra no domínio " + image.Answer.Domain}[len(join) > 0], 900))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", fmt.Sprint(data.Len()))
@@ -156,7 +203,7 @@ func mediaNow(o provision.Order, now time.Time) bool {
 func (a *api) stageURL() string { return strings.TrimRight(a.publicURL, "/") + provision.StagePath }
 
 // mediaKit monta o pacote. problem: por que não dá.
-func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool) (data *bytes.Buffer, name, problem string, err error) {
+func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool, join []byte) (data *bytes.Buffer, name, problem string, err error) {
 	build, problem := a.mediaAgent(image)
 	switch {
 	case problem != "":
@@ -192,7 +239,7 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 		}
 		answer.WipeDisk0 = wipe
 		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, Agent: agent, At: now,
-			Signal: a.stageURL(), Token: token, CA: a.agentCA}
+			Signal: a.stageURL(), Token: token, CA: a.agentCA, Join: join, Domain: image.Answer.Domain}
 	} else {
 		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
 		if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
