@@ -32,6 +32,16 @@ func newRestart(run platform.Runner) func(ctx context.Context, jobID int64, dela
 	return linuxRestarter.Schedule
 }
 
+// newRestartInto agenda o reinício que para na tela da BIOS. Quem deixa o recado à placa é o systemd-logind, e ele diz se ela aceita: só em UEFI, com
+// o suporte dela. nil: esta máquina não tem como.
+func newRestartInto(ctx context.Context, run platform.Runner) (into func(ctx context.Context, jobID int64, delay time.Duration, screen string) error, stayOut func(ctx context.Context, screen string) error) {
+	if !linuxrestart.CanOpenBIOS(ctx, run) {
+		return nil, nil
+	}
+	linuxRestarter.Run = run
+	return linuxRestarter.ScheduleInto, linuxRestarter.StayOut
+}
+
 // newAbortRestart cancela o reinício agendado (Aula 17.6): um reinício pedido para mais cedo toma o lugar do que já estava marcado.
 func newAbortRestart(platform.Runner) func(ctx context.Context) error { return linuxRestarter.Abort }
 

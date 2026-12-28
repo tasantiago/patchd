@@ -252,3 +252,23 @@ originais: é o registro técnico do que foi gravado.
 **Para acrescentar uma configuração** que apareça com o nome do fabricante: uma entrada em
 `internal/biosplain` (título, frase, assunto e os pedaços do nome normalizado), e o teste do
 pacote confere que o mesmo assunto tem o mesmo nome em cada marca.
+
+## 11. Abrir a BIOS sem procurar a tecla
+
+F2, F10, F12, Del ou Esc? Cada marca tem a sua, e a janela para apertar dura dois segundos. Na aba **BIOS** do equipamento, **Abrir a BIOS sem procurar a
+tecla** reinicia o computador e o deixa parado na tela escolhida:
+
+| Onde parar | Serve para | Em que computador |
+|---|---|---|
+| **Na tela da BIOS** | no lugar de F2, F10 ou Del | Windows e Linux em UEFI |
+| **Nas opções de inicialização do Windows** | em *Usar um dispositivo*, escolher o pen drive ou a rede, no lugar de F12 | Windows, também em modo antigo |
+
+É para quem está **na frente do computador**: ele fica fora da rede até alguém sair da tela. Por isso o pedido exige essa confirmação e vale só por 20
+minutos. Quem está usando recebe o aviso de sempre, com o prazo.
+
+- **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` e `/r /o` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
+- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
+- **BitLocker**: abrir a BIOS não pede nada. Mudar o Secure Boot ou a ordem de inicialização pode fazer o Windows pedir a chave de recuperação: a página avisa.
+- A senha da BIOS continua valendo: a tela a pede. Ela está na guarda ([bios-senha.md](bios-senha.md)).
+- O job é o `reboot`, com um campo novo (`tela`). Só vai a agentes que anunciam `reiniciar-tela-v1`; os anteriores recusariam o campo.
+- No provisionamento, o passo *Ligue o computador pelo pen drive* leva até aqui.

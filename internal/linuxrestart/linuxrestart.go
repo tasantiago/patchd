@@ -56,9 +56,19 @@ func sleep(ctx context.Context, d time.Duration) bool {
 
 // Schedule marca o reinício para daqui a delay. O texto é do agente: o servidor só manda o prazo.
 func (r *Restarter) Schedule(ctx context.Context, jobID int64, delay time.Duration) error {
+	return r.schedule(ctx, jobID, delay, forUpdates)
+}
+
+// O motivo, como a pessoa o lê.
+const (
+	forUpdates = "para concluir atualizações"
+	forBIOS    = "e parar na tela da BIOS, para o atendimento da TI"
+)
+
+func (r *Restarter) schedule(ctx context.Context, jobID int64, delay time.Duration, why string) error {
 	minutes := int(delay / time.Minute)
 	at := r.Now().Add(time.Duration(minutes) * time.Minute)
-	msg := fmt.Sprintf("patchd (job %d): esta máquina vai reiniciar em %d minuto(s) para concluir atualizações de segurança. Salve seu trabalho.", jobID, minutes)
+	msg := fmt.Sprintf("patchd (job %d): esta máquina vai reiniciar em %d minuto(s) %s. Salve seu trabalho.", jobID, minutes, why)
 	if _, err := r.Run.Run(ctx, shutdownPath, "-r", fmt.Sprintf("+%d", minutes), msg); err != nil {
 		return err
 	}
@@ -74,7 +84,7 @@ func (r *Restarter) Schedule(ctx context.Context, jobID int64, delay time.Durati
 	if spawn == nil {
 		spawn = func(f func()) { go f() }
 	}
-	spawn(func() { r.follow(fctx, at) })
+	spawn(func() { r.follow(fctx, at, why) })
 	return nil
 }
 
@@ -91,17 +101,17 @@ func (r *Restarter) Abort(ctx context.Context) error {
 }
 
 // Notice: o recado, com a hora.
-func Notice(now, at time.Time) string {
+func Notice(now, at time.Time, why string) string {
 	left := int((at.Sub(now) + 30*time.Second) / time.Minute)
 	when := fmt.Sprintf("às %s, em %d minutos", at.Local().Format("15:04"), left)
 	if left <= 1 {
 		when = "em 1 minuto"
 	}
-	return "Este computador vai reiniciar " + when + ", para concluir atualizações.\n\nSalve agora o que estiver aberto: o que não for salvo se perde."
+	return "Este computador vai reiniciar " + when + ", " + why + ".\n\nSalve agora o que estiver aberto: o que não for salvo se perde."
 }
 
-func (r *Restarter) follow(ctx context.Context, at time.Time) {
-	r.tell(ctx, Notice(r.Now(), at))
+func (r *Restarter) follow(ctx context.Context, at time.Time, why string) {
+	r.tell(ctx, Notice(r.Now(), at, why))
 	left := at.Sub(r.Now())
 	wait := r.Sleep
 	if wait == nil {
@@ -110,7 +120,7 @@ func (r *Restarter) follow(ctx context.Context, at time.Time) {
 	if left <= 2*secondNotice || !wait(ctx, left-secondNotice) || !r.Scheduled() {
 		return
 	}
-	r.tell(ctx, Notice(r.Now(), at))
+	r.tell(ctx, Notice(r.Now(), at, why))
 }
 
 func (r *Restarter) tell(ctx context.Context, text string) {

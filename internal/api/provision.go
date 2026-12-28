@@ -1230,7 +1230,7 @@ func init() {
 </aside></div>
 {{template "fim"}}`))
 
-	template.Must(pages.New("pv-formatar").Parse(`{{define "pv-boot"}}<li><b>Ligue o computador pelo pen drive.</b> O menu de inicialização abre com F12 na maioria deles; em outros, F9, F11 ou Esc. Com o cabo de rede, a ficha acompanha sozinha: a instalação começou, o sistema está no disco, o computador voltou.</li>{{end}}
+	template.Must(pages.New("pv-formatar").Parse(`{{define "pv-boot"}}<li><b>Ligue o computador pelo pen drive.</b> O menu de inicialização abre com F12 na maioria deles; em outros, F9, F11 ou Esc.{{if .}} Ou <a href="{{.}}?aba=bios#parar">peça daqui</a> que ele já pare nas opções de inicialização.{{end}} Com o cabo de rede, a ficha acompanha sozinha: a instalação começou, o sistema está no disco, o computador voltou.</li>{{end}}
 {{define "pv-formatar"}}{{$pen := false}}{{with .Media}}{{if not .Problem}}{{$pen = true}}{{end}}{{end}}{{if $pen}}<form class="formulario pv-pen" id="pendrive" method="post" action="{{.Row.Href}}/pendrive"{{if .Media.Join}} enctype="multipart/form-data"{{end}}>{{end}}
 <ol class="pv-passos"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}
@@ -1243,7 +1243,7 @@ func init() {
 <div class="campo"><label for="pv-dominio">O arquivo {{.JoinFile}}</label><input type="file" id="pv-dominio" name="dominio" accept=".txt,.djoin"><small class="muted">Sem ele, pôr no domínio continua sendo um passo do técnico.</small></div></details>{{end}}
 <p class="acoes"><button type="submit">Baixar os arquivos (.zip)</button></p><p class="muted">Guarde como uma senha: tem o token que registra este computador. Baixar de novo invalida o anterior.</p></div></li>
 <li><b>Ponha no pen drive.</b> {{.Where}} O LEIA-ME explica passo a passo.{{with $.Image.Source}} A mídia de {{$.Row.ImageName}} está em <span class="pv-caminho">{{.}}</span>.{{end}}</li>{{end}}
-{{template "pv-boot"}}</ol></form>{{end}}{{end}}`))
+{{template "pv-boot" .Machine}}</ol></form>{{end}}{{end}}`))
 
 	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
