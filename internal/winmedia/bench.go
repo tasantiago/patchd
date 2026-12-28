@@ -123,7 +123,7 @@ func (b Bench) Check() error {
 			return fmt.Errorf("%s: número de ficha fora do esperado", a.Computer)
 		}
 		serials, names = append(serials, k.Serial), append(names, strings.ToUpper(a.Computer))
-		if a.Arch != first.Arch || a.Language != first.Language || a.Region != first.Region || a.Keyboard != first.Keyboard || a.TimeZone != first.TimeZone || a.Edition != first.Edition || a.Key != first.Key || a.WipeDisk0 != first.WipeDisk0 {
+		if a.Arch != first.Arch || a.Language != first.Language || a.Region != first.Region || a.Keyboard != first.Keyboard || a.TimeZone != first.TimeZone || a.Edition != first.Edition || a.Index != first.Index || a.Key != first.Key || a.WipeDisk0 != first.WipeDisk0 {
 			return errors.New("um pen drive para vários computadores leva uma imagem só, e um modo só de escolher o disco")
 		}
 		k.Agent = []byte("x") // o de verdade só é montado na hora de escrever
