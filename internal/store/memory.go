@@ -113,6 +113,7 @@ type Memory struct {
 
 	biosPasswords []BIOSPassword                // guarda da senha da BIOS (Aula 21.4), ID = posição + 1
 	biosFleet     map[string]BIOSFleetPassword  // a senha padrão de cada fabricante (docs/bios-senha.md, seção 10)
+	biosMinimums  map[string]BIOSMinimum        // docs/bios-versoes.md
 	macSupport    map[string]MacSupportPassword // a de hoje da conta de suporte dos Macs (macsupport.go)
 	perfData      *memPerf                      // desempenho e alertas (docs/monitoramento.md)
 	wakeRequests  []WakeRequest                 // pedidos de ligar pela rede (Aula 22.2), ID = posição + 1

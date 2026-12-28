@@ -1162,7 +1162,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if eq .Tab "bios"}}{{with .Fleet}}
 <div class="card"><div class="card-cab"><h2>Padrão da BIOS</h2></div>
 <p class="muted">Três objetivos para a frota inteira, de qualquer marca e modelo: senha de administrador pela guarda, Wake on LAN ligado e boot por USB desligado. A tela mostra quantas máquinas já estão conformes e aplica o que falta em lote, com conferência antes.</p>
-<p><a href="/painel/bios/padrao">Abrir o padrão da BIOS →</a> <span class="muted">·</span> <a href="/painel/bios/lote">Senha da BIOS em lote →</a></p>
+<p><a href="/painel/bios/padrao">Abrir o padrão da BIOS →</a> <span class="muted">·</span> <a href="/painel/bios/lote">Senha da BIOS em lote →</a> <span class="muted">·</span> <a href="/painel/bios/versoes">Versões da BIOS →</a></p>
 </div>
 <div class="card" id="senha-padrao"><div class="card-cab"><h2>Senha padrão da BIOS</h2>{{if .On}}<span class="muted">chave de guarda <code>{{.KeyID}}</code></span>{{end}}</div>
 <p class="muted">A senha que as máquinas de um fabricante já têm antes da primeira troca pela guarda (posta à mão ou pelo <code>.bat</code>). Com ela aqui, a primeira troca de cada máquina usa esta senha como a atual, sem digitar máquina por máquina. Fica cifrada para a chave de guarda, não aparece de novo nesta tela e só sai do servidor cifrada para a máquina, no job de troca. Depois da troca, cada máquina passa a ter a própria senha.</p>
@@ -1893,7 +1893,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Summary}}<div class="card" id="bios-resumo"><div class="card-cab"><h2>Resumo da BIOS</h2><span class="muted">os mesmos itens para qualquer marca e modelo{{if .Vendor}} · {{.Vendor}}{{end}}</span></div>
 <div class="tabela"><table><thead><tr><th>Item</th><th>Nesta máquina</th><th>Padrão da BIOS</th></tr></thead>
 <tbody>{{range .Summary}}<tr><td><b>{{.Item}}</b>{{if .Help}}<br><small class="muted">{{.Help}}</small>{{end}}</td>
-<td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Detail}}<br><small class="muted">{{.Detail}}</small>{{end}}</td>
+<td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Detail}}<br><small class="muted">{{.Detail}}{{if .Href}} · <a href="{{.Href}}">ver o modelo</a>{{end}}</small>{{end}}</td>
 <td>{{if .Standard}}<span class="nivel-{{.StdLevel}}">{{.Standard}}</span>{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use <a href="/painel/bios/padrao">Configuração › BIOS › Padrão da BIOS</a>.</p>{{end}}
 </div>{{end}}
