@@ -272,6 +272,7 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 | **Roteiro da casa** | Todos os passos de *Depois que ele voltar* estão marcados |
 | **Senha do administrador local** | É única e está guardada, onde a troca automática está ligada |
 
+O que falta vem primeiro, e cada item tem o atalho para a página em que se resolve; o que está conforme fica logo abaixo.
 O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
 
 **Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
