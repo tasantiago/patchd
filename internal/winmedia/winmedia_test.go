@@ -385,7 +385,7 @@ func TestEntradaNoDominio(t *testing.T) {
 	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, "nltest.exe /sc_change_pwd:exemplo.local") || strings.Index(c, "nltest") > strings.Index(c, "if not exist") || strings.Contains(c, "{{") {
 		t.Errorf("a troca da senha: %s", c)
 	}
-	if !strings.Contains(f["patchd/LEIA-ME.txt"], "domínio exemplo.local") || strings.Contains(f["autounattend.xml"], "AccountData") {
+	if !strings.Contains(f["patchd/LEIA-ME.txt"], "domínio exemplo.local") || !strings.Contains(f["patchd/LEIA-ME.txt"], `.\suporte`) || strings.Contains(f["autounattend.xml"], "AccountData") {
 		t.Error("o LEIA-ME não diz o domínio, ou o arquivo foi para a resposta, que fica no disco")
 	}
 	k.Join = arquivoDoDjoin("OUTRO-PC", k.Domain)
