@@ -234,7 +234,7 @@ quem resolve.
   o `.bat` depois do piloto. Dell e Lenovo: mesmos jobs e regras (`docs/bios-config.md`,
   seção 8), ainda sem máquina de bancada conferida. **Configurações da BIOS**
   (`docs/bios-config.md`): o job `bios_settings` altera só a lista fechada de
-  `internal/biosconfig` (senhas, TPM, modo de boot, ordem de boot, atualização de firmware e a
+  `internal/biosconfig` (senhas, TPM, modo de boot, atualização de firmware e a
   placa cabeada ficam de fora; ligar o suporte legado é recusado), conferida no servidor e de
   novo no agente; a senha em uso sai da guarda fechada para a caixa com rótulo próprio; o
   BitLocker é suspenso por um reinício antes da gravação; risco alto pede confirmação, motivo é
@@ -250,6 +250,11 @@ quem resolve.
   Em lote (`docs/bios-senha.md`, seção 12): a mesma gravação para várias máquinas, com
   conferência da lista, motivo obrigatório, trilha gravada antes de qualquer job e teto de 2
   falhas por máquina em 24 horas.
+  Ordem de inicialização (`docs/bios-inicializacao.md`): o job `bios_boot` só troca de lugar as
+  entradas que a placa já tem, e o `reboot` com `partida:` escolhe uma delas para uma vez. Não
+  passam pela senha da BIOS, porque o padrão UEFI não a pede ao sistema: quem é administrador
+  da máquina já podia fazer o mesmo com o `bcdedit` ou o `efibootmgr`. Só admin pede, com
+  motivo e trilha; iniciar por fora só uma vez não suspende o BitLocker.
   Padrão da BIOS (`docs/bios-config.md`, seção 9): Wake on LAN e boot por USB resolvidos por
   máquina só com as configurações e os valores que a BIOS dela informou, sempre pela lista
   fechada; um job `bios_settings` por máquina, com conferência, motivo e trilha antes.

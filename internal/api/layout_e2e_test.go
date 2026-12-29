@@ -74,6 +74,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		opcoes := []string{"Disable", "Enable", longo[:200], longo[:199]}
 		return &protocol.Hardware{Sources: []string{}, Manufacturer: longo[:60], Model: longo[:120], SerialNumber: "BRJ" + valor[:3], BIOSVersion: valor[:1] + longo[:60], BIOSDate: "2025-08-01",
 			Firmware: &protocol.Firmware{Mode: protocol.FirmwareUEFI, SecureBoot: &ligado, TPM: "2.0", Interface: protocol.FirmwareHP, AdminPassword: &senha, SecureBootCerts: certs, SecureBootCertsError: "0x80070013",
+				Boot: &protocol.BootConfig{Current: "0000", Entries: []protocol.BootEntry{{ID: "0003", Name: longo[:120], Kind: protocol.BootUSB}, {ID: "0004", Name: longo[:119], Kind: protocol.BootNetwork, Off: true}, {ID: "0000", Name: longo[:118], Kind: protocol.BootDisk}}},
 				Settings: []protocol.BIOSSetting{{Name: "Fast Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Fast Boot " + longo[:100], Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes},
 					{Name: "USB Storage Boot", Kind: protocol.BIOSKindEnum, Value: "Enable", Possible: opcoes}, {Name: longo[:120], Kind: protocol.BIOSKindString, Value: longo[:250]}}}}
 	}
@@ -83,7 +84,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	if r := envia(h, "POST", "/api/v1/agent/inventory", maq.Credential, b); r.Code != http.StatusCreated {
 		t.Fatalf("inventário: %d", r.Code)
 	}
-	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
+	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityBoot, protocol.CapabilityRestartInto}, State: &protocol.MachineState{CollectedAt: agora,
 		Interfaces: []protocol.NetInterface{{Name: longo[:200], MAC: "00:15:5d:01:02:03", IPv4: []string{"192.0.2.10/24"}, Up: true}},
 		Disks:      []protocol.Disk{{Mount: longo[:250], FS: "ntfs", TotalBytes: 100, FreeBytes: 50}},
 		Users:      []protocol.LoggedUser{{Account: `EXEMPLO\` + longo[:240], Session: protocol.SessionConsole}}}})
@@ -96,7 +97,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		amostras = append(amostras, protocol.PerfSample{At: agora.Truncate(time.Minute).Add(-time.Duration(i) * time.Minute),
 			CPU: float64(20 + (i*7)%60), Mem: float64(45 + (i*3)%30), Disks: map[string]float64{"C:": 8}})
 	}
-	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Perf: amostras})
+	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityBoot, protocol.CapabilityRestartInto}, Perf: amostras})
 	if r := envia(h, "POST", "/api/v1/agent/checkin", maq.Credential, b); r.Code != http.StatusOK {
 		t.Fatalf("check-in com desempenho: %d", r.Code)
 	}
