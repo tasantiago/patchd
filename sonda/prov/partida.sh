@@ -25,6 +25,6 @@ pede ordem -d primeiro=disco --data-urlencode "motivo=chamado 41"; ate "concluid
 echo "##### uma vez pelo pen drive, cancelada"; entra; sleep 420; foto entrou; pede parar -d tela=partida:$U -d aviso=5 -d ciente=1; ate "entregue|concluido|falhou|rejeitado" 60; sleep 45; job; foto aviso
 mon "sendkey esc"; sleep 2; mon "sendkey meta_l-r"; sleep 5; foto executar; escreve "shutdown_-a"; sleep 1; mon "sendkey ret"; sleep 20; foto cancelou; ate "concluido|falhou|rejeitado|cancelado" 100; job; foto depoisdoprazo; volta cancelada; placa cancelada
 echo "##### o relogio um dia adiantado"; desliga; MAIS="-rtc base=$(date -d '+1 day' +%Y-%m-%dT%H:%M:%S)"; liga ABC1200 041200 0; sleep 200; foto relogio1
-acerta() { cd $GITHUB_WORKSPACE; envia /painel/maquinas/$M/corrigir -d correcao=$1; cd /mnt/vm; ate "concluido|falhou|rejeitado" 24; job; }
+acerta() { cd $GITHUB_WORKSPACE; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA" >/dev/null; envia /painel/maquinas/$M/corrigir -d correcao=$1; cd /mnt/vm; ate "concluido|falhou|rejeitado" 24; job; }
 acerta dns; acerta relogio; foto relogio2; acerta dns
 kill $(cat pid); grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; exit 0

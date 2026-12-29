@@ -1,4 +1,4 @@
-# Temporário: colhe os fatos do instalador do Windows. Sai antes da PR. (prov 56)
+# Temporário: colhe os fatos do instalador do Windows. Sai antes da PR. (prov 57)
 name: sonda-linux
 on:
   push:
