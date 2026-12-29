@@ -35,7 +35,7 @@ bloqueada, o pen drive em geral nem aparece na lista, e é preciso liberá-la an
 
 ## Quando a placa não obedece
 
-Alguns modelos reescrevem a ordem ao iniciar. O patchd confere no inventário depois do reinício e avisa no cartão: *o pedido foi gravado, mas a ordem de agora é outra*.
+Alguns modelos reescrevem a ordem ao iniciar, e alguns sistemas também: o Ubuntu, ao iniciar pelo caminho genérico do disco, volta a pôr a própria entrada na frente. O patchd confere no inventário depois do reinício e avisa no cartão: *o pedido foi gravado, mas a ordem de agora é outra*.
 Nesses, mude na tela da BIOS ([sem procurar a tecla](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla)).
 
 ## Por dentro
