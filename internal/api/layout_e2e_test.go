@@ -63,7 +63,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithJobKey(jobKey), api.WithBIOSEscrow(guarda), api.WithTelegram(nil, guarda, "", nil), api.WithPublicURL("https://"+strings.Repeat("predio-teste.", 12)+"exemplo.local"))
 	srv := httptest.NewServer(h)
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
-	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 2)
 	maq := registra(t, h, tok)
 	longo := strings.Repeat("PREDIOTESTE", 23) + "XX" // 255, sem espaço
 	agora := time.Now().UTC().Truncate(time.Second)
@@ -122,14 +122,25 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	if err := st.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "900001", Building: longo[:120], Room: longo[:80]}}, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
 		t.Fatal(err)
 	}
+	var segundo protocol.EnrollResponse
+	b, _ = json.Marshal(protocol.EnrollRequest{AgentVersion: "v-teste", Evidence: protocol.IdentityEvidence{InstallID: "guid-2", Hostname: longo[:250], OSFamily: "windows"}})
+	if r := envia(h, "POST", "/api/v1/enroll", tok, b); r.Code != http.StatusCreated || json.Unmarshal(r.Body.Bytes(), &segundo) != nil {
+		t.Fatalf("segundo computador: %d %s", r.Code, r.Body)
+	}
+	igualID := segundo.MachineID
+	src.fleet.Machines = append(src.fleet.Machines, protocol.ComplianceStatus{MachineID: igualID, Hostname: longo[:250], OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora})
 	igual := protocol.InventoryReport{SchemaVersion: 1, Hash: "h-igual", OS: protocol.OSInfo{Family: "windows", Hostname: longo[:250]}, Hardware: bios("Enable", "andamento")}
-	if _, err := st.SaveInventory(ctx, "igual-0001", igual); err != nil {
+	if _, err := st.SaveInventory(ctx, igualID, igual); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveHostState(ctx, "igual-0001", &protocol.MachineState{CollectedAt: agora, BoxKey: machinebox.EncodePublic(caixaPub)}, "192.0.2.11"); err != nil {
+	if err := st.SaveHostState(ctx, igualID, &protocol.MachineState{CollectedAt: agora, BoxKey: machinebox.EncodePublic(caixaPub)}, "192.0.2.11"); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = st.HoldBIOSAuto(ctx, store.BIOSAutoPassword, biosauto.Stop{Scope: longo[:200], Reason: longo[:200]}, agora)
+	for _, tipo := range []string{store.BIOSAutoPassword, store.BIOSAutoStandard} {
+		_, _ = st.HoldBIOSAuto(ctx, tipo, biosauto.Stop{Scope: longo[:200], Reason: longo[:200]}, agora)
+	}
+	// Uma que dá para desfazer, no computador que pode receber a mudança.
+	_ = st.AddBIOSChanges(ctx, igualID, agora, []bioschange.Change{{Name: "USB Storage Boot", From: longo[:200], To: "Enable", Weaker: true, Cause: bioschange.Outside}, {Name: "Secure Boot", From: longo[:199], To: "Enable", Cause: bioschange.Outside}})
 	for _, causa := range []string{bioschange.Outside, bioschange.ByPatchd} {
 		_ = st.AddBIOSChanges(ctx, maq.MachineID, agora, []bioschange.Change{{Name: longo[:120], From: longo[:200], To: longo[:199], Weaker: true, Cause: causa, Job: 1}, {Name: bioschange.Version, From: longo[:60], To: longo[:61], Cause: causa, Job: 1}})
 	}
@@ -181,7 +192,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/resultados", "/painel/provisionamento/lote", "/painel/imagens?nova=1", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/pendrive", "/painel/provisionamento/roteiro", "/painel/provisionamento/bancada?pausa=1", "/painel/provisionamento/bancada?pausa=1&tv=1", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/1/simular", "/painel/provisionamento/4/simular", "/painel/provisionamento/4/simular?disco=apagar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1",
 		"/painel/bios", "/painel/bios?q=" + url.QueryEscape(longo[:20]), "/painel/bios?q=nao-existe", "/painel/bios/inicializacao", "/painel/bios/inicializacao?ver=disco", "/painel/bios/inicializacao?ver=sem", "/painel/bios/inicializacao?conferir=1&limite=10#lote", "/painel/bios/parametros", "/painel/bios/parametros?cfg=fastboot", "/painel/bios/parametros?cfg=fastboot&ver=enable&para=disable&limite=10#lote", "/painel/bios/parametros?cfg=secureboot",
 		"/painel/bios/versoes", "/painel/bios/versoes?ver=atrasado", "/painel/bios/versoes?ver=em-dia", "/painel/bios/certificados", "/painel/bios/certificados?ver=erro", "/painel/bios/mudancas", "/painel/bios/mudancas?ver=todas", "/painel/bios/padrao", "/painel/bios/padrao?ver=usb.corrigir",
-		"/painel/bios/padrao?objetivo=usb&limite=10", "/painel/bios/lote", "/painel/bios/rotacao", "/painel/configuracao?aba=bios", m + "/bios/iguais", m + "/bios/iguais?cfg=fastboot&limite=10#conferencia", m + "?aba=tempo&tipo=bios"}
+		"/painel/bios/padrao?objetivo=usb&limite=10", "/painel/bios/lote", "/painel/bios/rotacao", "/painel/configuracao?aba=bios", m + "/bios/iguais", m + "/bios/iguais?cfg=fastboot&limite=10#conferencia", m + "?aba=tempo&tipo=bios", "/painel/maquinas/" + igualID + "?aba=bios"}
 	// Dois computadores ligados na ISO, com o código já escrito: um com ficha e outro sem.
 	paginas = append(paginas, "/painel/provisionamento/iso", "/painel/provisionamento/iso/ajustes", "/painel/provisionamento/iso/ajustes?sequencia=1&pasta=1")
 	for _, serie := range []string{"ISO41205", longo[:100]} {

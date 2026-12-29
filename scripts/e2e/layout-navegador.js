@@ -60,6 +60,8 @@ const { chromium } = require('playwright');
           if (await page.locator('.page-guide-body').isVisible()) problems.push('a ajuda cobriu a conta');
           await page.locator('.conta summary').click();
         }
+        // As partes recolhidas também: é onde ficam os formulários menos usados.
+        await page.evaluate(() => { for (const d of document.querySelectorAll('main details')) d.open = true; });
         const over = await page.evaluate(() => {
           const d = document.documentElement;
           if (d.scrollWidth <= d.clientWidth + 1) return null;

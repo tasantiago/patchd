@@ -1937,11 +1937,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label><input type="checkbox" name="ciente" value="1" required> há alguém na frente deste computador{{if .Active}}, e quem está usando sabe{{end}}</label>
 <button type="submit">Reiniciar e parar na BIOS</button></div></form>{{end}}</section>{{end}}
 {{with .BIOSConfig}}{{if .Changes}}<div class="card" id="bios-mudancas"><div class="card-cab"><h2>O que mudou nesta BIOS</h2><a href="/painel/bios/mudancas">no parque</a></div>
-<div class="tabela"><table><thead><tr><th>Quando</th><th>O que mudou</th><th>De onde veio</th></tr></thead><tbody>{{range $n, $g := .Changes}}<tr><td>{{.When}}</td>` + biosChangeCells + `</tr>{{if and $.BIOSConfig.CanEdit .Undo}}<tr><td colspan="3"><details><summary>Desfazer {{if eq (len .Undo) 1}}esta mudança{{else}}estas {{len .Undo}} mudanças{{end}}</summary>
+<div class="tabela"><table><thead><tr><th>Quando</th><th>O que mudou</th><th>De onde veio</th></tr></thead><tbody>{{range .Changes}}<tr><td>{{.When}}</td>` + biosChangeCells + `</tr>{{end}}</tbody></table></div>
+{{if .CanEdit}}{{range $n, $g := .Changes}}{{if .Undo}}<details><summary>Desfazer {{if eq (len .Undo) 1}}a mudança{{else}}{{len .Undo}} mudanças{{end}} de {{.When}}</summary>
 <form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/configurar"><p>{{range $i, $u := .Undo}}{{if $i}}<br>{{end}}{{$u.Text}}<input type="hidden" name="n{{$i}}" value="{{$u.Name}}"><input type="hidden" name="v{{$i}}" value="{{$u.Value}}">{{end}}</p>
 <div class="lote"><input name="motivo" required minlength="{{$.BIOSConfig.MinReason}}" maxlength="{{$.BIOSConfig.MaxReason}}" placeholder="Motivo (chamado, OS...)" aria-label="motivo para desfazer a mudança {{$n}}">
 {{if .UndoRisk}}<label><input type="checkbox" name="confirmo" value="1" required> confirmo: há mudança que pede cuidado</label>{{end}}
-<button type="submit">Voltar ao que era</button> <span class="muted">Vale quando o computador reiniciar.</span></div></form></details></td></tr>{{end}}{{end}}</tbody></table></div></div>{{end}}{{end}}{{end}}
+<button type="submit">Voltar ao que era</button> <span class="muted">Vale quando o computador reiniciar.</span></div></form></details>{{end}}{{end}}{{end}}</div>{{end}}{{end}}{{end}}
 
 {{if eq .Tab "desempenho"}}{{with .Perf}}
 <div class="card"><div class="card-cab"><h2>Desempenho</h2>{{if .At}}<span class="muted">última medida {{.At}} · {{if .Live}}atualiza sozinha a cada minuto · <a href="{{.StopHref}}">parar</a>{{else}}<a href="{{.LiveHref}}">atualizar sozinha</a>{{end}}</span>{{end}}</div>
