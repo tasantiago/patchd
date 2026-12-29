@@ -36,7 +36,7 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 	if err != nil {
 		return d, err
 	}
-	d.Name, d.System, d.Model, d.Agent = cmp.Or(e.Name, short(e.ID)), strings.TrimSpace(inv.OS.Name+" "+inv.OS.Version), strings.TrimSpace(e.Manufacturer+" "+e.Model), e.Agent
+	d.Name, d.System, d.Model, d.Agent = cmp.Or(e.Name, short(e.ID)), strings.TrimSpace(inv.OS.Name+" "+inv.OS.Version), texto.Model(e.Manufacturer, e.Model), e.Agent
 	d.System = cmp.Or(d.System, e.OS)
 	add := func(label, result, text string) {
 		d.Items = append(d.Items, provision.Item{Label: label, Result: result, Text: texto.Clip(text, 500)})
@@ -69,6 +69,9 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 	}
 	a.antivirusItem(ctx, o, e.ID, add)
 	if err := a.standardItem(ctx, e.ID, add); err != nil {
+		return d, err
+	}
+	if err := a.biosItems(ctx, e.ID, inv, add); err != nil {
 		return d, err
 	}
 	if a.localAdminDays() > 0 && inv.OS.Family == "windows" {
@@ -364,6 +367,7 @@ type reportView struct {
 	Row       provisionRow
 	D         provision.Delivery
 	Open      []reportItem // o que falta, com o atalho para resolver
+	CanBIOS   bool         // dá para aplicar o padrão da BIOS daqui
 	Good      []reportItem // o que está conforme
 	Trail     []pathStep
 	Linux     bool
@@ -383,7 +387,10 @@ type reportView struct {
 	Done      []stepRow // os passos feitos, no relatório
 }
 
-type reportItem struct{ Label, Result, Class, Text, Href, Link string }
+type reportItem struct {
+	Label, Result, Class, Text, Href, Link string
+	Post                                   string // o botão que resolve aqui mesmo, em vez do atalho
+}
 
 // deliveryForm: os campos da entrega que não são da ficha.
 type deliveryForm struct{ To, Note, Old string }
@@ -394,6 +401,8 @@ func reportFix(label, machine string, admin bool) (href, link string) {
 	switch group {
 	case "Domínio":
 		return machinePath(machine) + "?aba=diagnostico", "Fazer o diagnóstico"
+	case "BIOS", "Versão da BIOS":
+		return machinePath(machine) + "?aba=bios", "Ver a BIOS"
 	case "Atualizações":
 		return machinePath(machine) + "?aba=pendencias", "Ver as pendências"
 	case "Segurança":
@@ -443,6 +452,10 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 			a.internalError(w, r, "conferir o computador", err)
 			return
 		}
+		if v.CanBIOS, err = a.biosFixable(ctx, o.NewMachineID); err != nil {
+			a.internalError(w, r, "conferir a BIOS", err)
+			return
+		}
 		v.When = a.stamp(a.now())
 		b, err := a.store.ProvisionPlaybook(ctx)
 		if err != nil {
@@ -466,6 +479,9 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 		}
 		if !v.Delivered && v.Support {
 			x.Href, x.Link = reportFix(i.Label, o.NewMachineID, v.Admin)
+			if i.Label == "BIOS" && v.Admin && v.CanBIOS {
+				x.Post = provisionPath(o.ID) + "/bios"
+			}
 		}
 		v.Open = append(v.Open, x)
 	}
@@ -494,8 +510,14 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 	status := http.StatusOK
 	if problem != "" {
 		v.Error, status = "Nada foi gravado: "+problem+".", http.StatusUnprocessableEntity
+	} else if why := r.URL.Query().Get("erro"); why != "" {
+		v.Error = "Nada mudou: " + texto.Clip(provision.Line(why), 400) + "."
 	} else if r.URL.Query().Get("feito") == "passos" {
 		v.Flash = "Roteiro gravado."
+	} else if r.URL.Query().Get("feito") == "bios" && !v.Delivered {
+		v.Flash = "O ajuste da BIOS foi pedido. O computador o grava no próximo contato, e ele vale depois de reiniciar."
+	} else if r.URL.Query().Get("feito") == "bios-senha" && !v.Delivered {
+		v.Flash = "A senha da BIOS agora está na guarda deste registro. Não havia mais o que mudar nela."
 	} else if v.Delivered && r.URL.Query().Get("feito") == "entregue" {
 		v.Flash = "Entrega registrada. O relatório fica guardado como está."
 	}
@@ -603,7 +625,7 @@ func init() {
 <div class="pv-duas"><div class="pv-principal-col">
 <div class="card{{if not .Delivered}} pv-agora{{if .Pending}} pv-atencao{{end}}{{end}}" id="conferencia">{{if not .Delivered}}<p class="pv-vez so-tela">{{if .Pending}}Antes de entregar{{else}}Pode entregar{{end}}</p>{{end}}<div class="pv-titulo"><h2>{{if .Pending}}{{.Pending}} {{if eq .Pending 1}}item não está conforme{{else}}itens não estão conformes{{end}}{{else}}Tudo conforme{{end}}</h2></div>
 {{if .Pending}}<p class="muted">{{if .Delivered}}Foi entregue assim, e a pessoa que entregou sabia.{{else}}Resolva antes de entregar, ou registre que a entrega sai assim mesmo.{{end}}</p>{{end}}
-{{if .Open}}<ul class="pv-checks pv-falta">{{range .Open}}<li class="n-{{if .Class}}{{.Class}}{{else}}nada{{end}}">{{template "pv-nivel" "atencao"}}<span><b>{{.Label}}</b> <span class="nivel-pill {{.Class}}">{{.Result}}</span>{{if .Text}}<span class="pv-texto">{{.Text}}</span>{{end}}</span>{{if .Href}}<a class="btn sec so-tela" href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>{{end}}
+{{if .Open}}<ul class="pv-checks pv-falta">{{range .Open}}<li class="n-{{if .Class}}{{.Class}}{{else}}nada{{end}}">{{template "pv-nivel" "atencao"}}<span><b>{{.Label}}</b> <span class="nivel-pill {{.Class}}">{{.Result}}</span>{{if .Text}}<span class="pv-texto">{{.Text}}</span>{{end}}</span>{{if .Post}}<form class="so-tela" method="post" action="{{.Post}}"><input type="hidden" name="acao" value="padrao"><button class="sec" type="submit">Aplicar o padrão</button></form>{{else if .Href}}<a class="btn sec so-tela" href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>{{end}}
 {{if .Good}}<h3 class="pv-conformes">{{len .Good}} {{if eq (len .Good) 1}}conforme{{else}}conformes{{end}}</h3><ul class="pv-checks pv-bons">{{range .Good}}<li>{{template "pv-nivel" "ok"}}<span><b>{{.Label}}</b> {{if .Text}}{{.Text}}{{end}}</span></li>{{end}}</ul>{{end}}</div>
 {{if .Done}}<div class="card{{if and .Steps .CanTick}} so-papel{{end}}"><h2>Roteiro da casa</h2><dl class="dados">{{range .Done}}<dt>{{.Step}}</dt><dd>{{.Who}}</dd>{{end}}</dl></div>{{end}}
 {{if and .Steps .CanTick}}<div class="so-tela">{{template "prov-roteiro" .}}</div>{{end}}

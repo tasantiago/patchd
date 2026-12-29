@@ -438,7 +438,7 @@ func (a *api) provisionForm(ctx context.Context, o provision.Order, all []equip,
 	osNow := ""
 	for _, e := range all {
 		if o.MachineID != "" && e.ID == o.MachineID {
-			f.Known = strings.Join(slices.DeleteFunc([]string{e.Name, e.OS, strings.TrimSpace(e.Manufacturer + " " + e.Model), e.localText()}, func(s string) bool { return s == "" }), " · ")
+			f.Known = strings.Join(slices.DeleteFunc([]string{e.Name, e.OS, texto.Model(e.Manufacturer, e.Model), e.localText()}, func(s string) bool { return s == "" }), " · ")
 			osNow = strings.ToLower(e.OS)
 		}
 	}
@@ -828,6 +828,7 @@ type provisionView struct {
 	Image   provision.Image
 	Machine string // o endereço da página do computador de antes
 	Format  string // a folha "Antes de formatar" dele
+	BIOS    *orderBIOS
 	Facts   []paramRow
 	Target  []paramRow
 	Events  []provisionEventRow
@@ -899,7 +900,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Report = reportPath(o.ID)
 	}
 	before := cmp.Or(o.Previous, "não estava no parque")
-	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: strings.TrimSpace(e.Manufacturer + " " + e.Model)},
+	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: texto.Model(e.Manufacturer, e.Model)},
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
 		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "No lugar do", Value: o.Replaces}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
@@ -921,6 +922,12 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	if v.Authorized && v.Support {
 		v.Media = a.mediaView(o, v.Image)
 		_, v.ConfirmLabel = confirmText(o)
+		if known && o.InstalledAt == nil {
+			if v.BIOS, err = a.orderBIOSView(ctx, e.ID, v.Admin); err != nil {
+				a.internalError(w, r, "ler a BIOS", err)
+				return
+			}
+		}
 	}
 	if v.Edit {
 		if v.Checks, err = a.provisionChecks(ctx, o); err != nil {
@@ -946,6 +953,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Error = "Nada mudou: a ficha já passou do ponto de alterar. Cancele e abra outra, se for o caso."
 	case q.Get("erro") != "":
 		v.Error = "Nada mudou: " + shortError(q.Get("erro"), 200) + "."
+	case q.Get("feito") == "bios" && v.Authorized:
+		v.Flash = "Pedido feito. O computador libera o pen drive no próximo contato, e isso vale quando ele reiniciar."
 	case q.Get("feito") == "criada":
 		v.Flash = "Ficha pronta. Falta autorizar a formatação."
 	case q.Get("feito") == "passos":
@@ -1214,7 +1223,7 @@ func init() {
 {{template "fim"}}`))
 
 	template.Must(pages.New("pv-formatar").Parse(`{{define "pv-boot"}}<li><b>Ligue o computador pelo pen drive.</b> O menu de inicialização abre com F12 na maioria deles; em outros, F9, F11 ou Esc.{{if .}} Ou <a href="{{.}}?aba=bios#parar">peça daqui</a> que ele já pare nas opções de inicialização.{{end}} Com o cabo de rede, a ficha acompanha sozinha: a instalação começou, o sistema está no disco, o computador voltou.</li>{{end}}
-{{define "pv-formatar"}}{{$pen := false}}{{with .Media}}{{if not .Problem}}{{$pen = true}}{{end}}{{end}}{{if $pen}}<form class="formulario pv-pen" id="pendrive" method="post" action="{{.Row.Href}}/pendrive"{{if .Media.Join}} enctype="multipart/form-data"{{end}}>{{end}}
+{{define "pv-formatar"}}{{with .BIOS}}<div class="aviso atencao pv-bios" id="bios"><p>{{.Text}}</p>{{if .CanOpen}}<form method="post" action="{{$.Row.Href}}/bios"><input type="hidden" name="acao" value="liberar"><button class="sec" type="submit">Liberar o pen drive na BIOS</button></form>{{else}}<p><a href="{{.Href}}">Ver a BIOS deste computador</a></p>{{end}}</div>{{end}}{{$pen := false}}{{with .Media}}{{if not .Problem}}{{$pen = true}}{{end}}{{end}}{{if $pen}}<form class="formulario pv-pen" id="pendrive" method="post" action="{{.Row.Href}}/pendrive"{{if .Media.Join}} enctype="multipart/form-data"{{end}}>{{end}}
 <ol class="pv-passos"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}
 {{if not $pen}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>{{with .Media}}{{if .Problem}}<p class="aviso atencao" id="pendrive">Há um pen drive que faz isso sozinho. Não dá para gerar agora: {{.Problem}}.</p>{{end}}{{end}}
