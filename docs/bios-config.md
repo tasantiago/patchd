@@ -161,7 +161,7 @@ fabricante começa por uma máquina de bancada, como foi com a HP.
 
 O pedido (10/11/2026): padronizar a BIOS do parque inteiro, independente de modelo ou marca:
 **senha de administrador**, **Wake on LAN ligado** e **boot por USB desligado**. Fica em
-**Configuração › BIOS › Padrão da BIOS** (`/painel/bios/padrao`, só admin).
+**Computadores › Controle da BIOS › Padrão da casa** (`/painel/bios/padrao`, só admin).
 
 **Objetivos, não nomes.** Cada fabricante (e às vezes cada geração) chama a mesma coisa de um
 jeito, com valores diferentes. O padrão é escrito como objetivo, e `internal/biosstd` o resolve
@@ -296,3 +296,19 @@ Acerte um computador na mão, confira, e leve o resultado aos outros do mesmo mo
 - Até 20 mudanças por computador, como na seção 4. A gravação, a senha e o BitLocker seguem as mesmas regras.
 - **Isso não vira regra**: um computador que chegar depois não é ajustado sozinho. Para o parque inteiro, de qualquer modelo, use o padrão da BIOS (seção 9).
 - Na trilha: `bios.iguais.lote` com o que foi levado, e `bios.config.job` em cada computador.
+
+## 13. Um parâmetro em vários computadores
+
+*"Desligue a inicialização rápida nos ProDesk do prédio Sede."* Em **Computadores › Controle da BIOS › Parâmetros** (`/painel/bios/parametros`, só admin):
+
+1. Escolha a configuração. A lista tem só as que o patchd pode mudar, com o nome em português, o da BIOS e em quantos computadores existe.
+2. Veja como ela está no parque: quantos em cada valor. Clique num valor para ver quais são.
+3. Escolha o valor novo, o modelo, o prédio e quantos levar. **Conferir** mostra quem recebe, e quem não entra com o motivo.
+4. Escreva o motivo e aplique. Cada um grava no próximo contato, e vale quando reiniciar.
+
+- **Cada fabricante dá um nome à mesma coisa**, e aqui a configuração é a do nome escolhido (maiúsculas, espaços e traços não contam). Para um objetivo que
+  valha para todas as marcas de uma vez, use o padrão (seção 9).
+- **O valor tem de ser um dos que a BIOS daquele computador aceita.** Se não é, ele fica de fora, com o motivo.
+- **As de risco alto só se consultam**: Secure Boot, virtualização, Wi-Fi, portas USB (seção 3). Mudar continua uma a uma.
+- Senha, BitLocker e gravação: as mesmas regras da seção 4. Quem tem uma senha que o patchd não conhece fica de fora.
+- Na trilha: `bios.parametro.lote`, antes de qualquer envio, e `bios.config.job` em cada computador.

@@ -114,6 +114,18 @@ func TestInicializacaoDoParque(t *testing.T) {
 	if pg := ver("?conferir=1&limite=10", sessaoAdmin); !strings.Contains(pg, "a última mudança falhou") || listaDoLote.MatchString(pg) {
 		t.Error("a que falhou não volta sozinha")
 	}
+	// A placa que desfaz: gravou, e a ordem continua outra. Insistir em lote não adianta.
+	envB, _ := st.DeliverJobs(ctx, b, time.Now().UTC())
+	jb, err := jobs.Verify(pub, envB[0], b, time.Now().UTC(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.FinishJob(ctx, jb.ID, jobs.StateDone, "", time.Now().UTC()); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if pg := ver("?conferir=1&limite=10", sessaoAdmin); !strings.Contains(pg, "a ordem voltou a ser outra") || listaDoLote.MatchString(pg) {
+		t.Error("a placa que desfaz não entra de novo no lote")
+	}
 }
 
 // Um parâmetro em vários (docs/bios-config.md, seção 13), e a página que junta tudo (docs/bios.md).
@@ -219,7 +231,7 @@ func TestUmParametroEmVarios(t *testing.T) {
 
 	// A página que junta tudo.
 	hub := func(q, s string) string { return pagina(h, "GET", "/painel/bios"+q, s, nil).Body.String() }
-	if pg := hub("", sessaoAdmin); !strings.Contains(pg, `href="/painel/bios/parametros"`) || !strings.Contains(pg, `href="/painel/bios/lote"`) || !strings.Contains(pg, `<dt>Sem senha</dt><dd class="nivel-atencao">4</dd>`) {
+	if pg := hub("", sessaoAdmin); !strings.Contains(pg, `href="/painel/bios/parametros"`) || !strings.Contains(pg, `href="/painel/bios/lote"`) || !strings.Contains(pg, `?ver=definir">Sem senha</a></dt><dd class="nivel-atencao">4</dd>`) {
 		t.Error("os quatro assuntos")
 	}
 	if pg := hub("", sessaoTeste); strings.Contains(pg, "/painel/bios/parametros") || strings.Contains(pg, "/painel/bios/lote") || strings.Contains(pg, "/painel/bios/padrao") || !strings.Contains(pg, `href="/painel/bios/inicializacao"`) {

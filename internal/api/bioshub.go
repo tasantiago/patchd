@@ -118,8 +118,8 @@ func (a *api) biosHubPage(w http.ResponseWriter, r *http.Request) {
 		{ID: "parametros", Title: "Parâmetros", Text: "Ligar pela rede, voltar depois de faltar luz, inicialização rápida, câmera e outros. Escolha um e mude por prédio ou por modelo.",
 			Lines: []biosHubLine{{Label: "Computadores com a BIOS lida", N: read}}, Href: admin(biosParamURL), Action: "Mudar um parâmetro em vários"},
 		{ID: "senha", Title: "Senha", Text: "Uma senha diferente em cada computador, sorteada e guardada cifrada. Quem precisa vê a de um, com motivo e registro.",
-			Lines: []biosHubLine{{Label: "Com a senha guardada", N: pw[loteGuard], Class: warn(pw[loteGuard], "nivel-ok")}, {Label: "Sem senha", N: open, Class: warn(open, "nivel-atencao")},
-				{Label: "Com uma senha que o patchd não conhece", N: unknown, Class: warn(unknown, "nivel-atencao")}, {Label: "Incerta: conferir no computador", N: pw[loteUncertain], Class: warn(pw[loteUncertain], "nivel-erro")}},
+			Lines: []biosHubLine{{Label: "Com a senha guardada", N: pw[loteGuard], Class: warn(pw[loteGuard], "nivel-ok"), Href: admin(loteBase + "?ver=" + loteGuard)}, {Label: "Sem senha", N: open, Class: warn(open, "nivel-atencao"), Href: admin(loteBase + "?ver=" + loteDefine)},
+				{Label: "Com uma senha que o patchd não conhece", N: unknown, Class: warn(unknown, "nivel-atencao"), Href: admin(loteBase)}, {Label: "Incerta: conferir no computador", N: pw[loteUncertain], Class: warn(pw[loteUncertain], "nivel-erro"), Href: admin(loteBase + "?ver=" + loteUncertain)}},
 			Href: admin(loteBase), Action: "Definir ou trocar em vários"},
 		{ID: "inicializacao", Title: "Inicialização (boot)", Text: "Por onde o computador inicia: disco, pen drive ou rede. Vale para qualquer marca, e não usa a senha da BIOS.",
 			Lines: []biosHubLine{{Label: "Disco primeiro", N: at[bootDisk], Class: warn(at[bootDisk], "nivel-ok"), Href: bootFleetURL + "?ver=" + bootDisk},
@@ -141,8 +141,8 @@ func init() {
 <h2>Vários de uma vez</h2>
 <div class="bios-hub">{{range .Cards}}<section class="card" id="{{.ID}}"><h3>{{.Title}}</h3><p class="muted">{{.Text}}</p>
 <dl>{{range .Lines}}<div><dt>{{if and .Href .N}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</dt><dd{{with .Class}} class="{{.}}"{{end}}>{{.N}}</dd></div>{{end}}</dl>
-{{if .Href}}<p><a class="botao sec" href="{{.Href}}">{{.Action}}</a></p>{{end}}</section>{{end}}</div>
-<h2>Consultar</h2>
+{{if .Href}}<p><a class="btn" href="{{.Href}}">{{.Action}}</a></p>{{end}}</section>{{end}}</div>
+<h2 class="bios-h2">Consultar</h2>
 <ul class="bios-consultas"><li><a href="/painel/bios/versoes"><b>Versões da BIOS</b></a> <span class="muted">quem está atrasado em relação aos iguais</span></li>
 <li><a href="/painel/bios/mudancas"><b>O que mudou</b></a> <span class="muted">quando, e se foi pelo patchd ou por fora</span></li>
 <li><a href="/painel/bios/certificados"><b>Certificados do Secure Boot</b></a> <span class="muted">quem ainda só tem os de 2011</span></li>

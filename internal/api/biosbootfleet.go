@@ -28,6 +28,7 @@ import (
 const (
 	bootFleetURL = "/painel/bios/inicializacao"
 	maxBootRows  = 300
+	bootAgain    = 30 * 24 * time.Hour // a ordem que voltou não entra de novo no lote antes disso
 )
 
 const (
@@ -72,6 +73,9 @@ func judgeBoot(r store.BootFleetRow, now time.Time) (state, why, gate string) {
 		gate = "o agente ainda não sabe mudar a ordem: atualize-o"
 	case r.LastState == jobs.StateFailed && r.LastFinished != nil && now.Sub(*r.LastFinished) < stdFailureWindow:
 		gate = fmt.Sprintf("a última mudança falhou (job %d): veja o motivo no computador", r.LastJob)
+	case r.LastState == jobs.StateDone && r.LastFinished != nil && now.Sub(*r.LastFinished) < bootAgain:
+		// O inventário que confere vai antes do resultado: se ainda está fora, a placa ou alguém a mudou de volta. Insistir em lote só suspenderia o BitLocker de novo.
+		gate = fmt.Sprintf("já foi mudada (job %d), e a ordem voltou a ser outra: veja no computador", r.LastJob)
 	}
 	return bootOut, gate, gate
 }
@@ -353,8 +357,8 @@ func init() {
 <span class="muted">Vale quando cada um reiniciar. Onde há BitLocker, ele fica suspenso até esse reinício: combine o reinício para logo.</span></form>{{end}}
 {{else}}<p class="muted">Nenhum computador entra com esse filtro.</p>{{end}}{{end}}</div>{{end}}
 <div class="card" id="lista"><div class="card-cab"><h2>{{.SeeLabel}}</h2></div>
-{{if .Rows}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Onde</th><th>Tenta, nesta ordem</th>{{if ne .See "disco"}}<th>Observação</th>{{end}}</tr></thead><tbody>
-{{range .Rows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios#boot">{{.Name}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{.Place}}{{with .Room}}<br><small class="muted">{{.}}</small>{{end}}</td><td>{{or .Path "—"}}</td>{{if ne $.See "disco"}}<td>{{or .Why "—"}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .Rows}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Onde</th><th>Tenta, nesta ordem</th></tr></thead><tbody>
+{{range .Rows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios#boot">{{.Name}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{.Place}}{{with .Room}}<br><small class="muted">{{.}}</small>{{end}}</td><td>{{.Path}}{{if and .Path .Why}}<br>{{end}}{{with .Why}}<small class="muted">{{.}}</small>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .More}}<p class="muted">E mais {{.More}}, na ordem do nome.</p>{{end}}
 {{else}}<p class="vazio">Nenhum computador nesta situação.</p>{{end}}</div>
 <p class="muted">Para um computador só, a página dele, aba <b>BIOS</b>, muda a ordem inteira ou inicia uma vez pelo pen drive.</p>{{end}}

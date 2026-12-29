@@ -178,7 +178,7 @@ O que já existe, antes de qualquer gravação na BIOS:
 - **Chave de guarda.** Um par HPKE como o da caixa (`patchd-server bios keygen`), com outro
   propósito (`bios-guarda`). A privada fica no servidor, em `PATCHD_BIOS_ESCROW_KEY_FILE`
   (segredo do compose). Sem a variável, a guarda fica desligada e o painel diz isso.
-- **Preparar.** Na aba Hardware da máquina, "Preparar senha nova" (só admin) sorteia 12
+- **Preparar.** Na aba BIOS da máquina, "Preparar senha nova" (só admin) sorteia 12
   caracteres e grava só o envelope (tabela `bios_passwords`, migration 0042), com a impressão
   da chave que fechou. Estado `pendente`: nada muda na máquina. No máximo uma pendente por
   máquina; pedir de novo devolve a mesma. Máquina aposentada não ganha senha nova, mas as
@@ -205,7 +205,7 @@ A gravação é a Aula 21.5 (seção 8).
 na lista do job (`jobs.BIOSVendors`) depois (`docs/bios-config.md`, seção 8), com o mesmo
 fluxo e o piloto começando por uma máquina de bancada de cada.
 
-**No painel** (aba Hardware, cartão Senha da BIOS, só admin), a senha pendente ganha o botão
+**No painel** (aba BIOS, cartão Senha, só admin), a senha pendente ganha o botão
 **Gravar na BIOS**. Antes de criar o job, o servidor confere:
 
 | Conferência | De onde | Se falhar |
@@ -406,8 +406,8 @@ qualquer troca confirmada, também a feita com a senha digitada.
 ## 12. Em lote
 
 O pedido (10/11/2026): muitas máquinas estão com a BIOS sem senha, com uma das senhas padrão
-ou com a que o `.bat` sorteou. Preparar e gravar uma por uma, na aba Hardware de cada máquina,
-não escala. **Configuração › BIOS › Senha da BIOS em lote** (`/painel/bios/lote`, só admin)
+ou com a que o `.bat` sorteou. Preparar e gravar uma por uma, na aba BIOS de cada máquina,
+não escala. **Computadores › Controle da BIOS › Senha** (`/painel/bios/lote`, só admin)
 faz para várias o que o cartão faz para uma: sorteia a senha da guarda de cada máquina e cria
 o job `bios_password`. As regras da gravação (seção 8) não mudam: uma chamada ao fabricante por
 job, e nenhuma nova tentativa automática.

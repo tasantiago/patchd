@@ -83,37 +83,34 @@ type biosParamPeer struct {
 type biosParam struct {
 	key, name, title, help, note string
 	risk                         bool
-	names                        []string
 	peers                        []biosParamPeer
 	values                       []string // os valores que alguma BIOS aceita, na ordem dela
 }
 
 // loadBIOSParam lê uma configuração no parque inteiro. Falso: ninguém a tem, ou o patchd não a muda.
 func (a *api) loadBIOSParam(ctx context.Context, key string) (p biosParam, ok bool, err error) {
-	names, err := a.store.BIOSSettingNames(ctx)
+	if key == "" || len(key) > 120 {
+		return p, false, nil
+	}
+	fleet, err := a.store.BIOSFleetSettings(ctx, "^"+regexp.QuoteMeta(key)+"$", biosstd.NormStrip)
 	if err != nil {
 		return p, false, err
 	}
 	p.key = key
-	for _, n := range slices.Sorted(maps.Keys(names)) {
-		if rule, ok := biosconfig.Lookup(n); ok && key != "" && biosconfig.Norm(n) == key {
-			if p.name == "" {
-				p.name, p.title, p.risk, p.note = n, biosplain.Title(n), rule.Risk, rule.Note
-				if e, ok := biosplain.Describe(n); ok {
+	for _, st := range fleet { // o mesmo parâmetro pode vir escrito de mais de um jeito: mostra sempre o mesmo
+		for _, s := range st.Settings {
+			if rule, ok := biosconfig.Lookup(s.Name); ok && biosconfig.Norm(s.Name) == key && (p.name == "" || s.Name < p.name) {
+				p.name, p.title, p.risk, p.note = s.Name, biosplain.Title(s.Name), rule.Risk, rule.Note
+				if e, ok := biosplain.Describe(s.Name); ok {
 					p.help = e.Help
 				}
 			}
-			p.names = append(p.names, n)
 		}
 	}
 	if p.name == "" {
 		return p, false, nil
 	}
 	plans, _, err := a.biosFleetPlans(ctx)
-	if err != nil {
-		return p, false, err
-	}
-	fleet, err := a.store.BIOSFleetSettings(ctx, "^"+regexp.QuoteMeta(key)+"$", biosstd.NormStrip)
 	if err != nil {
 		return p, false, err
 	}

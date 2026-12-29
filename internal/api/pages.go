@@ -1881,7 +1881,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <tbody>{{range .Summary}}<tr><td><b>{{.Item}}</b>{{if .Help}}<br><small class="muted">{{.Help}}</small>{{end}}</td>
 <td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Detail}}<br><small class="muted">{{.Detail}}{{if .Href}} · <a href="{{.Href}}">ver o modelo</a>{{end}}</small>{{end}}</td>
 <td>{{if .Standard}}<span class="nivel-{{.StdLevel}}">{{.Standard}}</span>{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use <a href="/painel/bios/padrao">Configuração › BIOS › Padrão da BIOS</a>.</p>{{end}}
+{{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use o <a href="/painel/bios/padrao">Padrão da BIOS</a>.</p>{{end}}
 </div>{{end}}{{end}}
 ` + bootCardTmpl + `
 {{with .BIOS}}<div class="card" id="bios"><div class="card-cab"><h2>Senha</h2>{{if .On}}<span class="muted">chave de guarda <code>{{.KeyID}}</code></span>{{end}}</div>
@@ -2459,7 +2459,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "bios-padrao"}}{{template "topo" .}}
-<p><a href="/painel/configuracao?aba=bios">← Configuração › BIOS</a></p>
+<p><a href="/painel/bios">← Controle da BIOS</a></p>
 <h1>Padrão da BIOS</h1>
 <p class="muted">O que toda máquina deve ter, de qualquer marca e modelo. O patchd lê as configurações que cada BIOS informa no inventário e resolve, máquina por máquina, o que mudar: só propõe o que a máquina mostrou que tem, com um valor que ela mostrou que aceita. O modelo que não tem a configuração fica marcado, sem tentativa às cegas.</p>
 {{if .NoJobs}}<p class="aviso atencao">O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE): a alteração vai como job assinado.</p>{{end}}
@@ -2505,7 +2505,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "bios-lote"}}{{template "topo" .}}
-<p><a href="/painel/configuracao?aba=bios">← Configuração › BIOS</a></p>
+<p><a href="/painel/bios">← Controle da BIOS</a></p>
 <h1>Senha da BIOS <span class="muted">› em lote</span></h1>
 <p class="muted">O mesmo que o cartão Senha da BIOS faz numa máquina, para várias: o servidor sorteia uma senha por máquina, guarda-a cifrada e manda o job de gravação. Cada máquina grava no próximo check-in, com uma chamada só ao fabricante; se a BIOS recusar, o agente não repete.</p>
 {{if not .On}}<p class="aviso atencao">Guarda desligada: o servidor está sem a chave de guarda (<code>PATCHD_BIOS_ESCROW_KEY_FILE</code>; crie com <code>patchd-server bios keygen</code>).</p>{{else}}
