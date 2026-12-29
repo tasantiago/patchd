@@ -234,6 +234,8 @@ var auditActions = []struct{ Key, Label string }{
 	// As que ficaram sem rótulo (a trilha mostrava a chave crua); o teste das ações confere.
 	{"alerta.reconhecer", "Alerta reconhecido"},
 	{"bios.config.job", "Configurações da BIOS: alteração pedida"},
+	{"bios.boot.lote", "Disco primeiro na inicialização, em lote"},
+	{"bios.parametro.lote", "Um parâmetro da BIOS mudado em lote"},
 	{"bios.boot.job", "Ordem de inicialização: mudança pedida"},
 	{"bios.senha.herdar", "Senha da BIOS trazida do registro anterior"},
 	{"bios.iguais.lote", "BIOS dos iguais ajustada à de um computador"},

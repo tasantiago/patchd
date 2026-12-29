@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -75,7 +76,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		return &protocol.Hardware{Sources: []string{}, Manufacturer: longo[:60], Model: longo[:120], SerialNumber: "BRJ" + valor[:3], BIOSVersion: valor[:1] + longo[:60], BIOSDate: "2025-08-01",
 			Firmware: &protocol.Firmware{Mode: protocol.FirmwareUEFI, SecureBoot: &ligado, TPM: "2.0", Interface: protocol.FirmwareHP, AdminPassword: &senha, SecureBootCerts: certs, SecureBootCertsError: "0x80070013",
 				Boot: &protocol.BootConfig{Current: "0000", Entries: []protocol.BootEntry{{ID: "0003", Name: longo[:120], Kind: protocol.BootUSB}, {ID: "0004", Name: longo[:119], Kind: protocol.BootNetwork, Off: true}, {ID: "0000", Name: longo[:118], Kind: protocol.BootDisk}}},
-				Settings: []protocol.BIOSSetting{{Name: "Fast Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Fast Boot " + longo[:100], Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes},
+				Settings: []protocol.BIOSSetting{{Name: "Fast Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Secure Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Fast Boot " + longo[:100], Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes},
 					{Name: "USB Storage Boot", Kind: protocol.BIOSKindEnum, Value: "Enable", Possible: opcoes}, {Name: longo[:120], Kind: protocol.BIOSKindString, Value: longo[:250]}}}}
 	}
 	inv.Hardware = bios(longo[:200], "2011")
@@ -165,6 +166,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
 		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/imagens?nova=1", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/pendrive", "/painel/provisionamento/roteiro", "/painel/provisionamento/bancada?pausa=1", "/painel/provisionamento/bancada?pausa=1&tv=1", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1",
+		"/painel/bios", "/painel/bios?q=" + url.QueryEscape(longo[:20]), "/painel/bios?q=nao-existe", "/painel/bios/inicializacao", "/painel/bios/inicializacao?ver=disco", "/painel/bios/inicializacao?ver=sem", "/painel/bios/inicializacao?conferir=1&limite=10#lote", "/painel/bios/parametros", "/painel/bios/parametros?cfg=fastboot", "/painel/bios/parametros?cfg=fastboot&ver=enable&para=disable&limite=10#lote", "/painel/bios/parametros?cfg=secureboot",
 		"/painel/bios/versoes", "/painel/bios/versoes?ver=atrasado", "/painel/bios/versoes?ver=em-dia", "/painel/bios/certificados", "/painel/bios/certificados?ver=erro", "/painel/bios/mudancas", "/painel/bios/mudancas?ver=todas", "/painel/bios/padrao", "/painel/bios/padrao?ver=usb.corrigir",
 		"/painel/bios/padrao?objetivo=usb&limite=10", "/painel/bios/lote", "/painel/configuracao?aba=bios", m + "/bios/iguais", m + "/bios/iguais?cfg=fastboot&limite=10#conferencia", m + "?aba=tempo&tipo=bios"}
 	return srv, paginas

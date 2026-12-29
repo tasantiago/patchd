@@ -251,14 +251,14 @@ func (a *api) biosConfigBlocker(ctx context.Context, id string, facts biosFacts)
 	for i := range guards {
 		switch g := &guards[i]; g.State {
 		case store.BIOSUncertain:
-			return "há uma senha incerta na guarda: confira na BIOS e resolva no cartão Senha da BIOS (aba Hardware)", nil, nil
+			return "há uma senha incerta na guarda: confira na BIOS e resolva no cartão Senha", nil, nil
 		case store.BIOSActive:
 			active = g
 		}
 	}
 	switch {
 	case active == nil:
-		return "a BIOS tem senha, mas a guarda não tem a senha em uso: grave uma senha pela guarda (aba Hardware, cartão Senha da BIOS) antes", nil, nil
+		return "a BIOS tem senha, mas a guarda não tem a senha em uso: grave uma senha pela guarda (cartão Senha) antes", nil, nil
 	case active.EscrowKeyID != a.escrow.id:
 		return fmt.Sprintf("a senha em uso foi guardada com outra chave de guarda (%s)", active.EscrowKeyID), nil, nil
 	}

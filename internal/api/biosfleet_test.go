@@ -91,7 +91,7 @@ func TestSenhaPadraoDaBIOS(t *testing.T) {
 	_ = st.SaveHostState(ctx, id, e, "192.0.2.1")
 	pagina(h, "POST", maq+"/bios/preparar", sessaoAdmin, nil)
 	gl, _ := st.BIOSPasswords(ctx, id)
-	hw := maq + "?aba=hardware"
+	hw := maq + "?aba=bios"
 	if b := pagina(h, "GET", hw, sessaoAdmin, nil).Body.String(); !strings.Contains(b, "em branco: a padrão da Lenovo") || !strings.Contains(b, "usa a senha padrão da Lenovo") {
 		t.Errorf("cartão: o campo opcional e o aviso")
 	}

@@ -130,6 +130,8 @@ type Store interface {
 	// A senha padrão de cada fabricante (docs/bios-senha.md, seção 10).
 	BIOSFleet(ctx context.Context) ([]store.BIOSFleetRow, error)                                              // a senha da BIOS em lote (docs/bios-senha.md, seção 12)
 	BIOSFleetSettings(ctx context.Context, pattern, strip string) (map[string]store.BIOSFleetSettings, error) // o padrão da BIOS
+	BIOSSettingNames(ctx context.Context) (map[string]int, error)                                             // docs/bios-config.md, seção 13
+	BootFleet(ctx context.Context, capability string) (map[string]store.BootFleetRow, error)                  // docs/bios-inicializacao.md
 	BIOSFleetPasswords(ctx context.Context) ([]store.BIOSFleetPassword, error)
 	SetBIOSFleetPassword(ctx context.Context, b store.BIOSFleetPassword) error
 	DeleteBIOSFleetPassword(ctx context.Context, vendor string) (bool, error)
@@ -950,6 +952,11 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/bios/certificados.csv", a.panelPage(a.biosCertsPage))
 	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
 	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
+	mux.Handle("GET /painel/bios", a.panelPage(a.biosHubPage))                 // docs/bios.md
+	mux.Handle("GET /painel/bios/inicializacao", a.panelPage(a.bootFleetPage)) // docs/bios-inicializacao.md
+	mux.Handle("POST /painel/bios/inicializacao", a.sameOrigin(a.adminAction(a.bootFleetAction)))
+	mux.Handle("GET /painel/bios/parametros", a.adminAction(a.biosParamPage)) // docs/bios-config.md, seção 13
+	mux.Handle("POST /painel/bios/parametros", a.sameOrigin(a.adminAction(a.biosParamAction)))
 	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                  // docs/bios-config.md, seção 9
 	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction)))                 // idem
 	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                   // docs/bios-senha.md, seção 12

@@ -178,7 +178,7 @@ O que já existe, antes de qualquer gravação na BIOS:
 - **Chave de guarda.** Um par HPKE como o da caixa (`patchd-server bios keygen`), com outro
   propósito (`bios-guarda`). A privada fica no servidor, em `PATCHD_BIOS_ESCROW_KEY_FILE`
   (segredo do compose). Sem a variável, a guarda fica desligada e o painel diz isso.
-- **Preparar.** Na aba Hardware da máquina, "Preparar senha nova" (só admin) sorteia 12
+- **Preparar.** Na aba BIOS da máquina, "Preparar senha nova" (só admin) sorteia 12
   caracteres e grava só o envelope (tabela `bios_passwords`, migration 0042), com a impressão
   da chave que fechou. Estado `pendente`: nada muda na máquina. No máximo uma pendente por
   máquina; pedir de novo devolve a mesma. Máquina aposentada não ganha senha nova, mas as
@@ -205,7 +205,7 @@ A gravação é a Aula 21.5 (seção 8).
 na lista do job (`jobs.BIOSVendors`) depois (`docs/bios-config.md`, seção 8), com o mesmo
 fluxo e o piloto começando por uma máquina de bancada de cada.
 
-**No painel** (aba Hardware, cartão Senha da BIOS, só admin), a senha pendente ganha o botão
+**No painel** (aba BIOS, cartão Senha, só admin), a senha pendente ganha o botão
 **Gravar na BIOS**. Antes de criar o job, o servidor confere:
 
 | Conferência | De onde | Se falhar |
@@ -406,8 +406,8 @@ qualquer troca confirmada, também a feita com a senha digitada.
 ## 12. Em lote
 
 O pedido (10/11/2026): muitas máquinas estão com a BIOS sem senha, com uma das senhas padrão
-ou com a que o `.bat` sorteou. Preparar e gravar uma por uma, na aba Hardware de cada máquina,
-não escala. **Configuração › BIOS › Senha da BIOS em lote** (`/painel/bios/lote`, só admin)
+ou com a que o `.bat` sorteou. Preparar e gravar uma por uma, na aba BIOS de cada máquina,
+não escala. **Computadores › Controle da BIOS › Senha** (`/painel/bios/lote`, só admin)
 faz para várias o que o cartão faz para uma: sorteia a senha da guarda de cada máquina e cria
 o job `bios_password`. As regras da gravação (seção 8) não mudam: uma chamada ao fabricante por
 job, e nenhuma nova tentativa automática.
@@ -421,6 +421,7 @@ atual, a caixa e os avisos do estado, e as senhas da guarda):
 | com a senha do `.bat` no Registro (seção 11) | sim | troca; o agente lê a atual na máquina e a apaga depois |
 | com senha, sem marcador | sim | troca, com a padrão do fabricante (seção 10) ou a digitada no lote |
 | gravação a caminho | não | o job espera o check-in (até 24 h) |
+| com a senha da guarda, **já vista por alguém** | sim | sorteia outra e troca; a atual sai da guarda |
 | já com a senha da guarda | não | nada a fazer |
 | senha incerta | não | alguém confere na BIOS (seção 8) |
 | precisa de uma pessoa | não | a tela da máquina decide (por exemplo, a BIOS recusou a senha do marcador) |
@@ -439,7 +440,7 @@ com a senha atual que cada uma vai usar. Nada é enviado nesse passo. Para envia
   Vai fechada para a caixa de cada máquina e não é guardada. É o caminho de quem tem **mais de
   uma senha padrão** no mesmo fabricante: um lote com a primeira e, para as que falharem,
   outro lote com a segunda.
-- As do marcador usam sempre a do Registro; as sem senha não têm atual.
+- As do marcador usam sempre a do Registro; as já vistas, a da guarda; as sem senha não têm atual.
 
 O servidor refaz a lista no envio e a compara com a conferida (uma impressão das máquinas e da
 situação de cada uma): se algo mudou no meio, nada sai e a tela pede nova conferência.
@@ -460,7 +461,11 @@ com a caixa "incluir as que falharam" marcada, e então:
 - com 2 falhas em 24 horas a máquina sai de qualquer lote. Senha errada repetida trava a BIOS
   até reiniciar; a terceira tentativa é de uma pessoa, na tela da máquina.
 
-**O que o lote não faz:** não troca a senha de quem já está na guarda (rotação), não resolve
+**Senha vista, senha trocada.** Quem revela uma senha para um atendimento continua sabendo dela depois. A tela conta os computadores nessa situação, com quem viu e
+quando, e um lote troca todas de uma vez: a que foi vista deixa de valer. O cartão **Senha** de cada computador lembra a mesma coisa. Se a BIOS recusar a troca, a
+máquina sai desta lista: a senha da guarda não é a que está nela, e alguém confere na tela da máquina.
+
+**O que o lote não faz:** não troca a senha da guarda que ninguém viu, não resolve
 senha incerta e não revela nada. Uma máquina desligada não grava: o job expira em 24 h sem
 entrega, a senha volta a pendente e a máquina reaparece na contagem para o próximo lote.
 

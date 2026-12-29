@@ -1643,7 +1643,7 @@ passa a ser a assistência do fabricante. Guarde duas cópias fora do servidor (
 release, Aula 20.7), **longe da cópia do banco**: o banco tem os envelopes; banco e chave juntos
 abrem todas as senhas.
 
-**Usar.** Na máquina, aba Hardware, cartão "Senha da BIOS":
+**Usar.** Na máquina, aba BIOS, cartão "Senha":
 
 | Ação | Quem | O que acontece |
 |---|---|---|
@@ -1667,7 +1667,7 @@ Só HP, por enquanto, com o agente v0.18.4 ou mais novo (Windows). Antes da prim
 numa máquina, confira no inventário (`patchd-agent -inventory`, `hardware.firmware`) que
 `interface` é `hp` e `sure_admin` é `False`.
 
-1. Na aba Hardware da máquina, **Preparar senha nova** (se ainda não houver uma pendente).
+1. Na aba BIOS da máquina, **Preparar senha nova** (se ainda não houver uma pendente).
 2. **Gravar na BIOS**. Na primeira troca (a BIOS tem a senha padrão do parque e a guarda não), o
    formulário pede a senha atual: digite a padrão do parque. Ela vai cifrada para a máquina e não fica
    guardada.
@@ -1684,12 +1684,12 @@ numa máquina, confira no inventário (`patchd-agent -inventory`, `hardware.firm
 da HP pode travar novas tentativas até reiniciar. Confirme a senha padrão do parque antes.
 
 **Padrão da BIOS.** Senha, Wake on LAN ligado, boot por USB desligado e religar depois de faltar luz para o parque inteiro,
-de qualquer marca: **Configuração › BIOS › Padrão da BIOS** mostra a conformidade de cada
+de qualquer marca: **Computadores › Controle da BIOS › Padrão da casa** mostra a conformidade de cada
 objetivo e aplica o que falta em lote (`docs/bios-config.md`, seção 9). As máquinas com senha
 fora da guarda passam antes pela senha em lote.
 
 **Em lote.** Para várias máquinas de uma vez (as sem senha, as com a senha do `.bat` no
-Registro e as com uma senha padrão): **Configuração › BIOS › Senha da BIOS em lote**. Marque as
+Registro e as com uma senha padrão): **Computadores › Controle da BIOS › Senha**. Marque as
 situações, escolha o grupo e o tamanho, confira a lista e informe o motivo. Comece com 1
 máquina e confira na frente dela. Quem tem mais de uma senha padrão no mesmo fabricante digita
 uma por lote; a máquina que falhar sai dos lotes seguintes até alguém pedir (regras em

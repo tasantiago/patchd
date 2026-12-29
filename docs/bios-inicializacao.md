@@ -14,6 +14,17 @@ deixa mudá-la, sem ir até o computador, sem saber a senha da BIOS e em qualque
 
 **O pen drive não está na lista?** A placa só o vê ao iniciar. Deixe-o ligado, reinicie uma vez, e volte à página.
 
+## O parque inteiro
+
+**Computadores › Controle da BIOS › Inicialização** (`/painel/bios/inicializacao`) separa quem tem o **disco primeiro** de quem **tenta algo antes dele**, com a ordem de
+cada um. *Não se sabe* são os que iniciam no modo antigo (legado) e os que têm o agente por atualizar. Macs ficam de fora.
+
+**Pôr o disco interno primeiro** (só admin) leva a correção por prédio, de 1 a vários por vez: conferir, escrever o motivo, aplicar. As outras entradas continuam na
+mesma ordem, logo depois do disco. Não entra: quem tem um pedido a caminho, quem falhou nas últimas 24 horas, e quem já recebeu a mudança nos últimos 30 dias e voltou a
+ter outra ordem (é a placa que desfaz, ou alguém; veja um a um). Combine o reinício para logo: o BitLocker fica suspenso até ele.
+
+Uma mudança de ordem **não gera alerta**: muitas placas põem no topo, sozinhas, o pen drive que alguém acabou de ligar.
+
 ## O que não acontece
 
 - **Nenhuma entrada é criada, alterada ou apagada.** O patchd só troca de lugar as que a placa já tem. Se a lista mudou desde que a página abriu, o pedido é recusado.
@@ -46,7 +57,7 @@ Nesses, mude na tela da BIOS ([sem procurar a tecla](bios-config.md#11-abrir-a-b
 - Mudar a ordem é o job `bios_boot`, que vai com a lista inteira ou só com `disco`. Iniciar uma vez é o job `reboot`, com `tela: "partida:0003:usb"`. Cada entrada é
   citada pelo número **e** pelo tipo: se o número passou a ser outra coisa, o agente recusa. Só vão a agentes que anunciam `partida-v1`.
 - O agente grava, lê de volta e só então responde.
-- Na trilha: `bios.boot.job`, com a ordem de antes e a pedida; o reinício, em `job.criar`.
+- Na trilha: `bios.boot.lote`, antes de um lote sair; `bios.boot.job`, com a ordem de antes e a pedida; o reinício, em `job.criar`.
 
 ## Conferido em
 
