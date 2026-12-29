@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/biosauto"
 	"github.com/tasantiago/patchd/internal/biospw"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
@@ -167,5 +169,76 @@ func TestTrocaEmLotePelaIdade(t *testing.T) {
 	f = url.Values{"sit": {"guarda"}, "falhas": {"1"}, "limite": {"50"}, "idade": {"90"}}
 	if l := p.lote(f); l != "" {
 		t.Error("a recusada volta ao lote: " + l)
+	}
+}
+
+// A página da rotação diz quem vai, quem espera e por quê; e a parada só sai com motivo e trilha.
+func TestPaginaDaRotacao(t *testing.T) {
+	ctx := context.Background()
+	par := parametrosFixos{api.BIOSRotateKey: "0"}
+	p := novoParqueBIOS(t, api.WithSettings(par))
+	p.computador("60ef97e4-0001", "hp", "abcd2345efgh", time.Now().AddDate(0, 0, -200))
+	p.computador("7aa604f7-0002", "hp", "wxyz6789mnpq", time.Now().AddDate(0, 0, -190))
+	pg := func(q string) string {
+		r := pagina(p.h, "GET", "/painel/bios/rotacao"+q, sessaoAdmin, nil)
+		if r.Code != http.StatusOK {
+			t.Fatal(r.Code)
+		}
+		return r.Body.String()
+	}
+	if s := pg(""); !strings.Contains(s, ">desligada<") || strings.Contains(s, "vai na próxima passada") {
+		t.Error("desligada, ninguém entra na fila")
+	}
+	par[api.BIOSRotateKey], par[api.BIOSRotateSeenKey] = "180", "24"
+	s := pg("")
+	if !strings.Contains(s, ">ligada<") || !strings.Contains(s, "a cada 180 dias; 24 horas depois de alguém ver") || strings.Count(s, "vai na próxima passada") != 1 || !strings.Contains(s, "o primeiro computador deste modelo ainda não respondeu") {
+		t.Error("um vai, e o outro do mesmo modelo espera por ele")
+	}
+	if strings.Contains(s, "abcd2345efgh") {
+		t.Fatal("a senha apareceu na página")
+	}
+	if _, err := p.st.HoldBIOSAuto(ctx, store.BIOSAutoPassword, biosauto.Stop{Reason: "3 de 9 deram errado"}, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if s := pg(""); !strings.Contains(s, "Parada em todos os modelos") || !strings.Contains(s, ">parada<") || strings.Contains(s, "vai na próxima passada") {
+		t.Error("parada: ninguém vai")
+	}
+	continua := func(f url.Values) string {
+		return local(pagina(p.h, "POST", "/painel/bios/rotacao/continuar", sessaoAdmin, f))
+	}
+	if l := continua(url.Values{"escopo": {""}, "motivo": {"x"}}); !strings.HasSuffix(l, "erro=motivo") {
+		t.Error("sem motivo:", l)
+	}
+	if l := continua(url.Values{"escopo": {"outro"}, "motivo": {"conferido na bancada"}}); !strings.HasSuffix(l, "erro=solta") {
+		t.Error("parada que não existe:", l)
+	}
+	if l := continua(url.Values{"escopo": {""}, "motivo": {"conferido na bancada"}}); !strings.HasSuffix(l, "continua=1") {
+		t.Error(l)
+	}
+	if ev, _ := p.st.AuditEvents(ctx, store.AuditFilter{Action: "bios.auto.continuar"}); len(ev) != 1 || ev[0].Username != "thyago" || !strings.Contains(ev[0].Detail, "conferido na bancada") {
+		t.Errorf("trilha: %+v", ev)
+	}
+	if s := pg("?continua=1"); strings.Contains(s, "Parada em") || !strings.Contains(s, "recomeça por um computador de cada modelo") {
+		t.Error("solta")
+	}
+}
+
+// Quem revela fica sabendo que a senha vai mudar, e se já há uma troca a caminho.
+func TestRevelacaoAvisaDaTroca(t *testing.T) {
+	const id = "60ef97e4-0001"
+	par := parametrosFixos{api.BIOSRotateSeenKey: "8"}
+	p := novoParqueBIOS(t, api.WithSettings(par))
+	g := p.computador(id, "hp", "abcd2345efgh", time.Now().AddDate(0, 0, -5))
+	revela := func() string {
+		return pagina(p.h, "POST", "/painel/maquinas/"+id+"/bios/"+strconv.FormatInt(g.ID, 10)+"/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 4801, tela da BIOS"}}).Body.String()
+	}
+	if s := revela(); !strings.Contains(s, "abcd 2345 efgh") || !strings.Contains(s, "trocada sozinha daqui a 8 horas") || strings.Contains(s, "a caminho deste computador") {
+		t.Error("sem troca a caminho")
+	}
+	if l := p.lote(url.Values{"sit": {"vista"}, "limite": {"1"}}); !strings.HasSuffix(l, "?feitas=1&puladas=0") {
+		t.Fatal(l)
+	}
+	if s := revela(); !strings.Contains(s, "a caminho deste computador") {
+		t.Error("há uma troca a caminho")
 	}
 }

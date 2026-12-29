@@ -1,0 +1,52 @@
+# Rotação das senhas da BIOS
+
+**Computadores › Controle da BIOS › Rotação das senhas** (`/painel/bios/rotacao`, só administrador): a troca que o patchd faz sozinho, quem é o próximo, por que
+alguém espera, e o que parou.
+
+**Nasce desligada.** Uma senha errada repetida trava a placa até reiniciar, e uma gravação sem resposta deixa duas senhas possíveis. Por isso nada muda até o
+administrador escolher, e o que começa a dar errado para sozinho.
+
+## Ligar
+
+Antes: troque à mão a senha de **um computador de cada modelo** e entre na BIOS dele com a senha revelada. Depois, em **Configuração › Parâmetros › Senha da BIOS**:
+
+| Parâmetro | Escolhas | O que faz |
+|---|---|---|
+| Trocar a senha da BIOS por prazo (`PATCHD_BIOS_SENHA_DIAS`) | só a pedido, 90, 180, 365 dias | troca a que já está na guarda há esse tempo |
+| Trocar a senha que alguém viu (`PATCHD_BIOS_SENHA_VISTA`) | só a pedido, 8, 24, 72 horas | quem revelou continua sabendo dela; esta a faz deixar de valer |
+| Definir a senha em quem está sem nenhuma (`PATCHD_BIOS_SENHA_SEM`) | não, sim | o computador novo, e o que perdeu a dele |
+| Quantos por dia, no máximo (`PATCHD_BIOS_AUTO_DIA`) | 10, 25, **50**, 100, 200 | para 3.500 computadores em 180 dias, 20 por dia bastam |
+
+## Como ela anda
+
+1. A cada 10 minutos o servidor vê quem está na hora. Vão antes as que alguém viu, depois quem está sem senha, depois as mais velhas.
+2. **Um computador de cada modelo** vai primeiro. Os outros do modelo esperam a resposta dele.
+3. A gravação é a de sempre ([bios-senha.md](bios-senha.md), seção 8): a senha nova é guardada antes de sair, a de hoje vem da guarda, uma chamada só ao fabricante,
+   sem repetir.
+
+**Quem fica esperando**, com o motivo na página:
+
+- quem não falou com o servidor nas últimas 2 horas (a senha mandada venceria sem chegar);
+- quem está com uma ficha de [provisionamento](provisionamento.md) aberta: há um técnico na frente dele;
+- quem tem outra mudança da BIOS a caminho, ou uma senha que alguém preparou hoje;
+- a senha vista há menos de 8 horas, mesmo vencida: o atendimento pode não ter acabado;
+- a troca que venceu sem chegar à BIOS: a mesma senha vai de novo um dia depois.
+
+**Quem nunca vai sozinho**: senha incerta, a que a BIOS recusou, a que o patchd não conhece, a fechada com outra chave de guarda. Esses precisam de uma pessoa.
+
+## Quando para
+
+| O que aconteceu | O que para |
+|---|---|
+| a primeira tentativa num modelo falhou, ou ficou incerta | aquele modelo |
+| três ou mais nos últimos 7 dias, e ao menos uma em cada vinte | tudo |
+
+O aviso vai para o canal e para o e-mail (tipo **seguranca**) e para o SIEM (`bios.auto.parar`). A parada **não passa sozinha**: o administrador vê o que falhou,
+escreve o que encontrou e clica em **Continuar** (`bios.auto.continuar` na auditoria). A troca recomeça por um computador de cada modelo. O computador que falhou não
+é tentado de novo: a senha da guarda não é a que está nele, e alguém a acerta na aba BIOS.
+
+## Sem ligar o automático
+
+Em **Senha › em lote**, marque *Já com a senha da guarda* e escolha a idade: 90, 180 ou 365 dias. É a mesma troca, na hora que você quiser, com a conferência antes.
+
+**Por dentro**: `internal/biosauto` decide a vez e a parada; `internal/api/biosrotate.go` faz; as paradas ficam em `bios_auto_holds` (migração 0171).

@@ -242,6 +242,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"bios.minima.definir", "Versão mínima da BIOS definida"},
 	{"bios.minima.retirar", "Versão mínima da BIOS retirada"},
 	{"bios.padrao.lote", "Padrão da BIOS aplicado em lote"},
+	{"bios.auto.parar", "BIOS: o automático parou sozinho"},
+	{"bios.auto.continuar", "BIOS: o automático mandado continuar"},
 	{"bios.senha.lote", "Senhas da BIOS sorteadas em lote"},
 	{"bios.senha.padrao", "Senha padrão da BIOS definida"},
 	{"bios.senha.padrao.remover", "Senha padrão da BIOS removida"},

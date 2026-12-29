@@ -148,7 +148,8 @@ func init() {
 {{if .Href}}<p><a class="btn" href="{{.Href}}">{{.Action}}</a></p>{{end}}</section>{{end}}</div>
 <h2 class="bios-h2">Consultar</h2>
 <ul class="bios-consultas"><li><a href="/painel/bios/versoes"><b>Versões da BIOS</b></a> <span class="muted">quem está atrasado em relação aos iguais</span></li>
-<li><a href="/painel/bios/mudancas"><b>O que mudou</b></a> <span class="muted">quando, e se foi pelo patchd ou por fora</span></li>
+{{if .Admin}}<li><a href="/painel/bios/rotacao"><b>Rotação das senhas</b></a> <span class="muted">a troca automática, quem é o próximo e o que parou</span></li>
+{{end}}<li><a href="/painel/bios/mudancas"><b>O que mudou</b></a> <span class="muted">quando, e se foi pelo patchd ou por fora</span></li>
 <li><a href="/painel/bios/certificados"><b>Certificados do Secure Boot</b></a> <span class="muted">quem ainda só tem os de 2011</span></li>
 {{if .Admin}}<li><a href="/painel/configuracao?aba=bios"><b>Senha padrão de cada fabricante</b></a> <span class="muted">a que os computadores têm antes da primeira troca</span></li>{{end}}</ul>
 {{template "fim" .}}`))

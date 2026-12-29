@@ -122,7 +122,8 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 		}
 		// A última tentativa: a linha mais nova que não é a pendente à espera.
 		if !lastSeen && b.State != store.BIOSPending {
-			lastSeen, p.Failed = true, b.State == store.BIOSFailed
+			// "A anterior vale", dito por quem conferiu na BIOS, também a deixa como falhou: aí a guarda está certa.
+			lastSeen, p.Failed = true, b.State == store.BIOSFailed && !strings.HasPrefix(b.Result, biosCheckedBy)
 		}
 	}
 	set := func(sit, detail string) lotePlan {

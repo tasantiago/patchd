@@ -231,6 +231,8 @@ type revealView struct {
 	State           string
 	Grouped         string
 	Mailed          bool
+	Moving          bool // há uma troca a caminho: esta pode deixar de valer a qualquer momento
+	Hours           int  // em quantas horas ela é trocada sozinha; 0: só a pedido
 }
 
 // revealBIOSAction mostra a senha guardada. A auditoria é obrigatória: sem o registro gravado,
@@ -290,6 +292,12 @@ func (a *api) revealBIOSAction(w http.ResponseWriter, r *http.Request, s panel.S
 		"remote", ev.Remote, "request_id", ev.RequestID)
 	v := revealView{pageBase: a.baseFor(r.Context(), s, "Senha da BIOS", "inventario"), MachineID: id, Name: short(id), Guard: gid,
 		State: biosStateLabel[b.State].label, Grouped: biospw.Grouped(pw)}
+	if b.State == store.BIOSActive {
+		v.Hours = int(a.biosAutoConfig().Seen / time.Hour)
+		if v.Moving, err = a.biosJobOpen(r.Context(), id); err != nil {
+			a.logger.Error("senha da BIOS: não deu para ver se há uma troca a caminho", "machine_id", id, "error", err)
+		}
+	}
 	members, mergeErr := a.store.MachineMergeMembers(r.Context(), id)
 	if mergeErr == nil {
 		for _, member := range members {

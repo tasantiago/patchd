@@ -350,6 +350,9 @@ func (a *api) issueBIOSWrite(ctx context.Context, id string, target store.BIOSPa
 	return rec.ID, true, nil
 }
 
+// biosCheckedBy começa o resultado de uma senha incerta que alguém conferiu na frente do computador.
+const biosCheckedBy = "conferida na BIOS por "
+
 // resolveBIOSAction decide uma senha incerta, depois que alguém conferiu na BIOS.
 func (a *api) resolveBIOSAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	id := r.PathValue("id")
@@ -376,9 +379,9 @@ func (a *api) resolveBIOSAction(w http.ResponseWriter, r *http.Request, s panel.
 		http.Redirect(w, r, biosBack(id, "bios-erro=resolver"), http.StatusSeeOther)
 		return
 	}
-	result := "conferida na BIOS por " + s.Username + ": a anterior continua valendo"
+	result := biosCheckedBy + s.Username + ": a anterior continua valendo"
 	if valid {
-		result = "conferida na BIOS por " + s.Username + ": a nova vale"
+		result = biosCheckedBy + s.Username + ": a nova vale"
 	}
 	changed, err := a.store.ResolveBIOSPassword(r.Context(), gid, valid, result, a.now())
 	if err != nil {

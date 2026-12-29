@@ -688,6 +688,7 @@ var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da a
 	"admin_tempo.dar":           "uma pessoa ficou administradora do computador dela, por tempo limitado",
 	"bios.senha.revelar":        "senha da BIOS revelada",
 	"bios.senha.padrao":         "senha padrão da BIOS definida",
+	"bios.auto.parar":           "o que o patchd faz sozinho na BIOS parou: alguém precisa ver o que falhou",
 	"terminal.abrir":            "terminal do administrador aberto",
 	"usuario.criar":             "usuário local do painel criado",
 	"usuario.senha":             "senha de usuário local trocada",

@@ -2571,6 +2571,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <dt>Senha</dt><dd><code class="senha-bios">{{.Grouped}}</code> <span class="muted">(digite sem os espaços; só letras minúsculas e números)</span></dd>
 <dt>Guarda</dt><dd>#{{.Guard}} · {{.State}}</dd>
 </dl>
+{{if .Moving}}<p class="aviso atencao">Há uma mudança da BIOS a caminho deste computador. Se ela for uma troca de senha, a de cima deixa de valer quando ele responder: se não abrir, volte e revele a nova.</p>{{end}}
+{{if .Hours}}<p>Ela é trocada sozinha daqui a {{.Hours}} horas.</p>{{end}}
 <p class="aviso atencao">Esta revelação foi registrada na auditoria{{if .Mailed}} e avisada por e-mail à lista de notificações{{end}}. A página não fica guardada: não copie a senha para chamado, e-mail ou planilha.</p>
 </div>
 {{template "fim"}}{{end}}

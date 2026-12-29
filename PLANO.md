@@ -725,7 +725,7 @@ Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de n
 **O que orienta.** (1) A senha do administrador local já troca sozinha por prazo e depois de vista; a da BIOS, não. (2) Uma senha errada na BIOS trava a placa: nada automático tenta duas vezes, e a troca automática para sozinha quando começa a dar errado. (3) Quanto mais a senha gira, mais a cópia de emergência envelhece: as duas andam juntas. (4) Tudo o que muda a BIOS sem uma pessoa pedir vem **desligado**.
 
 - [x] ROT1 A senha que sumiu da BIOS aparecia como em dia (defeito); e trocar em lote a da guarda pela idade
-- [ ] ROT2 A troca automática: por prazo e depois de vista, com limite por dia, um computador de cada marca antes dos outros, e o freio
+- [x] ROT2 A troca automática: por prazo e depois de vista, com limite por dia, um computador de cada marca antes dos outros, e o freio
 - [ ] ROT3 A página *Rotação das senhas*: idade, próximas, paradas e por quê, da BIOS e do administrador local, com planilha
 - [ ] ROT4 A cópia de emergência: baixar pelo painel, saber quando ficou velha, e provar que a chave do cofre abre
 - [ ] ROT5 Trocar a própria chave de guarda, sem perder nenhuma senha

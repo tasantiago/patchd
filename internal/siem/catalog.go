@@ -105,6 +105,7 @@ var kinds = map[string]kind{
 	"telegram.bloqueado":     {7, catAuth, []string{"T1110"}, true},
 
 	"bios.senha.revelar":        {6, catIAM, []string{"T1555"}, false},
+	"bios.auto.parar":           {5, catConfig, nil, false},
 	"admin_local.revelar":       {6, catIAM, []string{"T1555"}, false},
 	"filevault.revelar":         {6, catIAM, []string{"T1555"}, false},
 	"admin_local.senha_de_hoje": {5, catIAM, nil, false},

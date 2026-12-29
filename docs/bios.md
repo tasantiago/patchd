@@ -21,6 +21,7 @@ Escreva o nome, o tombo ou a série. A aba **BIOS** dele abre com tudo numa pág
 |---|---|---|
 | Mudar **uma** configuração | *Parâmetros* (`/painel/bios/parametros`) | um valor, por prédio ou por modelo: [bios-config.md](bios-config.md), seção 13 |
 | Uma **senha** diferente em cada um | *Senha* (`/painel/bios/lote`) | [bios-senha.md](bios-senha.md), seção 12 |
+| A senha que **troca sozinha** | *Rotação das senhas* (`/painel/bios/rotacao`) | por prazo, ou depois de alguém ver: [bios-rotacao.md](bios-rotacao.md) |
 | O **disco** antes do pen drive e da rede | *Inicialização* (`/painel/bios/inicializacao`) | [bios-inicializacao.md](bios-inicializacao.md) |
 | O **padrão** da casa em todo o parque | *Padrão* (`/painel/bios/padrao`) | senha, ligar pela rede, boot por USB, volta da energia: [bios-config.md](bios-config.md), seção 9 |
 | Os do mesmo modelo **iguais a um** que já está certo | na aba BIOS dele, *Deixar os iguais com a BIOS deste* | [bios-config.md](bios-config.md), seção 12 |

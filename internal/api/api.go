@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/aftereffect"
+	"github.com/tasantiago/patchd/internal/biosauto"
 	"github.com/tasantiago/patchd/internal/bioschange"
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/campaign"
@@ -319,6 +320,9 @@ type Store interface {
 	// O que mudou na BIOS (docs/bios-mudancas.md).
 	AddBIOSChanges(ctx context.Context, machineID string, at time.Time, changes []bioschange.Change) error
 	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
+	BIOSHolds(ctx context.Context, kind string) ([]biosauto.Hold, error)
+	HoldBIOSAuto(ctx context.Context, kind string, s biosauto.Stop, at time.Time) (bool, error)
+	ResumeBIOSAuto(ctx context.Context, kind, scope, by string, at time.Time) (bool, error)
 	// A senha da BIOS que ficou no registro de antes (docs/bios-senha.md, seção 13).
 	InheritBIOSPassword(ctx context.Context, b store.BIOSPassword) (store.BIOSPassword, bool, error)
 	SetBIOSMinimum(ctx context.Context, m store.BIOSMinimum) error
@@ -641,6 +645,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "Shield", a.shieldLoop)                           // Atende+ Shield: sai na hora sem PostgreSQL
 		safego.Loop(a.bg, a.logger, "queda em massa", a.outageLoop)                   // para o painel e o canal
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
+		safego.Loop(a.bg, a.logger, "senha da BIOS", a.biosAutoLoop)                  // docs/bios-rotacao.md
 		safego.Loop(a.bg, a.logger, "FileVault", a.fileVaultLoop)                     // docs/filevault.md
 		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
 		safego.Loop(a.bg, a.logger, "envio ao SIEM", a.siemLoop)                      // docs/siem.md
@@ -984,8 +989,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/bios/inicializacao", a.sameOrigin(a.adminAction(a.bootFleetAction)))
 	mux.Handle("GET /painel/bios/parametros", a.adminAction(a.biosParamPage)) // docs/bios-config.md, seção 13
 	mux.Handle("POST /painel/bios/parametros", a.sameOrigin(a.adminAction(a.biosParamAction)))
-	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                  // docs/bios-config.md, seção 9
-	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction)))                 // idem
+	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                  // docs/bios-config.md, seção 9
+	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction))) // idem
+	mux.Handle("GET /painel/bios/rotacao", a.adminAction(a.biosRotatePage))              // docs/bios-rotacao.md
+	mux.Handle("POST /painel/bios/rotacao/continuar", a.sameOrigin(a.adminAction(a.biosResumeAction)))
 	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                   // docs/bios-senha.md, seção 12
 	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                  // idem
 	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction))) // docs/bios-config.md, seção 11

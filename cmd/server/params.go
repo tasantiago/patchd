@@ -570,6 +570,18 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return strings.Join(l, ", ")
 			}},
+		{Key: api.BIOSRotateKey, Group: "Senha da BIOS", Label: "Trocar a senha da BIOS por prazo", Kind: settings.Select, Options: biosRotateChoices,
+			Default: "0", Help: "Só onde a senha que vale já está na guarda: o servidor sorteia outra e a grava, com a de hoje tirada da guarda. Um computador de cada modelo vai antes; os outros esperam a resposta dele. Uma falha para o modelo, três param tudo, e o aviso vai para o canal: senha errada repetida trava a placa, então só uma pessoa manda continuar. Quem está com ficha de provisionamento aberta fica de fora. Precisa da chave de guarda (PATCHD_BIOS_ESCROW_KEY_FILE). Antes de ligar, troque à mão uma de cada modelo e entre na BIOS com ela. docs/bios-rotacao.md.",
+			Effect: "em até 10 minutos", Check: checkChoice(biosRotateChoices, "use 0, 90, 180 ou 365"), Show: showChoice(biosRotateChoices)},
+		{Key: api.BIOSRotateSeenKey, Group: "Senha da BIOS", Label: "Trocar a senha da BIOS que alguém viu", Kind: settings.Select, Options: biosSeenChoices,
+			Default: "0", Help: "Quem revela a senha para um atendimento continua sabendo dela depois. Com um prazo escolhido, ela é trocada sozinha, com os mesmos cuidados do parâmetro acima. docs/bios-rotacao.md.",
+			Effect: "em até 10 minutos", Check: checkChoice(biosSeenChoices, "use 0, 8, 24 ou 72"), Show: showChoice(biosSeenChoices)},
+		{Key: api.BIOSRotateNewKey, Group: "Senha da BIOS", Label: "Definir a senha em quem está sem nenhuma", Kind: settings.Select, Options: biosNewChoices,
+			Default: "0", Help: "Ligado: o computador novo, ou o que perdeu a senha, ganha uma sorteada, guardada cifrada. Em parte dos Dell e Lenovo a primeira senha só entra pela tela da BIOS: nesses, a primeira tentativa falha, o modelo para e o aviso diz. docs/bios-rotacao.md.",
+			Effect: "em até 10 minutos", Check: checkChoice(biosNewChoices, "use 0 (não) ou 1 (definir)"), Show: showChoice(biosNewChoices)},
+		{Key: api.BIOSAutoLimitKey, Group: "Senha da BIOS", Label: "Quantos computadores por dia, no máximo", Kind: settings.Select, Options: biosLimitChoices,
+			Default: "50", Help: "O limite do que o patchd muda sozinho na BIOS em 24 horas. Para trocar as senhas de 3.500 computadores em 180 dias bastam 20 por dia. docs/bios-rotacao.md.",
+			Effect: "em até 10 minutos", Check: checkChoice(biosLimitChoices, "use 10, 25, 50, 100 ou 200"), Show: showChoice(biosLimitChoices)},
 		{Key: "PATCHD_TELEGRAM_CHAT", Group: "Telegram", Label: "Canal dos avisos",
 			Help:   "O canal (ou grupo) da equipe: o ID numérico, ex.: -1001234567890, ou o @nome público. O robô tem de ser administrador do canal. Vazio: só o robô de aprovação, sem avisos no canal.",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
@@ -756,6 +768,24 @@ var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value:
 
 var localAdminChoices = []settings.Option{{Value: "0", Label: "só a pedido, na página do computador"}, {Value: "7", Label: "a cada 7 dias"},
 	{Value: "30", Label: "a cada 30 dias"}, {Value: "60", Label: "a cada 60 dias"}}
+
+var (
+	biosRotateChoices = []settings.Option{{Value: "0", Label: "só a pedido"}, {Value: "90", Label: "a cada 90 dias"}, {Value: "180", Label: "a cada 180 dias"}, {Value: "365", Label: "uma vez por ano"}}
+	biosSeenChoices   = []settings.Option{{Value: "0", Label: "só a pedido"}, {Value: "8", Label: "8 horas depois"}, {Value: "24", Label: "um dia depois"}, {Value: "72", Label: "três dias depois"}}
+	biosNewChoices    = []settings.Option{{Value: "0", Label: "não"}, {Value: "1", Label: "sim, sorteada e guardada"}}
+	biosLimitChoices  = []settings.Option{{Value: "10", Label: "10"}, {Value: "25", Label: "25"}, {Value: "50", Label: "50"}, {Value: "100", Label: "100"}, {Value: "200", Label: "200"}}
+)
+
+// checkChoice aceita só o que está na lista.
+func checkChoice(l []settings.Option, msg string) func(string) (string, error) {
+	return func(v string) (string, error) {
+		v = strings.TrimSpace(v)
+		if !slices.ContainsFunc(l, func(o settings.Option) bool { return o.Value == v }) {
+			return "", errors.New(msg)
+		}
+		return v, nil
+	}
+}
 
 var fileVaultChoices = []settings.Option{{Value: api.FileVaultByHand, Label: "só a pedido, na página do Mac"},
 	{Value: api.FileVaultAsk, Label: "pedir a todo Mac sem cifra; a pessoa pode deixar para depois"},

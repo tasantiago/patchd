@@ -264,7 +264,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (29)
+## Admin (leitura) (30)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -273,6 +273,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/bios/lote` |
 | GET | `/painel/bios/padrao` |
 | GET | `/painel/bios/parametros` |
+| GET | `/painel/bios/rotacao` |
 | GET | `/painel/configuracao/agente/arquivo/{name}` |
 | GET | `/painel/configuracao/agente/ca.crt` |
 | GET | `/painel/configuracao/agente/token/{id}` |
@@ -300,7 +301,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (161)
+## Admin (ação) (162)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -324,6 +325,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/bios/lote` |
 | POST | `/painel/bios/padrao` |
 | POST | `/painel/bios/parametros` |
+| POST | `/painel/bios/rotacao/continuar` |
 | POST | `/painel/bios/versoes/minima` |
 | POST | `/painel/campanhas/arquivar-encerradas` |
 | POST | `/painel/campanhas/nova` |
