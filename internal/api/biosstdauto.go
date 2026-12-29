@@ -33,6 +33,8 @@ const (
 	// O computador que volta a sair do padrão tantas vezes neste prazo tem alguém, ou a própria BIOS, desfazendo: insistir não resolve.
 	biosStdTimes  = 3
 	biosStdWithin = 30 * 24 * time.Hour
+	// biosStdPerson: quanto tempo vale o que uma pessoa pediu pelo painel ao contrário do padrão.
+	biosStdPerson = 7 * 24 * time.Hour
 )
 
 // biosStdAutoGoals: os objetivos ligados, na ordem do padrão.
@@ -142,6 +144,10 @@ func (a *api) biosStdAutoNow(ctx context.Context, plans []stdPlan) (r stdRotatio
 			d.Wait = fmt.Sprintf("a última alteração falhou (job %d): alguém precisa ver o motivo", p.settings.LastJob)
 		case p.settings.LastState == jobs.StateExpired && p.settings.LastFinished != nil && now.Sub(*p.settings.LastFinished) < biosAutoRetry:
 			d.Wait = "a última não chegou a tempo; nova tentativa um dia depois"
+		case p.settings.LastState == jobs.StateCanceled && p.settings.LastFinished != nil && now.Sub(*p.settings.LastFinished) < biosAutoRetry:
+			d.Wait = fmt.Sprintf("alguém cancelou a última (job %d); nova tentativa um dia depois", p.settings.LastJob)
+		case stdOpposite(p, changes, now):
+			d.Wait = fmt.Sprintf("alguém pediu o contrário pelo painel (job %d): fica assim por 7 dias", p.settings.LastJob)
 		case recent[id] >= biosStdTimes:
 			d.Wait = fmt.Sprintf("já voltou ao padrão %d vezes em 30 dias, e saiu de novo: veja quem o muda", recent[id])
 		case now.Sub(seen[id]) > biosAutoSeen:
@@ -158,6 +164,17 @@ func (a *api) biosStdAutoNow(ctx context.Context, plans []stdPlan) (r stdRotatio
 		r.Due = append(r.Due, d)
 	}
 	return r, nil
+}
+
+// stdOpposite: a última alteração, há pouco, pôs uma destas configurações em outro valor. O automático nunca faz isso: foi uma pessoa.
+func stdOpposite(p stdPlan, changes []biosconfig.Change, now time.Time) bool {
+	if p.settings.LastState != jobs.StateDone || p.settings.LastFinished == nil || now.Sub(*p.settings.LastFinished) >= biosStdPerson {
+		return false
+	}
+	last, err := jobPayloadBIOSSettings(p.settings.LastPayload)
+	return err == nil && slices.ContainsFunc(changes, func(c biosconfig.Change) bool {
+		return slices.ContainsFunc(last.Changes, func(x biosconfig.Change) bool { return x.Name == c.Name && x.Value != c.Value })
+	})
 }
 
 // stdTookEffect: a última alteração já tinha estas mudanças? Então elas só valem de novo se o inventário mostrou o valor sair do padrão depois dela.

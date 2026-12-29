@@ -57,6 +57,8 @@ mostra quem vai e por que alguém espera. Além daqueles motivos:
 - **a última alteração falhou**: não tenta de novo, nem no dia seguinte; veja o motivo na aba BIOS;
 - **a BIOS aceitou e continua com o valor antigo**: insistir não resolve. O valor novo só aparece depois do reinício, que o patchd não força; passada uma semana, confira na
   tela dela;
+- **alguém pediu o contrário pelo painel**: fica como a pessoa quis por 7 dias (o boot por USB ligado para um atendimento). A tarefa automática que alguém cancela só volta
+  um dia depois;
 - **três vezes em 30 dias**: alguém, ou outro programa, está desfazendo. *O que mudou nesta BIOS* diz quando.
 
 Com senha na BIOS, a de hoje sai da guarda. Quem tem uma que a guarda não conhece fica de fora até a primeira troca.

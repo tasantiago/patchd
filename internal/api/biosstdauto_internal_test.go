@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/bioschange"
+	"github.com/tasantiago/patchd/internal/biosconfig"
 	"github.com/tasantiago/patchd/internal/biosstd"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
@@ -240,5 +241,51 @@ func TestPadraoAutomaticoEsperaAFicha(t *testing.T) {
 	}
 	if w := b.espera("pc-01"); !strings.Contains(w, "ficha de provisionamento") {
 		t.Error(w)
+	}
+}
+
+// O que uma pessoa decidiu pelo painel vale mais que o automático: a tarefa cancelada não volta em seguida, e a mudança contrária ao padrão fica uma semana.
+func TestPadraoAutomaticoRespeitaAPessoa(t *testing.T) {
+	b := novaBancadaBIOS(t)
+	b.agora = time.Now().UTC()
+	b.st.SetClock(func() time.Time { return b.agora })
+	b.par[BIOSStdAutoKey] = biosstd.GoalWake
+	b.hp("pc-01", "ProDesk 600 G5", "Disable")
+	b.padrao()
+	if ok, err := b.st.CancelJob(t.Context(), b.ultimo("pc-01").ID, "ana"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	b.agora = b.agora.Add(10 * time.Minute)
+	if n := b.padrao(); n != 0 {
+		t.Error("cancelada por uma pessoa, não volta em seguida")
+	}
+	if w := b.espera("pc-01"); !strings.Contains(w, "cancelou") {
+		t.Error(w)
+	}
+
+	b.hp("pc-02", "EliteDesk 800 G6", "Boot to Hard Drive")
+	facts, err := b.a.biosFacts(t.Context(), "pc-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := b.a.issueBIOSSettings(t.Context(), "pc-02", facts, nil, []biosconfig.Change{{Name: "Wake On LAN", Value: "Disable"}}, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := b.st.FinishJob(t.Context(), job, jobs.StateDone, "", b.agora); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	b.agora = b.agora.Add(time.Hour)
+	b.hp("pc-02", "EliteDesk 800 G6", "Disable")
+	if n := b.padrao(); n != 0 {
+		t.Error("ana acabou de pedir o contrário")
+	}
+	if w := b.espera("pc-02"); !strings.Contains(w, "pediu o contrário pelo painel") {
+		t.Error(w)
+	}
+	b.agora = b.agora.Add(8 * 24 * time.Hour)
+	b.hp("pc-02", "EliteDesk 800 G6", "Disable")
+	if w := b.espera("pc-02"); w != "" {
+		t.Error("uma semana depois, volta ao padrão:", w)
 	}
 }
