@@ -75,7 +75,6 @@ Os três primeiros eram meus, e só as provas em máquina virtual os mostraram:
 - **A planilha chamava de "computador novo" um que está no parque.** Agora ela o acha pelo tombo que está no nome.
 - **"HP HP ProDesk"** virou "HP ProDesk", em todas as telas.
 - **Em Campanhas, um prédio de nome comprido alargava a página inteira**, no celular e no computador. As telas da BIOS entraram no teste que pega isso; nenhuma estava lá.
-
 - **O painel deixaria alguém pôr uma tela da própria placa antes do disco**, e o computador ficaria parado nela. A prova no Linux mostrou. Agora o painel e o agente recusam.
 
 ## O que tirei, e o que ficou por fazer
@@ -93,5 +92,11 @@ conferidas no navegador, no computador e no celular, com nomes longos e acessibi
 Em máquina virtual, do pen drive ao computador registrado: a imagem capturada, a imagem que veio com o agente dentro por
 engano (a identidade dele saiu), um pen drive para vários e o disco escolhido na tela.
 
+A ordem de inicialização, num Windows 11 (pelo painel) e num Ubuntu: o disco primeiro, o pen drive primeiro, e uma vez só pelo pen drive e pela rede. Depois da vez única, o
+reinício seguinte voltou ao sistema.
+
 A parada na BIOS, no Windows e no Linux: o pedido no painel, o aviso na tela, o computador parado na BIOS e a volta ao sistema. O cancelamento foi conferido com o comando de verdade
 em dois Windows do CI: o recado sai da placa.
+
+**O que não rodou:** a verificação em Mac com Apple Silicon, nas últimas junções. O GitHub não tinha máquina livre, e o teste nem começou. Por isso o `main` pode aparecer com um X
+vermelho em `mac-apple-silicon`. O Mac com Intel passou.
