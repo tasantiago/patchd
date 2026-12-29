@@ -1,12 +1,15 @@
 package winmedia
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/credential"
 )
@@ -59,6 +62,71 @@ func TestImagemQueTrouxeOAgente(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(win, "Setup", "Scripts", f)); err != nil {
 					t.Error(err)
 				}
+			}
+		})
+	}
+}
+
+// O confere.cmd rodado pelo cmd de verdade, com cada resultado que a conferência pode dar. Só o número combinado deixa seguir; com a imagem da casa, o disco certo chega
+// ao aplica.cmd. O defeito que este teste segura: num .cmd, um "set" antes de ler o errorlevel o apaga, e tudo parava.
+func TestConferenciaDecideQuemSegue(t *testing.T) {
+	kit := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11"}
+	propria := kit
+	propria.Own, propria.Answer.Index = true, 1
+	semSerie := propria
+	semSerie.Serial = ""
+	for _, c := range []struct {
+		nome  string
+		k     Kit
+		sai   int
+		disco string // o que chega ao aplica.cmd; vazio: não chega
+		segue bool   // o instalador da Microsoft segue
+	}{
+		{"mídia da Microsoft, conferido", kit, 77, "", true}, {"mídia da Microsoft, recusado", kit, 1, "", false}, {"mídia da Microsoft não conhece o 100", kit, 100, "", false},
+		{"imagem da casa, disco 0", propria, 77, "0", false}, {"imagem da casa, escolheu o 0", propria, 100, "0", false}, {"imagem da casa, escolheu o 3", propria, 103, "3", false},
+		{"imagem da casa, recusado", propria, 1, "", false}, {"imagem da casa, sem o cscript", propria, 9009, "", false}, {"imagem da casa, tudo certo não basta", propria, 0, "", false},
+		{"sem série, escolheu o 1", semSerie, 101, "1", false}, {"sem série, recusado", semSerie, 1, "", false},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			pen := t.TempDir()
+			arquivos := pacote(t, c.k)
+			arquivos["patchd/confere.vbs"] = fmt.Sprintf("WScript.Quit %d\r\n", c.sai)
+			arquivos["patchd/aplica.cmd"] = "@echo off\r\necho disco=%2> %1\\aplicou.txt\r\nexit 0\r\n"
+			for p, conteudo := range arquivos {
+				p = filepath.Join(pen, filepath.FromSlash(p))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(conteudo), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Quem para fica parado, à espera de alguém: o prazo o encerra.
+			ctx, cancela := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancela()
+			cmd := exec.CommandContext(ctx, "cmd", "/c", filepath.Join(pen, "patchd", "confere.cmd"), pen)
+			cmd.WaitDelay = time.Second
+			tecla, _, err := os.Pipe() // aberta e muda: o pause espera
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tecla.Close()
+			cmd.Stdin = tecla
+			out, err := cmd.CombinedOutput()
+			b, _ := os.ReadFile(filepath.Join(pen, "aplicou.txt"))
+			quer := ""
+			if c.disco != "" {
+				quer = "disco=" + c.disco
+			}
+			if g := strings.TrimSpace(string(b)); g != quer {
+				t.Errorf("o aplica.cmd recebeu %q, quero %q; tela: %s", g, quer, out)
+			}
+			parou := ctx.Err() != nil
+			if quer := !c.segue && c.disco == ""; parou != quer || (!parou && err != nil) {
+				t.Errorf("parou=%v (%v), quero %v; tela: %s", parou, err, quer, out)
+			}
+			if parou && !strings.Contains(string(out), "NADA FOI APAGADO") {
+				t.Errorf("parou sem dizer: %s", out)
 			}
 		})
 	}

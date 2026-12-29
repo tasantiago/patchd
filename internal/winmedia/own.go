@@ -10,9 +10,11 @@ const followSetup = `if %errorlevel%==77 exit /b 0
 `
 
 // applyOwn: a conferência passou, e quem segue é o aplica.cmd. 77: o disco 0, que a ficha manda apagar; de 100 em diante, o que a pessoa escolheu.
-const applyOwn = `set DISCO=
-if %errorlevel%==77 set DISCO=0
-if %errorlevel% GEQ 100 if %errorlevel% LSS 164 set /a DISCO=%errorlevel%-100
+// O resultado é guardado antes de tudo: num .cmd, até o "set DISCO=" muda o errorlevel.
+const applyOwn = `set CONFERE=%errorlevel%
+set DISCO=
+if %CONFERE%==77 set DISCO=0
+if %CONFERE% GEQ 100 if %CONFERE% LSS 164 set /a DISCO=%CONFERE%-100
 if defined DISCO call %1\patchd\aplica.cmd %1 %DISCO%
 `
 
