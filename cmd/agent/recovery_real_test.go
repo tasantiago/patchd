@@ -103,8 +103,11 @@ func TestRecuperacaoDeVerdade(t *testing.T) {
 	d.roda(t, d.agente, "install", "-server", d.url, "-enroll-token-file", d.token, "-ca-file", d.ca, "-data-dir", d.dados)
 	d.entrou(t, "instalado")
 	for fim := time.Now().Add(90 * time.Second); ; time.Sleep(time.Second) {
-		_, pronta, err := recoveryState([]string{"-ca-file", d.ca, "-data-dir", d.dados})
-		if _, e := os.Stat(recoveryPath()); e == nil && err == nil && (pronta || runtime.GOOS != "linux") {
+		existe, _, err := recoveryState([]string{"-ca-file", d.ca, "-data-dir", d.dados})
+		if runtime.GOOS == "linux" { // o temporizador é a última coisa que ela liga
+			existe = existe && exec.CommandContext(t.Context(), "systemctl", "is-active", "--quiet", recoveryName+".timer").Run() == nil
+		}
+		if _, e := os.Stat(recoveryPath()); e == nil && err == nil && existe {
 			break
 		}
 		if time.Now().After(fim) {

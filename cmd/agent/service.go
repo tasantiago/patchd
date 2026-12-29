@@ -65,8 +65,11 @@ func runService(args []string, look config.Lookup, stdout, stderr io.Writer) int
 		if err := removeRecovery(); err != nil { // primeiro: senão ela poria o agente de volta
 			fmt.Fprintf(stderr, "patchd-agent: aviso: tirar a recuperação do agente: %v\n", err)
 		}
-		_ = os.Remove(filepath.Join(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), recoveryMark))
 		code := serviceUninstall(stdout, stderr)
+		if err := removeRecovery(); err != nil { // de novo: o agente, até parar, podia estar justamente a pô-la
+			fmt.Fprintf(stderr, "patchd-agent: aviso: tirar a recuperação do agente: %v\n", err)
+		}
+		_ = os.Remove(filepath.Join(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), recoveryMark))
 		undoIsolationOnRemoval(look, stdout, stderr) // sem o agente, ninguém soltaria a máquina
 		bait.RemoveAll(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), baitHomes)
 		if err := removeCentralLink(); err != nil { // a reinstalação (install) não tira o atalho

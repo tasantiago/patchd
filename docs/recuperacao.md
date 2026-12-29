@@ -88,7 +88,7 @@ O computador que perdeu tudo não tem como contar. Ele aparece em [Agente sem co
 | Quem vigia | o serviço *patchd recovery* (`patchd-recovery`) | `patchd-recovery.timer` | `io.github.tasantiago.patchd.recovery` |
 | Olha a cada | 1 minuto | 5 minutos | 5 minutos |
 | A cópia guardada | `C:\Program Files\patchd\recuperacao\patchd-agent.exe` | `/usr/local/sbin/patchd-recovery` | `/usr/local/sbin/patchd-recovery` |
-| O log | `logs\recovery.log`, na pasta de dados | o mesmo | o mesmo |
+| O log | `logs\recovery.log`, na pasta de dados | `journalctl -u patchd-recovery` | `logs/recovery.log`, na pasta de dados |
 
 - A cópia é o **mesmo arquivo publicado**, com o nome e a descrição às claras. Só é trocada depois que a versão nova fala com o servidor: por isso ela é sempre a última que funcionou.
 - Nada se esconde nem tira permissão de administrador. Quem é administrador consegue parar e remover, e isso fica registrado.

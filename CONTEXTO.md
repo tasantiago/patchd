@@ -16,8 +16,8 @@ Go, PostgreSQL, painel em HTML do servidor (sem JavaScript, CSP estrita). O que 
 
 ## Regras desta fase
 
-- Commit local no `main`, um por tarefa, em Conventional Commits. **Sem push**, sem PR, sem deploy, sem apagar arquivo, sem mexer em `.env`.
-- Sem push não há CI: o que depende de máquina virtual, Windows ou antivírus fica marcado como não rodado.
+- Commit local no `main`, um por tarefa, em Conventional Commits. Desde 29/12 o `main` também vai para o GitHub, autorizado pela pessoa dona do projeto. Sem PR, sem release, sem deploy, sem apagar arquivo, sem mexer em `.env`.
+- O que depende de Windows ou de Mac roda no CI: `gh workflow run scripts.yml --ref main`. O que o CI não tem (placa de verdade, antivírus da casa) fica marcado como não rodado.
 - O patchd não apaga disco a distância, e nada nos computadores pode parecer vírus (`docs/antivirus.md`).
 
 ## Como conferir
@@ -32,13 +32,17 @@ Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da ima
 Depois veio a ISO1 (instalar pela ISO, Fase 27): `internal/winmedia/iso.go` e `network.go`, `internal/api/provisioniso.go` (o computador) e `provisionisoui.go` (as telas), migração 0170. O teste
 `TestISOProgramaDeVerdade` roda o `inicio.ps1` se houver PowerShell (`PATCHD_TEST_PWSH` aponta um); sem ele, é pulado. **A ISO nunca foi montada nem ligada.**
 
-**Falta, e depende de gente:** enviar o `main` numa branch para o CI rodar (inclusive os testes que só existem no Windows), ensaiar na bancada e atualizar o servidor.
+**Falta, e depende de gente:** ensaiar na bancada e atualizar o servidor.
 
 Depois, a Fase 28, da BIOS: `internal/biosauto` (quando o patchd pode mexer sozinho, e quando para), `internal/api/biosrotate.go` (a troca da senha), `biosstdauto.go` (o padrão),
 `biosages.go` e `biosrotatepage.go` (as telas), `internal/escrowcopy` (a cópia de emergência) e `cmd/server/bios_rekey.go` (trocar a chave de guarda). Migração 0171. As duas
 passadas correm na mesma rotina, uma depois da outra, a cada 10 minutos: a mudança de parâmetro leva a senha de hoje, e não pode cruzar com a troca dela. A primeira senha pode nascer na ficha do
 provisionamento (`internal/biospw/easy.go`, `internal/api/provisionbiospw.go`, `internal/store/provisionbios.go`, migração 0172). **Nenhuma BIOS de verdade
 foi tocada**: não há HP, Dell nem Lenovo aqui.
+
+Por último, a Fase 29, o agente que volta sozinho (`docs/recuperacao.md`): `internal/recovery` (as regras, sem sistema operacional nenhum), `cmd/agent/recovery*.go` (cada sistema),
+`internal/store/recoveries.go`, `internal/api/recovery.go` e `internal/alerts/recovery.go` (o servidor), migração 0173, e a linha da GPO que conserta em `internal/descoberta/instalar.go`. O
+`TestRecuperacaoDeVerdade` para e apaga o agente de verdade: só roda com `PATCHD_TEST_CORRECOES=1`, no CI. **O antivírus da casa não foi testado.**
 
 ## Decisões
 

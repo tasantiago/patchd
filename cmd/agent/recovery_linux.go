@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"syscall"
 	"time"
@@ -65,7 +66,19 @@ func installRecoveryHere(args []string) error {
 	if err := runTool(systemctl, "daemon-reload"); err != nil {
 		return err
 	}
-	return runTool(systemctl, "enable", "--now", recoveryName+".timer")
+	if err := runTool(systemctl, "enable", "--now", recoveryName+".timer"); err != nil {
+		return err
+	}
+	// Por fora do serviço, isto continua mesmo depois de o agente parar: se o desinstalaram no meio, ela não fica para trás.
+	if missing(unitPath) && missing(installedBinary) {
+		return removeRecoveryHere()
+	}
+	return nil
+}
+
+func missing(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func removeRecovery() error {
@@ -86,6 +99,9 @@ func removeRecoveryHere() error {
 		return err
 	}
 	stop := runTool(systemctl, "stop", recoveryName+".timer", recoveryName+".service")
+	if runTool(systemctl, "is-active", "--quiet", recoveryName+".timer") != nil {
+		stop = nil // o "stop" também reclama do que o systemd ainda não tinha lido
+	}
 	return errors.Join(stop, removeIfExists("/etc/systemd/system/timers.target.wants/"+recoveryName+".timer"), removeIfExists(recoveryUnitPath),
 		removeIfExists(recoveryBinary), runTool(systemctl, "daemon-reload"))
 }
