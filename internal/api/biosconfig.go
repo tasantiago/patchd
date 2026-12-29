@@ -597,6 +597,11 @@ func (a *api) biosSummary(ctx context.Context, id string, fw *protocol.Firmware)
 	default:
 		sb.State, sb.Level = "Desligada", "atencao"
 	}
+	if fw.Boot != nil { // docs/bios-inicializacao.md
+		r := biosSummaryRow{Item: "Por onde inicia", Help: "Com um pen drive ou a rede na frente do disco, o computador tenta por ali sempre que liga."}
+		r.State, r.Level = bootJudge(fw.Boot)
+		out = append(out, r)
+	}
 	mode := biosSummaryRow{Item: "Modo de inicialização", Help: "O Windows 11 exige o moderno (UEFI)."}
 	switch fw.Mode {
 	case protocol.FirmwareUEFI:

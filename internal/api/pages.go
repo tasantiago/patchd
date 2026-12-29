@@ -1887,7 +1887,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{if eq .Tab "bios"}}` + bootCardTmpl + `{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
 {{if .Missing}}<p class="muted">Ainda não dá nesta máquina: {{.Missing}}.</p>{{else}}
-<p class="muted">Para quem está na frente do computador. Ele reinicia, para na tela da BIOS e <b>fica fora da rede até alguém sair dela</b>. Serve no lugar de F2, F10 ou Del. O pedido vale por 20 minutos.</p>{{if .Windows}}
+<p class="muted">Para quem está na frente do computador. Ele reinicia, para na tela da BIOS e <b>fica fora da rede até alguém sair dela</b>. Serve no lugar de F2, F10 ou Del. O pedido vale por 20 minutos.</p>{{if and .Windows (not (and $.Boot $.Boot.Able))}}
 <p class="muted">Quer só escolher o pen drive, no lugar de F12? Na tela de entrada do Windows, segure <b>Shift</b> e clique em <b>Reiniciar</b>; depois, <i>Usar um dispositivo</i>.</p>{{end}}
 <form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/parar">
 <input type="hidden" name="tela" value="bios">
