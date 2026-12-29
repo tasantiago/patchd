@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/logging"
@@ -66,7 +66,7 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 		fmt.Fprintf(stderr, "patchd-agent: gravar %s: %v\n", plistPath, err)
 		return exitRuntime
 	}
-	if err := runTool(launchctlPath, "bootstrap", "system", plistPath); err != nil {
+	if err := launchd.load(launchdLabel, plistPath); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: launchctl bootstrap: %v\n", err)
 		return exitRuntime
 	}
@@ -74,6 +74,8 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 		launchdLabel, installedBinary, plistPath, cfg.DataDir)
 	return exitOK
 }
+
+var launchd = launchctl{run: func(args ...string) error { return runTool(launchctlPath, args...) }, sleep: time.Sleep}
 
 // serviceUninstall descarrega e remove o LaunchDaemon e o executável. A pasta de dados
 // (com a credencial) fica.
@@ -88,8 +90,7 @@ func serviceUninstall(stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "o serviço %s não está instalado\n", launchdLabel)
 		return exitOK
 	}
-	// bootout envia SIGTERM e espera o ExitTimeOut. "No such process": já estava descarregado.
-	if err := runTool(launchctlPath, "bootout", "system/"+launchdLabel); err != nil && !strings.Contains(err.Error(), "No such process") {
+	if err := launchd.unload(launchdLabel); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: aviso: launchctl bootout: %v\n", err)
 	}
 	if err := removeIfExists(plistPath); err != nil {
@@ -124,7 +125,7 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 // descarregado (um "bootout" manual, por exemplo), o bootstrap carrega e inicia.
 func serviceStart() error {
 	if runTool(launchctlPath, "print", "system/"+launchdLabel) != nil {
-		return runTool(launchctlPath, "bootstrap", "system", plistPath)
+		return launchd.load(launchdLabel, plistPath)
 	}
 	return runTool(launchctlPath, "kickstart", "system/"+launchdLabel)
 }

@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/xml"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/macremove"
 )
@@ -104,5 +106,44 @@ func TestTemporizadorEMotivoDoSystemd(t *testing.T) {
 		if veio := systemdWhy(resultado); veio != "" {
 			t.Errorf("%q não diz nada a quem lê, e veio %q", resultado, veio)
 		}
+	}
+}
+
+// O launchd ainda termina de tirar o serviço quando o "bootout" já voltou.
+func TestLaunchctlEsperaODescarregamento(t *testing.T) {
+	var feito []string
+	demora, esperas := 0, 0
+	carregado := true
+	l := launchctl{sleep: func(time.Duration) { esperas++; demora-- }, run: func(args ...string) error {
+		feito = append(feito, args[0])
+		switch args[0] {
+		case "print":
+			if !carregado && demora <= 0 {
+				return errors.New("Could not find service")
+			}
+		case "bootout":
+			carregado, demora = false, 3
+		case "bootstrap":
+			if demora > 0 {
+				return errors.New("Bootstrap failed: 5: Input/output error")
+			}
+			carregado = true
+		}
+		return nil
+	}}
+	if err := l.unload("x"); err != nil || esperas != 3 {
+		t.Errorf("descarregar: %v, %d esperas", err, esperas)
+	}
+	demora, feito = 2, nil
+	if err := l.load("x", "/x.plist"); err != nil || !carregado || strings.Join(feito, " ") != "enable bootstrap bootstrap bootstrap" {
+		t.Errorf("carregar: %v %v", err, feito)
+	}
+	carregado, demora, feito = false, 0, nil
+	if err := l.unload("x"); err != nil || strings.Join(feito, " ") != "print" {
+		t.Errorf("já descarregado: %v %v", err, feito)
+	}
+	esperas, demora = 0, 1000
+	if err := l.load("x", "/x.plist"); err == nil || esperas != launchdWait {
+		t.Errorf("sem jeito, desiste e diz por quê: %v, %d", err, esperas)
 	}
 }

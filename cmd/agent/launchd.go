@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"path"
 	"strings"
+	"time"
 )
 
 // launchdLabel: identificador do serviço no launchd (nome reverso de domínio). O
@@ -95,4 +97,48 @@ func launchdDisabled(out, label string) bool {
 		}
 	}
 	return false
+}
+
+// launchctl fala com o launchd. O descarregamento de um serviço pode terminar depois de o "bootout" voltar, e o "bootstrap" feito nesse intervalo falha com
+// "5: Input/output error": é a reinstalação, que descarrega e carrega em seguida.
+type launchctl struct {
+	run   func(args ...string) error
+	sleep func(time.Duration)
+}
+
+// launchdWait: o ExitTimeOut do serviço, com folga.
+const launchdWait = 40 // segundos
+
+// load também desfaz o "launchctl disable": com ele, o "bootstrap" falha para sempre.
+func (l launchctl) load(label, plist string) error {
+	if err := l.run("enable", "system/"+label); err != nil {
+		return err
+	}
+	var err error
+	for range launchdWait {
+		if err = l.run("bootstrap", "system", plist); err == nil {
+			return nil
+		}
+		l.sleep(time.Second)
+	}
+	return err
+}
+
+// unload não reclama do que já não está carregado.
+func (l launchctl) unload(label string) error {
+	loaded := func() bool { return l.run("print", "system/"+label) == nil }
+	if !loaded() {
+		return nil
+	}
+	err := l.run("bootout", "system/"+label)
+	for range launchdWait {
+		if !loaded() {
+			return nil
+		}
+		l.sleep(time.Second)
+	}
+	if err == nil {
+		err = errors.New("o serviço continua carregado: " + label)
+	}
+	return err
 }

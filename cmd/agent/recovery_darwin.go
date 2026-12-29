@@ -46,17 +46,12 @@ func installRecovery(args []string) error {
 			return err
 		}
 	}
-	return runTool(launchctlPath, "bootstrap", "system", recoveryPlistPath)
+	return launchd.load(recoveryLabel, recoveryPlistPath)
 }
 
 func installRecoveryHere(args []string) error { return installRecovery(args) }
 
-func unloadRecovery() error {
-	if runTool(launchctlPath, "print", "system/"+recoveryLabel) != nil {
-		return nil
-	}
-	return runTool(launchctlPath, "bootout", "system/"+recoveryLabel)
-}
+func unloadRecovery() error { return launchd.unload(recoveryLabel) }
 
 func removeRecovery() error {
 	if err := unloadRecovery(); err != nil {
