@@ -963,7 +963,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Authorized = (o.State == provision.Authorized || o.State == provision.Installing) && !v.Edit
 	if o.StageAt != nil && v.Authorized {
-		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted, Again: provision.Held(o.Stage),
+		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted, Again: provision.Held(o.Stage) || o.Stage == provision.StageDenied,
 			Quiet: a.provisionQuiet(o), Copied: o.Stage == provision.StageCopied, Failed: o.Stage == provision.StageFailed}
 	}
 	v.Failed = o.Stage == provision.StageFailed && o.WipeAt != nil

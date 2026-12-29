@@ -757,4 +757,21 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 	if o := ficha(); len(o.Disks) != 0 || o.DiskID != "" || o.DiskSeen != nil || o.WipeAt != nil {
 		t.Errorf("desfeita, a ficha guarda o disco: %+v", o)
 	}
+
+	// Ligado depois do prazo: nada começou, e a autorização seguinte começa limpa.
+	venceu := agora.Add(26 * time.Hour)
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", nil, agora.Add(2*time.Hour), venceu); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	h = token()
+	quer("depois do prazo", pede(true, "v1", venceu.Add(time.Hour)), provision.StageMayNot)
+	if o := ficha(); o.Stage != provision.StageDenied || o.State != provision.Authorized || o.WipeAt != nil {
+		t.Errorf("ligado depois do prazo: %+v", o)
+	}
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", nil, venceu.Add(2*time.Hour), venceu.Add(24*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if o := ficha(); o.Stage != "" || o.StageAt != nil {
+		t.Errorf("autorizada de novo, ainda conta a parada de antes: %+v", o)
+	}
 }

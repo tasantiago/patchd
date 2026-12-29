@@ -68,3 +68,21 @@ func TestPermissaoEDeUmDisco(t *testing.T) {
 	o.NewStick()
 	pede(certo, "f", StageMay)
 }
+
+// Com a autorização vencida, o pen drive ouve que não e para: a ficha não pode dizer que a instalação começou.
+func TestSinalSemAutorizacaoNaoEComeco(t *testing.T) {
+	agora := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	venceu := agora.Add(-time.Minute)
+	for _, apaga := range []bool{true, false} {
+		o := Order{State: Authorized, ExpiresAt: &venceu}
+		r, etapa := o.Take(Signal{Stage: StageStarted, Wipe: apaga, Boot: "a"}, true, agora)
+		if r != StageMayNot || etapa != StageDenied || o.Stage != StageDenied || o.State != Authorized || o.WipeAt != nil || !Troubled(o.Stage) || Touched([]Event{{Kind: EventStage + etapa}}) {
+			t.Errorf("apaga=%v: respondeu %s, guardou %q: %+v", apaga, r, etapa, o)
+		}
+		// A que já estava em andamento quando venceu continua contando o que faz.
+		o = Order{State: Installing, Stage: StageStarted, StageAt: &venceu, ExpiresAt: &venceu}
+		if _, etapa := o.Take(Signal{Stage: StageCopied}, true, agora); etapa != StageCopied {
+			t.Errorf("copiado depois do prazo: %q", etapa)
+		}
+	}
+}

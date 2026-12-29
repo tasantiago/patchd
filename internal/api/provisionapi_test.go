@@ -131,7 +131,7 @@ func TestAPIDoProvisionamento(t *testing.T) {
 		t.Errorf("as rotas: no código %q; no documento %q", noCodigo, noDoc)
 	}
 	etapas := doc.Components.Schemas["Ficha"].Properties["etapa"].Enum
-	for _, e := range append(slices.Clone(provision.Stages), provision.StageAgain, provision.StageDisk) {
+	for _, e := range append(slices.Clone(provision.Stages), provision.StageAgain, provision.StageDisk, provision.StageDenied) {
 		if !slices.Contains(etapas, e) {
 			t.Errorf("o documento não conhece a etapa %q", e)
 		}

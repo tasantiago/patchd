@@ -105,7 +105,7 @@ mostra() {
 }
 para() {
   while :; do
-    mostra "$1" "$2" "Nada foi apagado. Desligue, tire o pen drive e {{CONFIRA}}."
+    mostra "$1" "$2" "Nada foi apagado agora. Desligue, tire o pen drive e {{CONFIRA}}."
     [ -n "$JANELA" ] && sleep 1 || sleep 60
   done
 }

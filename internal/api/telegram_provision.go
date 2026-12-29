@@ -53,6 +53,8 @@ func (a *api) tgProvStatus(o provision.Order) telegram.HTML {
 		return telegram.Fmt("🛑 <b>O pen drive ia apagar o computador outra vez</b> em %s, e parou. Se ele foi esquecido lá, tire-o e ligue de novo; se é para refazer, libere na ficha", a.stamp(*o.StageAt))
 	case inHand && o.Stage == provision.StageDisk && o.StageAt != nil:
 		return telegram.Fmt("🛑 <b>O disco não é o que se esperava</b> neste computador, e o pen drive parou em %s. Se ele foi trocado, libere na ficha", a.stamp(*o.StageAt))
+	case inHand && o.Stage == provision.StageDenied && o.StageAt != nil:
+		return telegram.Fmt("🛑 <b>O pen drive foi ligado com a autorização vencida</b> em %s, e parou. Para instalar, autorize de novo", a.stamp(*o.StageAt))
 	case o.State == provision.Authorized && o.ExpiresAt != nil:
 		return telegram.Fmt("✅ <b>Pode formatar</b> até %s, autorizado por %s", a.stamp(*o.ExpiresAt), o.AuthorizedBy)
 	case o.State == provision.Installing:

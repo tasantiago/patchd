@@ -703,4 +703,5 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 
 **P4**
 
+- [x] MP13 O pen drive ligado depois de a autorização vencer aparecia como instalação começada (defeito)
 - [~] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório

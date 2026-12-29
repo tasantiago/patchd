@@ -584,9 +584,10 @@
               "parou",
               "falhou",
               "repetida",
-              "outro-disco"
+              "outro-disco",
+              "sem-autorizacao"
             ],
-            "description": "O último sinal do pen drive. repetida e outro-disco: parou, e alguém precisa liberar na ficha"
+            "description": "O último sinal do pen drive. repetida e outro-disco: parou, e alguém precisa liberar na ficha. sem-autorizacao: ligado depois do prazo, parou"
           },
           "etapa_em": {
             "type": "string",
@@ -693,9 +694,10 @@
               "parou",
               "falhou",
               "repetida",
-              "outro-disco"
+              "outro-disco",
+              "sem-autorizacao"
             ],
-            "description": "O último sinal do pen drive. repetida e outro-disco: parou, e alguém precisa liberar na ficha"
+            "description": "O último sinal do pen drive. repetida e outro-disco: parou, e alguém precisa liberar na ficha. sem-autorizacao: ligado depois do prazo, parou"
           },
           "etapa_em": {
             "type": "string",

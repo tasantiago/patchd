@@ -73,6 +73,9 @@ func TestPacotesDoLinux(t *testing.T) {
 		if strings.Contains(r, k.Password) || strings.Contains(r, apaga[f]) || strings.Contains(r, onlyArg) {
 			t.Errorf("%s: a senha em claro, ou o disco apagado sem ninguém pedir\n%s", arquivo, r)
 		}
+		if f == Ubuntu && !strings.HasPrefix(p["meta-data"], "instance-id: ") { // sem ele, o NoCloud ignora a resposta inteira
+			t.Errorf("meta-data: %q", p["meta-data"])
+		}
 		if p["patchd/agente."+k.Format] != "pacote" {
 			t.Errorf("%s: sem o pacote do agente", f)
 		}

@@ -89,3 +89,24 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | G06 Novas distribuições | [x] | Uma linha no catálogo, com o instalador e a versão mínima. O derivado sem perfil só entra como *Outra ferramenta*. *Experimental* até a primeira entrega |
 | G07 Imagem Linux pronta | [-] | Sem pedido; a instalação automática já serve |
 
+## A matriz de testes (T01 a T14)
+
+O documento pede cada caso numa máquina virtual, com registro da execução. **O que está aqui é o teste automático**: as regras do servidor rodam de verdade, e os scripts do Linux rodam no `sh` com discos de
+mentira. Nenhum destes casos foi repetido numa instalação de verdade depois das mudanças desta fase: para isso falta o laboratório, e a coluna da direita diz o que olhar nele.
+
+| Caso | Teste automático | O que falta ver no laboratório |
+|---|---|---|
+| T01 Simulação | [x] `TestSimulacaoDoPenDrive`, `TestSimulacaoDoWindowsEDeOutraFerramenta`: a ficha, os tokens e a história não mudam | Nada: a simulação não sai do servidor |
+| T02 Dois discos | [~] Linux: `TestConferencia`. Windows: `TestConferenciaDecideQuemSegue`, que só roda no Windows e **não foi rodado** nesta fase | O arquivo de controle intacto no segundo disco |
+| T03 Troca de disco após a aprovação | [x] `TestPermissaoEDeUmDisco`, `TestPenDriveComOutroDisco`. No Windows, sem rede nessa hora, a pessoa confirma o disco na tela | A troca, com o computador na bancada |
+| T04 Mídia ou configuração adulterada | [~] `TestPenDriveInteiro` e `TestPenDriveInteiroNoWindows`, nos arquivos do patchd. A ISO é a pessoa que confere | A mensagem na tela de cada instalador |
+| T05 Reenvio de eventos | [x] `TestProvisionamentoPostgres`: o sinal repetido entra uma vez na história, e a permissão não é gasta duas | Nada |
+| T06 Queda de energia durante a escrita | [x] `TestPenDriveApagaUmaVez`: a partida seguinte não apaga, e pede para liberar | Cortar a energia no meio, em cada sistema |
+| T07 Reinício e pacote obrigatório ausente | [~] `TestInstaladorQueFalhaAvisa`, `TestProgramasDoSetorNaEntrega`: a falha chega à mesma ficha, e a entrega diz o que falta. O instalador do Windows não avisa que falhou | O registro de cada instalador numa falha de verdade |
+| T08 Instalação completa | [!] A volta e a entrega são testadas com um agente simulado (`TestProvisionamentoCiclo`) | A instalação inteira, nos quatro |
+| T09 Instalador incompatível | [x] `TestCatalogoRecusaOQueNaoCombina` | Nada |
+| T10 Autorização revogada | [x] `TestEtapasDaInstalacao`, `TestSinalSemAutorizacaoNaoEComeco`. No Windows, sem rede, valem o prazo e o pen drive: revogar não o alcança | A parada na tela |
+| T11 Índice WIM inválido | [x] `TestCadastroContraAMidia`, `TestImagemConfereAMidia`, quando a pessoa cola o que a mídia diz | Nada |
+| T12 Preseed incompatível com a mídia | [~] `TestCatalogoRecusaOQueNaoCombina` recusa outro sistema e versão antiga. Pergunta inesperada só aparece rodando: a ficha avisa quando o sinal some | A instalação sem ninguém responder nada |
+| T13 NoCloud incompleto | [x] `TestPacotesDoLinux`: `user-data` e `meta-data` sempre vão juntos. Se um deles não for copiado, o Ubuntu ignora a resposta e abre o instalador comum, que pergunta tudo e não apaga sozinho | O instalador comum abrindo, sem um dos dois |
+| T14 Origem de pacotes negada | [x] `TestEspelhoQueNaoResponde`: para antes do disco e diz por quê | O repositório do RHEL recusado no meio da instalação |

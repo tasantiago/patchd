@@ -254,7 +254,7 @@ func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen t
 	return p.moveProvision(ctx, id, at, provision.EventAuthorized, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 			UPDATE provision_orders SET state = 'autorizada', authorized_at = $2, authorized_by = $3, expires_at = $4, updated_at = $2,
-			       image_revision = (SELECT i.revision FROM provision_images i WHERE i.id = image_id), disks = $6, disk_id = '', disk_seen = NULL
+			       image_revision = (SELECT i.revision FROM provision_images i WHERE i.id = image_id), disks = $6, disk_id = '', disk_seen = NULL, stage = '', stage_at = NULL
 			WHERE id = $1 AND updated_at = $5 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $2)`, id, at, texto.Clean(by), expires, seen, known)
 	})
 }
@@ -832,7 +832,7 @@ func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.
 	at, expires = at.UTC().Truncate(time.Microsecond), expires.UTC().Truncate(time.Microsecond)
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Authorized, &at, texto.Clean(by), &expires, at
 	o.ImageRevision = m.provision.images[o.ImageID-1].Revision
-	o.Disks, o.DiskID, o.DiskSeen = slices.Clone(disks), "", nil
+	o.Disks, o.DiskID, o.DiskSeen, o.Stage, o.StageAt = slices.Clone(disks), "", nil, "", nil
 	m.provisionEvent(id, at, provision.EventAuthorized, detail, by)
 	return true, nil
 }
