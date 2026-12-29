@@ -28,6 +28,7 @@ Uma mudança de ordem **não gera alerta**: muitas placas põem no topo, sozinha
 ## O que não acontece
 
 - **Nenhuma entrada é criada, alterada ou apagada.** O patchd só troca de lugar as que a placa já tem. Se a lista mudou desde que a página abriu, o pedido é recusado.
+- **Uma tela da própria placa não passa na frente do disco** (o *Setup*, um *shell*). Um pen drive ausente a placa pula; uma tela dela abre, e o computador ficaria parado ali.
 - **O patchd não reinicia sozinho** ao mudar a ordem. Já o *Só na próxima vez* é um reinício: avisa quem está usando, com o prazo escolhido, e vale por 20 minutos.
 - **Reinício cancelado não deixa rastro**: a escolha sai da placa. Sem isso, o próximo reinício, por outro motivo, iniciaria pelo pen drive.
 

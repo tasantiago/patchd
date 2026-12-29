@@ -184,6 +184,15 @@ func TestMudaAOrdem(t *testing.T) {
 			t.Errorf("%s: %v %v", nome, err, m.escrita)
 		}
 	}
+	// Uma tela da própria placa antes do disco: o computador pararia nela. Se a placa já é assim, mexer no resto continua podendo.
+	m = placa()
+	if _, _, err := SetOrder(m, []string{"0003:usb", "0001:placa", "0000:disco", "0005:rede"}, "", nada); !errors.Is(err, ErrStops) || m.escrita != nil {
+		t.Errorf("parar na placa: %v %v", err, m.escrita)
+	}
+	m.v["BootOrder"] = bytesOf(3, 1, 0, 5)
+	if now, _, err := SetOrder(m, []string{"0005:rede", "0001:placa", "0000:disco", "0003:usb"}, "", nada); err != nil || ids(now) != "0005:rede 0001:placa 0000:disco 0003:usb" {
+		t.Errorf("já era assim: %s %v", ids(now), err)
+	}
 	if _, _, err := SetOrder(placa(), nil, protocol.BootOptical, nada); err == nil {
 		t.Error("pôs na frente um tipo que a placa não tem")
 	}
@@ -222,7 +231,7 @@ func TestSoNaProximaVez(t *testing.T) {
 		t.Error("ficou algo na placa")
 	}
 	m.v["Boot0003"] = opcao(0, "desligada", usb)
-	for _, alvo := range []string{"usb", "dvd", "0003:rede"} {
+	for _, alvo := range []string{"usb", "dvd", "0003:rede", "0001:placa"} {
 		if _, err := SetNext(m, alvo); err == nil || m.v["BootNext"] != nil {
 			t.Errorf("%s: aceitou", alvo)
 		}

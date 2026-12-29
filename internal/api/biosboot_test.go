@@ -104,6 +104,7 @@ func TestOrdemDeInicializacao(t *testing.T) {
 		"motivo": semMotivo,
 		"ordem":  ordem("0003:usb=x", "0005:rede=2", "0000:disco=3", "0001:placa=4"),
 		"mudou":  ordem("0003:usb=2", "0005:rede=2", "0000:disco=1"),
+		"placa":  ordem("0003:usb=2", "0005:rede=3", "0000:disco=4", "0001:placa=1"),
 		"nada":   ordem("0003:usb=1", "0005:rede=2", "0000:disco=3", "0001:placa=4"),
 	} {
 		if l := pede("ordem", v); l != "boot-erro="+quer {
