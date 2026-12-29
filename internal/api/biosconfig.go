@@ -174,6 +174,9 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 			return nil, err
 		}
 		c.Blocker, c.CanEdit = blocker, blocker == ""
+		if c.CanEdit {
+			undoBIOSChanges(c.Changes, fw.Settings)
+		}
 	}
 	return c, nil
 }

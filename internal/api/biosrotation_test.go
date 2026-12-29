@@ -15,6 +15,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/biosauto"
+	"github.com/tasantiago/patchd/internal/bioschange"
 	"github.com/tasantiago/patchd/internal/biospw"
 	"github.com/tasantiago/patchd/internal/escrowcopy"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -344,5 +345,50 @@ func TestCopiaDeEmergenciaPeloPainel(t *testing.T) {
 	_ = p.st.RecordAudit(ctx, store.AuditEvent{At: time.Now().Add(3 * time.Minute), Username: "rui", Action: "cli.bios.export", Detail: "-out x → ok"})
 	if s := pg(); !strings.Contains(s, ">em dia<") || !strings.Contains(s, "por rui") {
 		t.Error("a do terminal também vale")
+	}
+}
+
+// Desfazer: volta ao valor de antes só o que ainda está como a última mudança deixou, pelo mesmo pedido dos parâmetros.
+func TestDesfazerMudancaDaBIOS(t *testing.T) {
+	const id = "60ef97e4-0001"
+	ctx := context.Background()
+	p := novoParqueBIOS(t)
+	p.computador(id, "hp", "abcd2345efgh", time.Now().AddDate(0, 0, -5))
+	sim := true
+	liga := func(nome, valor string) protocol.BIOSSetting {
+		return protocol.BIOSSetting{Name: nome, Kind: protocol.BIOSKindEnum, Value: valor, Possible: []string{"Disable", "Enable"}}
+	}
+	if _, err := p.st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "hoje", OS: protocol.OSInfo{Family: "windows", Hostname: "pc-60ef"}, Hardware: &protocol.Hardware{Sources: []string{},
+		Firmware: &protocol.Firmware{Interface: "hp", AdminPassword: &sim, Settings: []protocol.BIOSSetting{liga("USB Storage Boot", "Enable"), liga("Fast Boot", "Enable"), liga("Num Lock", "Enable")}}}}); err != nil {
+		t.Fatal(err)
+	}
+	muda := func(quando time.Time, nome, de, para string) {
+		if err := p.st.AddBIOSChanges(ctx, id, quando, []bioschange.Change{{Name: nome, From: de, To: para, Cause: bioschange.Outside}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	muda(time.Now().Add(-4*time.Hour), "Fast Boot", "Enable", "Disable") // já voltou: nada a desfazer
+	muda(time.Now().Add(-3*time.Hour), "Fast Boot", "Disable", "Enable")
+	muda(time.Now().Add(-2*time.Hour), "USB Storage Boot", "Disable", "Enable")
+	muda(time.Now().Add(-time.Hour), bioschange.Version, "1.0", "2.0")
+	aba := func(s string) string {
+		return pagina(p.h, "GET", "/painel/maquinas/"+id+"?aba=bios", s, nil).Body.String()
+	}
+	pg := aba(sessaoAdmin)
+	if n := strings.Count(pg, "Voltar ao que era"); n != 2 {
+		t.Fatalf("a do pendrive e a última do início rápido: %d", n)
+	}
+	if !strings.Contains(pg, `name="n0" value="USB Storage Boot"><input type="hidden" name="v0" value="Disable">`) {
+		t.Error("volta o pendrive a desligado")
+	}
+	if strings.Contains(aba(sessaoTeste), "Voltar ao que era") {
+		t.Error("só o administrador desfaz")
+	}
+	l := local(pagina(p.h, "POST", "/painel/maquinas/"+id+"/bios/configurar", sessaoAdmin, url.Values{"n0": {"USB Storage Boot"}, "v0": {"Disable"}, "motivo": {"alguém ligou por fora"}, "confirmo": {"1"}}))
+	if !strings.Contains(l, "bios-config=pedida") {
+		t.Fatal(l)
+	}
+	if strings.Contains(aba(sessaoAdmin), "Voltar ao que era") {
+		t.Error("com a alteração a caminho, espera")
 	}
 }

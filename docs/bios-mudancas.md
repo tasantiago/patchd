@@ -21,6 +21,14 @@ patchd já lê a BIOS a cada inventário. Agora ele compara com o anterior e gua
 
 "Por fora" não é acusação. Pode ter sido a própria equipe, na bancada. E uma placa às vezes muda sozinha uma opção que depende de outra que o patchd pediu.
 
+## Desfazer
+
+Na aba **BIOS** do computador, em *O que mudou nesta BIOS*, a mudança que ainda dá para voltar atrás tem um **Desfazer**. O administrador escreve o motivo e o patchd pede o
+valor de antes, pelo mesmo caminho dos Parâmetros: a senha da guarda, a lista fechada, a conferência na própria BIOS, a trilha. Vale quando o computador reiniciar.
+
+Só aparece quando a configuração ainda está como a última mudança a deixou, a BIOS aceita o valor de antes, e nada está a caminho dela. A senha tirada volta pelo cartão da
+senha; a versão da BIOS não volta por aqui. A mudança que pede cuidado (Secure Boot, virtualização, Wi-Fi, portas USB) pede também a confirmação.
+
 ## O aviso
 
 Vão para o canal e para o e-mail, no tipo **dispositivos** (o mesmo do firewall desligado), só as mudanças que **tiraram uma proteção** sem o patchd pedir:

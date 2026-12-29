@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/bioschange"
+	"github.com/tasantiago/patchd/internal/biosconfig"
+	"github.com/tasantiago/patchd/internal/biosplain"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/siem"
@@ -95,6 +97,39 @@ type biosChangeGroup struct {
 	Weaker          bool
 	Lines           []string
 	More            int
+	raw             []store.BIOSChange
+	// Na aba do computador: o que ainda está como a mudança deixou, e o patchd consegue pôr de volta.
+	Undo     []biosUndo
+	UndoRisk bool
+}
+
+// biosUndo: uma configuração a voltar ao valor de antes.
+type biosUndo struct{ Name, Value, Text string }
+
+// undoBIOSChanges diz o que dá para desfazer em cada grupo: só a última mudança de cada configuração, se o inventário ainda mostra o valor que ela deixou e a BIOS
+// aceita o de antes. A senha e a versão não voltam por aqui. O pedido é o mesmo do formulário dos parâmetros, com as mesmas conferências.
+func undoBIOSChanges(groups []biosChangeGroup, settings []protocol.BIOSSetting) {
+	now := make(map[string]protocol.BIOSSetting, len(settings))
+	for _, s := range settings {
+		now[s.Name] = s
+	}
+	seen := map[string]bool{}
+	for i := range groups {
+		g := &groups[i]
+		for _, c := range g.raw {
+			s, ok := now[c.Name]
+			if seen[c.Name] || !ok {
+				continue
+			}
+			seen[c.Name] = true
+			if s.Value != c.To || c.From == c.To || len(g.Undo) == biosconfig.MaxChanges || biosconfig.CheckChange(s, biosconfig.Change{Name: c.Name, Value: c.From}) != nil {
+				continue
+			}
+			rule, _ := biosconfig.Lookup(c.Name)
+			g.UndoRisk = g.UndoRisk || rule.Risk
+			g.Undo = append(g.Undo, biosUndo{c.Name, c.From, fmt.Sprintf("%s: %s → %s", biosplain.Title(c.Name), biosplain.Value(c.Name, c.To), biosplain.Value(c.Name, c.From))})
+		}
+	}
 }
 
 const biosChangeLines = 8
@@ -118,6 +153,7 @@ func (a *api) groupBIOSChanges(list []store.BIOSChange) (out []biosChangeGroup) 
 		}
 		g := &out[i]
 		g.Weaker = g.Weaker || c.Weaker
+		g.raw = append(g.raw, c)
 		if len(g.Lines) == biosChangeLines {
 			g.More++
 			continue
