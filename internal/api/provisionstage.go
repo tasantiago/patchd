@@ -53,7 +53,7 @@ func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 	if s := texto.Clip(provision.Line(r.PostFormValue("serie")), 80); s != "" && stage != provision.StageCopied {
 		detail = "série " + s
 	}
-	if stage == provision.StageFailed {
+	if stage == provision.StageFailed || stage == provision.StageHalted {
 		detail = strings.TrimPrefix(texto.Clip(installerWords(r.PostFormValue("motivo")), 400)+" · "+detail, " · ")
 	}
 	sig := provision.Signal{Stage: stage, Detail: detail, Wipe: r.PostFormValue("apaga") == "sim"}

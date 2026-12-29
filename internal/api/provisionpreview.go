@@ -120,6 +120,9 @@ func previewSteps(o provision.Order, i provision.Image, in installer, wipe bool)
 	default:
 		add("Pergunta ao servidor", "Se a autorização foi desfeita, para. Sem rede, segue: quem escolhe o disco está na frente dele.")
 	}
+	if m := i.Answer.Mirror; m != "" {
+		add("Confere o espelho dos pacotes", "Os pacotes vêm de %s. Se ele não responder, para antes de tocar no disco.", m)
+	}
 	known := ""
 	if len(o.Disks) > 0 {
 		known = " O patchd conhece nele: " + diskNames(o.Disks) + "; se for outro, com algo dentro, para."

@@ -210,6 +210,7 @@ func (c Content) Changes(old Content) (out []string) {
 	if a.Own && b.Own {
 		add("número no .wim", fmt.Sprint(a.Index), fmt.Sprint(b.Index))
 	}
+	add("espelho dos pacotes", a.Mirror, b.Mirror)
 	add("domínio", a.Domain, b.Domain)
 	add("unidade organizacional", a.Unit, b.Unit)
 	return out
@@ -232,6 +233,7 @@ type Answer struct {
 	Domain   string `json:"dominio,omitempty"` // Windows: o domínio em que o computador entra ("exemplo.local"); vazio: quem põe é o técnico
 	Own      bool   `json:"propria,omitempty"` // Windows: a imagem é a da casa, um .wim capturado, no lugar do da Microsoft
 	Index    int    `json:"indice,omitempty"`  // o número dela dentro do .wim, a partir de 1
+	Mirror   string `json:"espelho,omitempty"` // Linux: de onde vêm os pacotes; vazio: os da mídia, ou da distribuição
 	Unit     string `json:"ou,omitempty"`      // e em que unidade organizacional ("OU=Computadores,DC=exemplo,DC=local"); vazio: a de sempre
 }
 

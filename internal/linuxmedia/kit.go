@@ -154,8 +154,8 @@ for d in /sys/block/*; do
   case $(readlink -f "$d") in */usb[0-9]*) continue ;; esac
   N=$((N + 1)); DISCO=/dev/$n
 done
-[ "$N" = 0 ] && { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "O INSTALADOR NAO ENXERGA NENHUM DISCO INTERNO." "Na configuracao da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe). O disco pode tambem estar com defeito."; }
-[ "$N" = 1 ] || { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
+[ "$N" = 0 ] && { MOTIVO="nenhum disco interno" sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "O INSTALADOR NAO ENXERGA NENHUM DISCO INTERNO." "Na configuracao da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe). O disco pode tambem estar com defeito."; }
+[ "$N" = 1 ] || { MOTIVO="$N discos internos" sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
 echo "$DISCO" > /tmp/patchd-disco
 # Qual disco e: o que o fabricante gravou nele, o modelo, o tamanho, e se ha algo no comeco dele.
 B=/sys/block/${DISCO#/dev/}
@@ -294,6 +294,9 @@ func (k Kit) instructions(p func(string, ...any)) {
 		p("   Copie tudo o que está neste pacote para a RAIZ dele, trocando o boot\\grub\\grub.cfg pelo daqui.")
 		p("3. Ligue o computador por ele, em UEFI. O menu tem uma linha só, a deste computador.")
 	}
+	if m := k.Answer.Mirror; m != "" {
+		p("   Os pacotes vêm do espelho %s: o computador precisa de rede com ele.", m)
+	}
 }
 
 func or(s, other string) string {
@@ -332,7 +335,7 @@ func (k Kit) files() ([]file, error) {
 		install = "dnf -y --disablerepo='*' install ./agente.rpm"
 	}
 	stop := strings.ReplaceAll(stopScript, "{{CONFIRA}}", fmt.Sprintf("confira a ficha %d", k.Order))
-	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
+	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit), "{{ESPELHO}}", k.Answer.mirror()).Replace
 	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)}, {folder + "/falhou.sh", failScript},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
 	if k.Signal != "" {
@@ -349,6 +352,9 @@ func (k Kit) files() ([]file, error) {
 		files = append(files, file{"user-data", k.Answer.ubuntu()}, file{"meta-data", fmt.Sprintf("instance-id: patchd-ficha-%d\n", k.Order)})
 	case Kickstart:
 		files = append(files, file{"ks.cfg", k.Answer.kickstart()})
+		if k.Answer.Mirror != "" {
+			files = append(files, file{folder + "/espelho.sh", fill(mirrorCheck)})
+		}
 	case Debian:
 		files = append(files, file{folder + "/vigia.sh", watchScript}, file{"preseed.cfg", k.Answer.debian()}, file{"boot/grub/grub.cfg", k.Answer.debianMenu(k.Arch)})
 	}

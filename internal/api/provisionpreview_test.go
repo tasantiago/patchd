@@ -107,3 +107,34 @@ func TestSimulacaoDoWindowsEDeOutraFerramenta(t *testing.T) {
 	p, _, _ = strings.Cut(loc, "?")
 	n.tem("outra ferramenta", n.ver(sessaoAdmin, p+"/simular"), "Quem instala esta imagem é outra ferramenta")
 }
+
+// O espelho da casa: vai do cadastro ao pen drive, conta como mudança da imagem, e no RHEL só vale por https.
+func TestEspelhoDosPacotes(t *testing.T) {
+	h, st, _ := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"))
+	n := navegador{t, h}
+	img := url.Values{"nome": {"Rocky 9 da casa"}, "sistema": {"linux"}, "instalador": {"kickstart"}, "produto": {"rocky"}, "versao": {"9.6"}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "espelho": {"http://espelho.exemplo.local/rocky"}}
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusUnprocessableEntity || !strings.Contains(b, "tem de ser https://") || !strings.Contains(b, `value="http://espelho.exemplo.local/rocky"`) {
+		t.Errorf("por http, no RHEL: %d", c)
+	}
+	img.Set("espelho", "https://espelho.exemplo.local/rocky/9")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+		t.Fatalf("imagem: %d %s", c, b)
+	}
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	n.tem("simulação", n.ver(sessaoAdmin, p+"/simular"), "url --url=https://espelho.exemplo.local/rocky/9 --sslcacert", "patchd/espelho.sh", "Confere o espelho dos pacotes")
+	img.Set("id", "1")
+	img.Set("espelho", "")
+	n.manda(sessaoAdmin, "/painel/imagens", img)
+	n.tem("as revisões", n.ver(sessaoAdmin, "/painel/imagens/1"), "espelho dos pacotes: https://espelho.exemplo.local/rocky/9 → nada")
+	// No Windows o campo nem aparece: o que vier nele é ignorado.
+	w := imagemWindows()
+	w.Set("nome", "Windows com espelho")
+	w.Set("espelho", "https://espelho.exemplo.local/x")
+	n.manda(sessaoAdmin, "/painel/imagens", w)
+	l, _ := st.ProvisionImages(context.Background())
+	for _, i := range l {
+		if i.Kind == provision.KindWindows && i.Answer.Mirror != "" {
+			t.Errorf("o Windows ficou com o espelho %q", i.Answer.Mirror)
+		}
+	}
+}

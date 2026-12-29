@@ -27,7 +27,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | A10 Contrato dos adaptadores | [x] | `internal/api/provisioninstaller.go`. Os quatro passam pelo mesmo teste, e um quinto, inventado, entra só pela tabela (`TestContratoDosInstaladores`) |
 | A11 Seleção explícita | [x] | `internal/provision/catalog.go`: o cadastro recusa a combinação que não funciona, e diz qual seria a certa |
 | A12 Conteúdo por execução | [~] | Os campos são restritos e testados. A revisão da imagem fica na ficha, e a simulação mostra o resultado |
-| A13 Fontes de pacotes | [ ] | O Debian usa sempre `deb.debian.org`; os outros, o que a mídia disser |
+| A13 Fontes de pacotes | [x] | O espelho por imagem, com a assinatura ou o certificado sempre conferidos (`internal/linuxmedia/mirror.go`). Falta por unidade |
 
 ## B · Identificação e autorização
 
@@ -50,7 +50,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | C02 a C06 Windows | [x] | Provado em máquina virtual em 29/12/2026 (`docs/provisionamento.md`, "A nossa") |
 | DEB01 a DEB03 | [~] | `internal/linuxmedia`. O vigia do registro conta a falha. Falta a máquina virtual, que depende do CI |
 | UBU01 a UBU03 | [~] | Idem, com `error-commands`; a resposta passa no esquema oficial |
-| RHL01 a RHL04 | [~] | Idem, com `%onerror`; passa no pykickstart do RHEL 8 ao 10. Falta a origem dos pacotes e o SELinux na conferência |
+| RHL01 a RHL04 | [~] | Idem, com `%onerror`; passa no pykickstart do RHEL 8 ao 10. O espelho é conferido antes do disco (`TestEspelhoQueNaoResponde`). Falta o SELinux na conferência; o registro na Red Hat fica de fora, por levar um segredo |
 
 ## D · Primeiro boot
 

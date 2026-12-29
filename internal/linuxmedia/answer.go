@@ -28,6 +28,7 @@ type Answer struct {
 	Language     string // "pt_BR"
 	Keyboard     string // "br", "br:thinkpad": o arranjo do X, com a variante
 	TimeZone     string // "America/Porto_Velho"
+	Mirror       string // de onde vêm os pacotes (mirror.go); vazio: os da mídia, ou da distribuição
 	Environment  string // kickstart: o grupo de programas ("workstation-product-environment")
 	Account      string // a conta de administrador (sudo); vazio: o instalador pergunta
 	PasswordHash string
@@ -104,7 +105,7 @@ func (a Answer) Validate() error {
 	case (a.Account != "") != (a.PasswordHash != "") || a.PasswordHash != "" && !passwordSum.MatchString(a.PasswordHash):
 		return errors.New("a conta precisa do resumo de uma senha")
 	}
-	return errors.Join(CheckAccount(a.Account), CheckEnvironment(a.Environment))
+	return errors.Join(CheckAccount(a.Account), CheckEnvironment(a.Environment), CheckMirror(a.Family, a.Mirror))
 }
 
 func (a Answer) keyboard() (layout, variant string) {
@@ -228,6 +229,7 @@ func (a Answer) ubuntu() string {
 			p("    - %s", s)
 		}
 	}
+	a.autoinstallMirror(p)
 	p("  early-commands:")
 	p("    - %s", quoted(a.choose("/cdrom", "CIDATA")))
 	p("    - %s", quoted(a.check()))
@@ -269,6 +271,9 @@ func (a Answer) kickstart() string {
 	} else {
 		b.WriteString(a.kickstartOwn())
 	}
+	if a.Mirror != "" {
+		p("%s", a.kickstartMirror())
+	}
 	p("eula --agreed")
 	p("firstboot --disable")
 	p("reboot")
@@ -282,6 +287,9 @@ func (a Answer) kickstart() string {
 	p("")
 	p("%%pre --erroronfail")
 	p("%s", a.choose("/run/install/repo", "OEMDRV"))
+	if a.Mirror != "" {
+		p("sh %s/%s/espelho.sh || exit 1", mounted, folder)
+	}
 	p("%s || exit 1", a.check())
 	if a.WipeOnlyDisk {
 		p(`D=$(cat /tmp/patchd-disco)`)
@@ -314,10 +322,7 @@ func (a Answer) debian() string {
 	p("d-i netcfg/get_hostname string %s", strings.ToLower(a.Computer))
 	p("d-i netcfg/hostname string %s", strings.ToLower(a.Computer))
 	p("d-i netcfg/get_domain string")
-	p("d-i mirror/country string manual")
-	p("d-i mirror/http/hostname string deb.debian.org")
-	p("d-i mirror/http/directory string /debian")
-	p("d-i mirror/http/proxy string")
+	a.preseedMirror(p)
 	p("d-i clock-setup/utc boolean true")
 	if a.TimeZone != "" {
 		p("d-i time/zone string %s", a.TimeZone)

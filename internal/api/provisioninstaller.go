@@ -72,7 +72,9 @@ func checkWindowsImage(i provision.Image) error {
 	return cmp.Or(winmedia.CheckDomain(i.Answer.Domain, i.Answer.Unit), winmedia.CheckAccount(i.Answer.Account))
 }
 
-func checkLinuxImage(i provision.Image) error { return linuxmedia.CheckAccount(i.Answer.Account) }
+func checkLinuxImage(i provision.Image) error {
+	return cmp.Or(linuxmedia.CheckAccount(i.Answer.Account), linuxmedia.CheckMirror(linuxmedia.Family(i.Kind), i.Answer.Mirror))
+}
 
 // windowsKit: o que se responde ao instalador da Microsoft.
 func windowsKit(d kitRequest) (mediaKit, string) {
@@ -93,7 +95,7 @@ func windowsKit(d kitRequest) (mediaKit, string) {
 
 func linuxKit(d kitRequest) (mediaKit, string) {
 	o, i := d.order, d.image
-	answer := linuxmedia.Answer{Family: linuxmedia.Family(i.Kind), Computer: o.Hostname, TimeZone: cmp.Or(d.zone, "Etc/UTC"), Account: i.Answer.Account, WipeOnlyDisk: d.wipe}
+	answer := linuxmedia.Answer{Family: linuxmedia.Family(i.Kind), Computer: o.Hostname, TimeZone: cmp.Or(d.zone, "Etc/UTC"), Account: i.Answer.Account, Mirror: i.Answer.Mirror, WipeOnlyDisk: d.wipe}
 	if answer.Language, answer.Keyboard = linuxmedia.FromScreen(i.Answer.Language, i.Answer.Keyboard); i.Kind == provision.KindKickstart {
 		answer.Environment = i.Edition
 	}

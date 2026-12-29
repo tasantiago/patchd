@@ -27,7 +27,7 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo), MP5 (contrato dos instaladores e simulação), MP6 (a instalação que falha avisa) e MP7 (ler a mídia). Em andamento: MP8 (origem dos pacotes).
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo), MP5 (contrato dos instaladores e simulação), MP6 (a instalação que falha avisa), MP7 (ler a mídia) e MP8 (o espelho dos pacotes). Em andamento: MP9 (API e `/readyz`).
 
 ## Decisões
 
@@ -39,4 +39,5 @@ Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da ima
 | Pen drive antigo continua como era | Ele só entende *nao*; uma resposta nova seria lida como *pode* |
 | *Experimental* avisa, e não impede | Mudar até o caminho do arquivo cria revisão: barrar o lote por isso só ensinaria a ignorar o aviso |
 | A mídia não passa pelo patchd: a pessoa cola o que ela diz | Enviar 7 GB pelo navegador para ler uma lista não se justifica, e um programa que abrisse o `.wim` no computador seria mais um arquivo para o antivírus |
+| Espelho do Fedora e do RHEL só por `https` | O pykickstart não aceita a chave no `repo`, e o Anaconda não confere os pacotes: por `http`, não haveria confiança nenhuma |
 | Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |

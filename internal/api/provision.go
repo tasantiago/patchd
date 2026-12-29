@@ -1003,7 +1003,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Touched = provision.Touched(events)
 	}
 	for _, ev := range slices.Backward(events) {
-		if v.Stage != nil && v.Stage.Failed && ev.Kind == provision.EventStage+provision.StageFailed {
+		if v.Stage != nil && (v.Stage.Failed || v.Stage.Bad) && ev.Kind == provision.EventStage+o.Stage {
 			v.Stage.Why = ev.Detail
 			break
 		}
@@ -1225,7 +1225,7 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	f := r.PostFormValue
 	i := provision.Image{Name: f("nome"), Kind: f("instalador"), Product: f("produto"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Media: f("diz"), Notes: f("notas"),
 		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username,
-		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Own: f("midia") == "propria", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
+		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Own: f("midia") == "propria", Mirror: provision.Line(f("espelho")), Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
 	isNew := i.ID == 0
 	if os := provision.KindOS(i.Kind); os != "" {
@@ -1233,6 +1233,9 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	}
 	if !installers[i.Kind].domain {
 		i.Answer.KMS, i.Answer.Own, i.Answer.Domain, i.Answer.Unit = false, false, "", "" // só do Windows: a tela esconde esses campos nos outros
+	}
+	if installers[i.Kind].goos != "linux" {
+		i.Answer.Mirror = ""
 	}
 	if i.Answer.Own {
 		i.Answer.Index = 1
@@ -1368,7 +1371,7 @@ func init() {
 <p class="acoes"><button class="perigo" type="submit">Liberar para apagar {{if .DiskSeen}}este disco{{else}}outra vez{{end}}</button></p></form>{{end}}</div>{{end}}
 {{if .Authorized}}<div class="card pv-agora{{with .Stage}}{{if or .Bad .Quiet .Again .Failed}} pv-atencao{{end}}{{end}}" id="formatar"><p class="pv-vez">{{if .Stage}}{{if or .Stage.Bad .Stage.Again .Stage.Failed}}Alguém precisa ver{{else if .Stage.Quiet}}Alguém precisa ver{{else}}É só esperar{{end}}{{else}}É a vez do técnico{{end}}</p><div class="pv-titulo"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>
 {{if .ImageRetired}}<p class="aviso atencao">A imagem saiu de uso depois da autorização. Se não é para instalá-la, desfaça a autorização e escolha outra.</p>{{else if .ImageOld}}<p class="aviso atencao" id="imagem-mudou">A imagem mudou depois da autorização. Esta ficha continua com a revisão {{.Row.ImageRevision}}; para usar a {{.Row.ImageLatest}}, desfaça a autorização e autorize de novo.</p>{{end}}
-{{with .Stage}}<p class="aviso {{if or .Bad .Quiet .Again .Failed}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Failed}} O disco pode estar pela metade.{{with .Why}} O que ele escreveu: <span class="pv-caminho">{{.}}</span>{{end}}{{else if .Again}} Desta vez, nada foi apagado.{{else if .Bad}} Nada foi apagado: veja a história.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
+{{with .Stage}}<p class="aviso {{if or .Bad .Quiet .Again .Failed}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Failed}} O disco pode estar pela metade.{{with .Why}} O que ele escreveu: <span class="pv-caminho">{{.}}</span>{{end}}{{else if .Again}} Desta vez, nada foi apagado.{{else if .Bad}} Nada foi apagado.{{with .Why}} Ele disse: <span class="pv-caminho">{{.}}</span>{{end}}{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
 {{if and .Stage (not .Stage.Bad)}}<details class="pv-mais"><summary>Os passos e o pen drive, outra vez</summary>{{template "pv-formatar" .}}</details>{{else}}{{template "pv-formatar" .}}{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card{{if $.Open}} pv-agora{{end}}" id="volta">{{if $.Open}}<p class="pv-vez">É a vez de quem entrega</p>{{end}}<div class="pv-titulo"><h2>O computador voltou</h2><span class="muted">{{.When}}</span></div>
 {{if .Notes}}<ul class="pv-checks">{{range .Notes}}<li class="n-{{.Level}}">{{template "pv-nivel" .Level}}<span><b>{{.Label}}</b> {{.Text}}</span></li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
@@ -1438,6 +1441,7 @@ C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>O prime
 <div class="campo so-pen"><label for="im-diz">O que a mídia diz (opcional, e evita erro na bancada)</label><textarea id="im-diz" name="diz" rows="5" maxlength="20000" spellcheck="false" class="mono">{{.Media}}</textarea>{{with .Known}}<small class="im-lida">Lida: {{.}}.</small>{{end}}<small class="muted">Com ela, o patchd confere a edição, a versão e a arquitetura, e recusa o que não está na mídia. Cole aqui:</small>
 <div class="so-windows"><pre class="comando copiar">dism /Get-ImageInfo /ImageFile:D:\sources\install.wim</pre><small class="muted">A saída inteira, num Prompt de administrador, com a ISO aberta em D:. Para conferir também a arquitetura, cole embaixo a do mesmo comando com <code>/Index:6</code>, o número da que vai ser instalada. Se o arquivo for <code>install.esd</code>, troque o nome.</small></div>
 <small class="muted so-linux">O conteúdo de um arquivo pequeno de dentro da ISO: <code>.disk/info</code>, no Ubuntu e no Debian; <code>.treeinfo</code>, no Fedora, no RHEL, no Rocky e no Alma.</small></div></section>
+<section class="card so-pen so-linux"><h2>De onde vêm os pacotes</h2><div class="campo"><label for="im-espelho">Espelho da casa (opcional)</label><input type="url" id="im-espelho" name="espelho" maxlength="300" spellcheck="false" autocomplete="off" value="{{.Answer.Mirror}}" placeholder="https://espelho.exemplo.local/debian"><small class="muted">Em branco, os da mídia e os da distribuição. No Ubuntu e no Debian, a pasta que tem <code>dists</code> e <code>pool</code>; no Fedora e no RHEL, a que tem o arquivo <code>.treeinfo</code>, e só por https. Se ele não responder, a instalação para antes de tocar no disco. A conferência das assinaturas nunca é desligada.</small></div></section>
 <section class="card so-pen" id="im-pendrive"><h2>O que o pen drive responde ao instalador</h2><p class="muted">O que ficar em branco, o instalador pergunta na hora.</p>
 <div class="pv-campos dois"><div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: no Windows, se for outro, o instalador para e pergunta.</small></div>
 <div class="campo"><label for="im-teclado">Teclado</label><select id="im-teclado" name="teclado">{{$t := .Answer.Keyboard}}{{range .Keyboards}}<option value="{{.ID}}"{{if eq .ID $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></div></div>

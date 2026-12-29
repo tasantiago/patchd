@@ -38,6 +38,7 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | **O que a mídia diz** | Opcional: o patchd confere o cadastro contra ela, e recusa o que ela não tem (veja abaixo) |
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
 | **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
+| **Espelho da casa** | Só no Linux: de onde vêm os pacotes (veja abaixo) |
 | **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
 
 ### O sistema e o instalador combinam
@@ -76,6 +77,23 @@ Uma edição escrita errada, ou um número que não existe no `.wim`, só aparec
 - **Preenche** o que ficou em branco: a versão, o sistema do Linux, e a edição quando há uma só.
 - Depois de lida, a edição e o número se escolhem pelo nome.
 - Colar ou tirar o texto não cria revisão: ele confere o cadastro, e não muda o que se instala. Trocou de mídia, cole o da nova.
+
+### O espelho dos pacotes (Linux)
+
+Em branco, os pacotes vêm da mídia e do servidor da distribuição. Quem tem um espelho escreve o endereço, e ele vale na instalação; no Ubuntu e no Debian, continua no
+sistema instalado.
+
+| Instalador | Que pasta | Endereço |
+|---|---|---|
+| Ubuntu, Debian | A que tem `dists` e `pool` | `http://` ou `https://`: o APT confere a assinatura do arquivo da distribuição, venha de onde vier |
+| Fedora, RHEL, Rocky, Alma | A que tem o arquivo `.treeinfo` | Só `https://`: o instalador deles não confere a assinatura dos pacotes, e por `http` qualquer um no caminho poderia trocá-los |
+
+- **Se o espelho não responde, nada é apagado.** No Fedora e no RHEL, o pen drive confere antes do disco, avisa na tela e conta à ficha. No Ubuntu, a instalação para, em
+  vez de instalar só o que há na mídia sem dizer. No Debian, o instalador pergunta, também antes do disco.
+- **Nenhuma conferência é desligada.** No Fedora e no RHEL, o certificado do espelho pode ser da CA interna, a mesma do patchd: ela se junta às do instalador. No
+  Ubuntu e no Debian ela não é conhecida nessa hora: use `http`, ou um certificado público.
+- Usuário e senha não entram no endereço.
+- **O RHEL instalado precisa da assinatura da Red Hat para se atualizar depois.** O patchd não faz esse registro: a chave dele é um segredo que o pen drive não deve levar.
 
 ### A imagem de vocês (.wim)
 

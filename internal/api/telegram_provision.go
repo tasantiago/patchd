@@ -46,7 +46,7 @@ func (a *api) tgProvStatus(o provision.Order) telegram.HTML {
 	case inHand && o.Stage == provision.StageWrong && o.StageAt != nil:
 		return telegram.Fmt("🛑 <b>O pen drive dele foi ligado em outro computador</b> em %s. Ele parou sozinho, e nada foi apagado", a.stamp(*o.StageAt))
 	case inHand && o.Stage == provision.StageHalted && o.StageAt != nil:
-		return telegram.Fmt("🛑 <b>A instalação parou antes de tocar no disco</b> em %s: há mais de um disco, ou nenhum. Baixe o pen drive de novo, com o disco escolhido na tela", a.stamp(*o.StageAt))
+		return telegram.Fmt("🛑 <b>A instalação parou antes de tocar no disco</b> em %s. A ficha diz por quê", a.stamp(*o.StageAt))
 	case inHand && o.Stage == provision.StageFailed && o.StageAt != nil:
 		return telegram.Fmt("🛑 <b>O instalador parou com erro</b> em %s. O disco pode estar pela metade; o que ele escreveu está na ficha", a.stamp(*o.StageAt))
 	case inHand && o.Stage == provision.StageAgain && o.StageAt != nil:
