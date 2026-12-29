@@ -946,6 +946,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/resolver", a.sameOrigin(a.adminAction(a.resolveBIOSAction))) // Aula 21.5
 	mux.Handle("GET /painel/bios/versoes", a.panelPage(a.biosVersionPage))                                            // docs/bios-versoes.md
 	mux.Handle("GET /painel/bios/mudancas", a.panelPage(a.biosChangesPage))                                           // docs/bios-mudancas.md
+	mux.Handle("GET /painel/bios/certificados", a.panelPage(a.biosCertsPage))                                         // docs/bios-certificados.md
+	mux.Handle("GET /painel/bios/certificados.csv", a.panelPage(a.biosCertsPage))
 	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
 	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
 	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                  // docs/bios-config.md, seção 9
