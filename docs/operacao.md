@@ -1641,8 +1641,8 @@ configurada.
 **Cópias da chave.** Sem a chave privada, nenhuma senha guardada pode ser revelada, e a saída
 passa a ser a assistência do fabricante. Guarde duas cópias fora do servidor (como a chave de
 release, Aula 20.7), **longe da cópia do banco**: o banco tem os envelopes; banco e chave juntos
-abrem todas as senhas. Para provar que a chave guardada serve, `patchd-server bios check`
-([bios-senha.md](bios-senha.md), seção 9).
+abrem todas as senhas. Para provar que a chave guardada serve, `patchd-server bios check`; para trocá-la,
+`patchd-server bios rekey` ([bios-senha.md](bios-senha.md), seções 9 e 14).
 
 **Usar.** Na máquina, aba BIOS, cartão "Senha":
 

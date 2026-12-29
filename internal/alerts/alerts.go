@@ -707,6 +707,7 @@ var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da a
 	"telegram.autenticador":     "autenticador do Telegram cadastrado (robô de aprovação)",
 	"telegram.bloqueado":        "Telegram travado por código do autenticador errado (robô de aprovação)",
 	"cli.job.keygen":            "chave de jobs gerada (terminal)",
+	"cli.bios.rekey":            "chave da guarda da BIOS trocada (terminal)",
 	"cli.bios.keygen":           "chave da guarda da BIOS gerada (terminal)",
 	"cli.user.create":           "usuário local criado (terminal)",
 	"cli.user.password":         "senha de usuário local trocada (terminal)",

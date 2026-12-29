@@ -500,3 +500,25 @@ junto com o padrão. O servidor abre o envelope, fecha outro para o registro nov
   ato de uma pessoa, com trilha (`bios.senha.herdar`).
 - **O registro antigo não muda**: a senha continua lá, como história.
 - **Não passa por cima**: se o registro novo já tem uma senha ativa, pendente ou incerta, nada acontece. Se a do antigo está *incerta*, resolva lá antes.
+
+## 14. Trocar a chave de guarda
+
+Quando a chave vazou, ou quando saiu alguém que tinha acesso a ela. As senhas continuam as mesmas; muda a chave que as fecha.
+A mesma chave guarda cinco coisas, e as cinco passam juntas: as senhas da BIOS, a padrão de cada fabricante, as do administrador
+local, a de hoje da conta de suporte dos Macs e as chaves do FileVault.
+
+1. `patchd-server bios keygen -out nova.key`, e duas cópias dela fora do servidor.
+2. Ensaio, com o servidor no ar: `patchd-server bios rekey -old-key antiga.key -new-key nova.key`. Ele abre e fecha tudo, confere e
+   não grava nada.
+3. Faça a cópia de segurança do banco. **Pare o servidor** e repita com `-apply`. É tudo ou nada: um envelope que não abre desfaz a troca
+   inteira e o comando diz qual é.
+4. Ponha a chave nova no segredo de `PATCHD_BIOS_ESCROW_KEY_FILE` e suba o servidor. O log mostra a impressão dela. Revele uma senha
+   para conferir.
+5. Rode o ensaio mais uma vez dali a um dia. Um Mac que estava no meio do pedido pode ter mandado a chave do FileVault fechada com a antiga: se
+   aparecer algum número, repita com `-apply` (aqui não precisa parar nada).
+6. Baixe uma cópia de emergência nova e confira com `bios check`.
+
+**Guarde a chave antiga** até as senhas serem trocadas: as cópias de emergência já feitas e a do Registro de cada computador só abrem com ela.
+
+**Se a chave vazou, isto não basta.** Quem a tem e tem uma cópia antiga continua lendo as senhas daquele dia. O que as invalida é trocar as
+senhas: *Rotação das senhas*, ou o lote. A idade de cada senha não muda com a troca da chave, então a fila continua certa.

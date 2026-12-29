@@ -31,6 +31,7 @@ func TestConsultasSemTextoDeFora(t *testing.T) {
 		"perf.go":                   "q.sql", // lista fixa
 		"postgres.go":               "query", // latest: textos fixos
 		"questions.go":              "order", // três ordens fixas
+		"rekey.go":                  "q",     // EscrowKinds: lista fixa de tabelas
 		"retention.go":              "sql",   // lista fixa
 		"selfservicerequests.go":    "q",     // trechos fixos e a posição do parâmetro
 		"selfservicesuggestions.go": "q",     // idem

@@ -14,8 +14,20 @@ import (
 	"github.com/tasantiago/patchd/internal/store"
 )
 
-// comandoToken roda o patchd-server token num schema próprio e descartável do PATCHD_TEST_DATABASE_URL.
+// comandoToken roda o patchd-server token num schema próprio.
 func comandoToken(t *testing.T) (roda func(args ...string) (int, string, string), url string) {
+	t.Helper()
+	url = bancoDoTerminal(t)
+	look := func(k string) (string, bool) { return url, k == "PATCHD_DATABASE_URL" }
+	return func(args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		rc := runToken(args, look, &out, &errs)
+		return rc, out.String(), errs.String()
+	}, url
+}
+
+// bancoDoTerminal é o endereço de um schema próprio e descartável do PATCHD_TEST_DATABASE_URL.
+func bancoDoTerminal(t *testing.T) string {
 	t.Helper()
 	base := os.Getenv("PATCHD_TEST_DATABASE_URL")
 	if base == "" {
@@ -37,13 +49,7 @@ func comandoToken(t *testing.T) (roda func(args ...string) (int, string, string)
 	if strings.Contains(base, "?") {
 		sep = "&"
 	}
-	url = base + sep + "search_path=" + schema
-	look := func(k string) (string, bool) { return url, k == "PATCHD_DATABASE_URL" }
-	return func(args ...string) (int, string, string) {
-		var out, errs bytes.Buffer
-		rc := runToken(args, look, &out, &errs)
-		return rc, out.String(), errs.String()
-	}, url
+	return base + sep + "search_path=" + schema
 }
 
 // Criar, ver, renovar e revogar pelo terminal: o token renovado volta a registrar com o mesmo valor, e quem ficou de fora aparece na lista.

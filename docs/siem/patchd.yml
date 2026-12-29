@@ -60,7 +60,7 @@ status: stable
 description: Quem tem a chave dos jobs manda nos computadores, e a versão publicada chega a todos. Tem de coincidir com um trabalho planejado.
 logsource: {product: patchd}
 detection:
-  sel: {event.action: [cli.job.keygen, cli.bios.keygen, cli.release.publish]}
+  sel: {event.action: [cli.job.keygen, cli.bios.rekey, cli.bios.keygen, cli.release.publish]}
   condition: sel
 level: high
 tags: [attack.execution, attack.t1072]

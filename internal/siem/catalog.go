@@ -121,6 +121,7 @@ var kinds = map[string]kind{
 	"agente.":          {3, catHost, nil, false},
 	"cli.release.":     {6, catPackage, []string{"T1072"}, false},
 	"cli.job.keygen":   {7, catConfig, nil, false},
+	"cli.bios.rekey":   {7, catConfig, nil, false},
 	"cli.bios.keygen":  {7, catConfig, nil, false},
 	"cli.session.":     {5, catAuth, nil, false},
 	"exportar.csv":     {3, catFile, []string{"T1213"}, false},

@@ -179,6 +179,7 @@ var auditActions = []struct{ Key, Label string }{
 	// Aula 18.1: a linha de comando (patchd-server no terminal) e a retenção da trilha.
 	{"cli.job.keygen", "Chave de jobs gerada (terminal)"},
 	{"cli.bios.export", "BIOS: cópia de emergência feita (terminal, cifrada)"},
+	{"cli.bios.rekey", "Chave da guarda da BIOS trocada (terminal)"},
 	{"cli.bios.keygen", "Chave da guarda da BIOS gerada (terminal)"},
 	{"cli.job.create", "Job criado (terminal)"},
 	{"cli.job.cancel", "Job cancelado (terminal)"},

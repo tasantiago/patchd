@@ -23,6 +23,8 @@ comandos:
           sem servidor e sem banco (fora da trilha: registre no chamado e troque depois)
   check   -key CHAVE (arquivo, ou - para colar) -file EXPORT: prova que a chave do cofre abre a
           cópia inteira, sem mostrar nenhuma senha; faça ao guardar a chave e de tempos em tempos
+  rekey   -old-key ARQUIVO -new-key ARQUIVO: passa tudo que está na guarda para a chave nova. Sem
+          -apply só ensaia; com -apply grava, tudo ou nada, com o servidor parado
 
 A guarda (Aula 21.4, docs/bios-senha.md): o servidor sorteia a senha de administrador da
 BIOS de cada máquina e guarda só o envelope cifrado para esta chave. Sem a privada, nenhuma
@@ -42,6 +44,8 @@ func runBios(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 		return runBiosExport(args[1:], look, stdout, stderr)
 	case "reveal":
 		return runBiosReveal(args[1:], stdout, stderr)
+	case "rekey":
+		return runBiosRekey(args[1:], look, stdout, stderr)
 	case "check":
 		return runBiosCheck(args[1:], stdout, stderr)
 	case "key":

@@ -52,6 +52,10 @@ func cliAction(args []string) string {
 			return "cli.retention.apply"
 		}
 		return ""
+	case "bios": // sem -apply, o rekey é ensaio
+		if len(rest) > 0 && rest[0] == "rekey" && hasFlag(rest, "apply") {
+			return "cli.bios.rekey"
+		}
 	case "repo-cache":
 		if len(rest) > 0 && rest[0] == "prune" && !hasFlag(rest, "dry-run") {
 			return "cli.repo-cache.prune"
