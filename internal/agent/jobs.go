@@ -28,6 +28,7 @@ type acceptedJobs struct {
 	scripts    []acceptedScript
 	// docs/bios-config.md
 	biosSettings []acceptedBIOSSettings
+	biosBoot     []acceptedBIOSBoot
 	// docs/wake-on-lan.md, Aula 22.2
 	wakes []acceptedWake
 	// screens: a Tela remota (docs/tela-remota.md).
@@ -119,6 +120,11 @@ type acceptedScreen struct {
 type acceptedBIOSSettings struct {
 	id int64
 	p  jobs.BIOSSettingsParams
+}
+
+type acceptedBIOSBoot struct {
+	id int64
+	p  jobs.BIOSBootParams
 }
 
 type acceptedScript struct {
@@ -303,6 +309,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: alterar configurações da BIOS", "job_id", j.ID, "fabricante", p.Vendor, "alteracoes", len(p.Changes))
 			acc.biosSettings = append(acc.biosSettings, acceptedBIOSSettings{id: j.ID, p: p})
+		case jobs.TypeBIOSBoot:
+			p, _ := jobs.ParseBIOSBootParams(j.Params) // o Verify já conferiu
+			if a.BIOSBoot == nil {
+				why := "este computador não deixa o sistema mexer na ordem de inicialização (só em UEFI, no Windows e no Linux)"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Info("job aceito: mudar a ordem de inicialização", "job_id", j.ID, "primeiro", p.First, "entradas", len(p.Order))
+			acc.biosBoot = append(acc.biosBoot, acceptedBIOSBoot{id: j.ID, p: p})
 		case jobs.TypeWakeOnLAN:
 			p, _ := jobs.ParseWakeOnLANParams(j.Params) // o Verify já conferiu
 			if a.WakeOnLAN == nil {
@@ -723,6 +739,28 @@ func (a *Agent) runBIOSSettings(ctx context.Context, list []acceptedBIOSSettings
 	return out, ran
 }
 
+// runBIOSBoot reordena a inicialização da placa, um job por vez. ran diz se a placa pode ter mudado.
+func (a *Agent) runBIOSBoot(ctx context.Context, list []acceptedBIOSBoot) (out []PendingJobResult, ran bool) {
+	for _, j := range list {
+		detail, err := a.BIOSBoot(ctx, j.id, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+			a.Logger.Warn("job recusado", "job_id", j.id, "reason", detail)
+		case err != nil:
+			ran = true
+			status, detail = protocol.JobResultFailed, err.Error()
+			a.Logger.Error("ordem de inicialização não mudou", "job_id", j.id, "detail", detail)
+		default:
+			ran = true
+			a.Logger.Info("ordem de inicialização", "job_id", j.id, "detail", detail)
+		}
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out, ran
+}
+
 // runWakeOnLAN manda o pacote mágico de cada job (docs/wake-on-lan.md, Aula 22.2).
 func (a *Agent) runWakeOnLAN(ctx context.Context, list []acceptedWake) (out []PendingJobResult) {
 	for _, j := range list {
@@ -858,7 +896,7 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 		}
 		switch {
 		case r.into != "" && a.RestartInto == nil:
-			reject("este agente não sabe parar na tela da BIOS")
+			reject("este computador não sabe escolher por onde iniciar nem parar na tela da BIOS")
 			continue
 		case r.into == "" && r.asked && a.RestartAsked == nil:
 			reject("este sistema só reinicia pelo patchd quando há um reinício pendente")
@@ -969,7 +1007,7 @@ func (a *Agent) stayOut(ctx context.Context, pr *PendingReboot) {
 		return
 	}
 	if err := a.StayOut(ctx, pr.Into); err != nil {
-		a.Logger.Warn("o reinício foi cancelado, mas o próximo ainda pode parar na tela da BIOS", "job_id", pr.JobID, "error", err)
+		a.Logger.Warn("o reinício foi cancelado, mas o próximo ainda pode parar na tela da BIOS, ou iniciar por onde ele pedia", "job_id", pr.JobID, "error", err)
 	}
 }
 

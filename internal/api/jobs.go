@@ -202,6 +202,9 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	if job.Type == jobs.TypeBIOSSettings { // docs/bios-config.md
 		return a.judgeBIOSSettings(r, job, res)
 	}
+	if job.Type == jobs.TypeBIOSBoot { // docs/bios-inicializacao.md
+		return bootJudgeJob(res)
+	}
 	if job.Type == jobs.TypeCommand {
 		// O comando do terminal: rodou; o código de saída e a saída ficam no registro do terminal.
 		return jobs.StateDone, res.Detail

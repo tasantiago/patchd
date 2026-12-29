@@ -502,9 +502,16 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.RebootStatus = scanner.Reboot
 	}
 	// O reinício que para na tela da BIOS (docs/bios-config.md, seção 11).
-	if into, out := newRestartInto(ctx, platform.ExecRunner{}); into != nil {
+	into, out := newRestartInto(ctx, platform.ExecRunner{})
+	if into != nil {
 		ag.RestartInto, ag.StayOut = into, out
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityRestartInto)
+	}
+	// A ordem de inicialização da placa (docs/bios-inicializacao.md): só em UEFI, no Windows e no Linux.
+	if boot := newBootControl(logger); boot != nil {
+		ag.BIOSBoot = boot.Order
+		ag.RestartInto, ag.StayOut = boot.wrap(newRestartWhy(platform.ExecRunner{}), into, out)
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityBoot)
 	}
 	// No macOS, o reinício vai quando a TI pede (docs/macos.md): o sistema não diz se há um pendente.
 	if mr := newMacRestart(logger); mr != nil {

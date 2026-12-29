@@ -347,6 +347,7 @@ type machineView struct {
 	HWParams      []paramRow
 	FWParams      []fwRow         // Aula 21.1
 	BIOS          *biosCard       // Aula 21.4: a guarda da senha (só na aba Hardware)
+	Boot          *bootCard       // por onde o computador inicia (só na aba BIOS; docs/bios-inicializacao.md)
 	Into          *intoCard       // reiniciar e parar na tela da BIOS (só na aba BIOS)
 	BIOSConfig    *biosConfigCard // as configurações da BIOS (só na aba BIOS; docs/bios-config.md)
 	Perf          *perfCard       // o desempenho (só na aba Desempenho; docs/monitoramento.md)
@@ -466,6 +467,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		v.Error = "Não foi marcado: " + shortError(q.Get("desaparecido-erro"), 200) + "."
 	case biosFlash(q, &v):
 	case biosConfigFlash(q, &v):
+	case bootFlash(q, &v):
 	case wakeFlash(q, &v.pageBase):
 	default:
 		jobFlash(q, &v.pageBase, a.panelLocation())
@@ -618,6 +620,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	if v.Tab == "bios" {
 		if v.BIOSConfig, err = a.biosConfigView(r, id, v.Admin); err != nil {
 			a.internalError(w, r, "ler as configurações da BIOS", err)
+			return
+		}
+		if v.Boot, err = a.bootView(r.Context(), id, v.Admin); err != nil {
+			a.internalError(w, r, "ler a ordem de inicialização", err)
 			return
 		}
 		if v.Admin && v.JobsOn {
@@ -1879,7 +1885,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{end}}
 
-{{if eq .Tab "bios"}}{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
+{{if eq .Tab "bios"}}` + bootCardTmpl + `{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
 {{if .Missing}}<p class="muted">Ainda não dá nesta máquina: {{.Missing}}.</p>{{else}}
 <p class="muted">Para quem está na frente do computador. Ele reinicia, para na tela da BIOS e <b>fica fora da rede até alguém sair dela</b>. Serve no lugar de F2, F10 ou Del. O pedido vale por 20 minutos.</p>{{if .Windows}}
 <p class="muted">Quer só escolher o pen drive, no lugar de F12? Na tela de entrada do Windows, segure <b>Shift</b> e clique em <b>Reiniciar</b>; depois, <i>Usar um dispositivo</i>.</p>{{end}}

@@ -1,10 +1,12 @@
 package inventory
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/secureboot"
+	"github.com/tasantiago/patchd/internal/uefiboot"
 )
 
 // O firmware no Linux (Aula 21.1), só leitura: o modo pelo /sys/firmware/efi, o Secure Boot
@@ -32,6 +34,7 @@ func (c *linuxCollector) firmware() *protocol.Firmware {
 		if b, err := c.readFile(secureBootDB); err == nil && len(b) > 4 {
 			f.SecureBootCerts = secureboot.FromDB(secureboot.Names(b[4:]))
 		}
+		f.Boot, _ = uefiboot.Read(readVars(c.readFile))
 	} else if _, err := c.readFile(dmiDir + "bios_vendor"); err == nil {
 		// Há DMI e não há EFI: a máquina iniciou pelo BIOS legado.
 		f.Mode = protocol.FirmwareLegacy
@@ -53,3 +56,20 @@ func (c *linuxCollector) firmware() *protocol.Firmware {
 	}
 	return &f
 }
+
+// readVars são as variáveis da placa, só para ler, pelo leitor de arquivos do coletor.
+type readVars func(string) ([]byte, error)
+
+func (r readVars) Read(name string) ([]byte, error) {
+	b, err := r(uefiboot.EfivarsDir + "/" + name + "-" + uefiboot.GUID)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < 4 {
+		return nil, errors.New("menor que os atributos")
+	}
+	return b[4:], nil
+}
+
+func (readVars) Write(string, []byte) error { return errors.ErrUnsupported }
+func (readVars) Delete(string) error        { return errors.ErrUnsupported }

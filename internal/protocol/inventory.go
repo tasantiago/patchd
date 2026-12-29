@@ -157,6 +157,8 @@ type Firmware struct {
 	// Settings (docs/bios-config.md: HP, Dell e Lenovo): as configurações da BIOS como a interface do
 	// fabricante informa, sem as senhas. nil: não lidas.
 	Settings []BIOSSetting `json:"settings,omitempty"`
+	// Boot (docs/bios-inicializacao.md): por onde o computador tenta iniciar, e em que ordem. nil: não lida.
+	Boot *BootConfig `json:"boot,omitempty"`
 }
 
 // BIOSSetting é uma configuração da BIOS. Valores crus da interface do fabricante: o que pode
@@ -228,7 +230,7 @@ func checkBIOSSettings(list []BIOSSetting) error {
 // Empty diz se nada do firmware foi informado.
 func (f Firmware) Empty() bool {
 	return f.Mode == "" && f.SecureBoot == nil && f.TPM == "" && f.Interface == "" && f.AdminPassword == nil &&
-		f.PowerOnPassword == nil && f.SureAdmin == nil && f.Settings == nil
+		f.PowerOnPassword == nil && f.SureAdmin == nil && f.Settings == nil && f.Boot == nil
 }
 
 // Valores do Firmware.
@@ -274,6 +276,9 @@ func (f Firmware) Check() error {
 	}
 	if f.Settings != nil && f.Interface == "" {
 		return fmt.Errorf("configurações da BIOS sem a interface do fabricante")
+	}
+	if err := f.Boot.check(); err != nil {
+		return err
 	}
 	return checkBIOSSettings(f.Settings)
 }
