@@ -267,6 +267,9 @@ func (a *api) bootOrderAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	case errors.Is(err, uefiboot.ErrChanged):
 		back("boot-erro=mudou")
 		return
+	case errors.Is(err, uefiboot.ErrStops):
+		back("boot-erro=placa")
+		return
 	case err != nil:
 		back("boot-erro=ordem")
 		return
@@ -305,6 +308,7 @@ func bootFlash(q map[string][]string, v *machineView) bool {
 		"motivo":    fmt.Sprintf("Informe o motivo da mudança (de %d a %d caracteres).", minReasonLength, maxReasonLength),
 		"bloqueada": "A ordem de inicialização não pode mudar agora nesta máquina: o motivo está no cartão.",
 		"mudou":     "As entradas da placa mudaram desde que a página abriu (um pen drive ligado entra na lista): confira e peça de novo.",
+		"placa":     "Uma tela da própria placa ficaria antes do disco: o computador pararia nela, em vez de iniciar o sistema. Deixe-a depois do disco.",
 		"ordem":     "Dê a cada entrada um número a partir de 1.",
 		"nada":      "A ordem já é essa: nada foi pedido.",
 	}[firstOf(q["boot-erro"])]

@@ -287,7 +287,28 @@ func Plan(c *protocol.BootConfig, refs []string, first string) ([]protocol.BootE
 		}
 		out = append(out, e)
 	}
+	if stops(out) > stops(c.Entries) {
+		return nil, ErrStops
+	}
 	return out, nil
+}
+
+// ErrStops: a ordem pedida deixaria o computador parado numa tela da própria placa.
+var ErrStops = errors.New("uma tela da própria placa ficaria antes do disco, e o computador pararia nela em vez de iniciar")
+
+// stops conta as entradas da própria placa (a tela da BIOS, um shell) que vêm antes do disco. Uma delas no topo não falha e segue, como um pen drive ausente: ela abre, e
+// o computador fica ali até alguém ir até ele.
+func stops(l []protocol.BootEntry) (n int) {
+	for _, e := range l {
+		switch {
+		case e.Off:
+		case e.Kind == protocol.BootDisk:
+			return n
+		case e.Kind == protocol.BootFirmware:
+			n++
+		}
+	}
+	return n
 }
 
 // SetOrder grava a ordem e a lê de volta. before roda antes da gravação, só quando há o que mudar. changed falso: já estava assim.
@@ -363,6 +384,9 @@ func SetNext(v Vars, target string) (protocol.BootEntry, error) {
 	e, err := Pick(c, target)
 	if err != nil {
 		return e, err
+	}
+	if e.Kind == protocol.BootFirmware {
+		return e, ErrStops
 	}
 	n, _ := strconv.ParseUint(e.ID, 16, 16)
 	return e, v.Write("BootNext", bytesOf(uint16(n))) // #nosec G115 -- 16 bits, conferidos pelo ParseUint
