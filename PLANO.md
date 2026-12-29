@@ -660,5 +660,6 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | BIO4 | Deixar os computadores do mesmo modelo com a BIOS de um deles | **feito** |
 | BIO5 | O que mudou na BIOS e quem mudou, o aviso quando uma proteção é tirada por fora, e religar depois de faltar luz | **feito** |
 | VIS8 | A imagem da casa (.wim) no pen drive do Windows | a fazer |
+| BIO6 | Os certificados do Secure Boot: quem ainda só tem os de 2011, que venceram em 2026 | **feito** |
 | REDE | Instalar sem pen drive: estudo, e prova numa máquina virtual | a fazer |
 | BIO99 | A análise do FOG em `docs`, caça a bugs, testes que faltam e o relatório | a fazer |

@@ -617,7 +617,7 @@ func (a *api) biosSummary(ctx context.Context, id string, fw *protocol.Firmware)
 	default:
 		tpm.State = "Não se sabe"
 	}
-	out = append(out, sb, mode, tpm)
+	out = append(out, sb, certSummary(fw), mode, tpm)
 	for _, k := range []struct{ key, item string }{{biosplain.KeyVirt, "Virtualização"}} {
 		r := biosSummaryRow{Item: k.item, State: "Este modelo não informa"}
 		for _, st := range fw.Settings {

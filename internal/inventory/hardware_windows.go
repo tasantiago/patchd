@@ -134,6 +134,7 @@ func (c *windowsCollector) Hardware(ctx context.Context) (Hardware, error) {
 	}
 	fw.FirmwareType = firmwareType()
 	fw.SecureBoot = secureBootEnabled()
+	fw.CertStatus, fw.CertError = secureBootCerts()
 	hw := windowsHardwareInfo(w)
 	// Aula 22.1: ligar pela rede, com a interface do fabricante que o firmware usou.
 	vendor := firmwareInterface(asString(w.Product["Vendor"]))
@@ -202,6 +203,19 @@ func secureBootEnabled() *bool {
 		return nil
 	}
 	return boolPtr(v != 0)
+}
+
+// secureBootCerts: em que pé está a troca dos certificados de 2011 pelos de 2023, como o Windows anota (docs/bios-certificados.md). Sem a chave, o Windows é anterior a
+// ela: não se sabe.
+func secureBootCerts() (status string, code uint64) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return "", 0
+	}
+	defer k.Close()
+	status, _, _ = k.GetStringValue("UEFICA2023Status")
+	code, _, _ = k.GetIntegerValue("UEFICA2023Error")
+	return status, code
 }
 
 // hpSettingQueries: as classes de configuração da HP (root\HP\InstrumentedBIOS) e o que se lê
