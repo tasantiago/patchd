@@ -6,6 +6,7 @@
 package provision
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -130,10 +131,86 @@ type Image struct {
 	Answer    Answer // o que ela responde ao instalador, no pen drive
 	Active    bool
 	Uses      int // fichas com ela (só na leitura)
+	Revision  int // a versão de agora: muda quando muda o que se instala
 	CreatedAt time.Time
 	CreatedBy string
 	UpdatedAt time.Time
 	UpdatedBy string
+}
+
+// Content é o que se instala com uma imagem: a parte dela que a autorização congela. Mudar as observações, ou tirá-la de uso, não muda o que vai no pen
+// drive, e não cria versão.
+type Content struct {
+	Name    string `json:"nome"`
+	OS      string `json:"sistema"`
+	Kind    string `json:"instalador"`
+	Version string `json:"versao,omitempty"`
+	Edition string `json:"edicao,omitempty"`
+	Arch    string `json:"arquitetura"`
+	Source  string `json:"origem,omitempty"`
+	SHA256  string `json:"sha256,omitempty"`
+	Answer  Answer `json:"respostas"`
+}
+
+// Content: o que se instala com a imagem.
+func (i Image) Content() Content {
+	return Content{i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Answer}
+}
+
+// With devolve a imagem com o conteúdo de uma versão dela.
+func (i Image) With(r Revision) Image {
+	c := r.Content
+	i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Answer = c.Name, c.OS, c.Kind, c.Version, c.Edition, c.Arch, c.Source, c.SHA256, c.Answer
+	i.Revision = r.Number
+	return i
+}
+
+// Revision é uma versão da imagem. Nunca é alterada: voltar a uma antiga cria outra, igual a ela.
+type Revision struct {
+	Number  int
+	At      time.Time
+	By      string
+	Content Content
+}
+
+// Changes: o que mudou de uma versão para outra, em palavras.
+func (c Content) Changes(old Content) (out []string) {
+	yes := map[bool]string{true: "sim", false: "não"}
+	add := func(label, before, now string) {
+		if before != now {
+			out = append(out, fmt.Sprintf("%s: %s → %s", label, cmp.Or(before, "nada"), cmp.Or(now, "nada")))
+		}
+	}
+	add("nome", old.Name, c.Name)
+	add("instalador", KindLabel(old.Kind), KindLabel(c.Kind))
+	if c.Kind == KindOther || old.Kind == KindOther {
+		add("sistema", old.OS, c.OS)
+	}
+	add("versão", old.Version, c.Version)
+	add("edição", old.Edition, c.Edition)
+	add("processador", old.Arch, c.Arch)
+	add("onde está", old.Source, c.Source)
+	add("SHA-256", clipHash(old.SHA256), clipHash(c.SHA256))
+	a, b := old.Answer, c.Answer
+	add("idioma", a.Language, b.Language)
+	add("teclado", a.Keyboard, b.Keyboard)
+	add("conta de administrador", a.Account, b.Account)
+	add("chave pública de volume", yes[a.KMS], yes[b.KMS])
+	add("imagem da casa", yes[a.Own], yes[b.Own])
+	if a.Own && b.Own {
+		add("número no .wim", fmt.Sprint(a.Index), fmt.Sprint(b.Index))
+	}
+	add("domínio", a.Domain, b.Domain)
+	add("unidade organizacional", a.Unit, b.Unit)
+	return out
+}
+
+// clipHash: o começo da impressão, que é o que alguém compara com os olhos.
+func clipHash(s string) string {
+	if len(s) > 12 {
+		return s[:12] + "…"
+	}
+	return s
 }
 
 // Answer é o que a imagem responde ao instalador, no pen drive (docs/provisionamento.md). Nada aqui é segredo.
@@ -218,6 +295,8 @@ type Order struct {
 	ImageName                string // o nome na hora em que a ficha foi feita
 	ImageOS                  string // da imagem, na leitura
 	ImageKind                string // idem
+	ImageRevision            int    // a versão da imagem que foi autorizada; zero: ninguém autorizou, ou foi antes de existirem versões
+	ImageLatest              int    // e a de agora, na leitura
 	// O que ele vai ser: o nome na rede e para onde vai.
 	Hostname, Building, Room, Unit, Person string
 	Ticket, Reason                         string
@@ -268,6 +347,7 @@ const (
 	EventArrived    = "instalada"
 	EventDelivered  = "entregue"
 	EventSteps      = "roteiro"
+	EventImage      = "imagem" // a imagem da ficha mudou antes de alguém autorizar
 )
 
 // Os sinais que o pen drive da ficha dá durante a instalação. Guardados com o prefixo EventStage.
@@ -325,6 +405,8 @@ func EventLabel(kind string) string {
 		return "Entregue"
 	case EventSteps:
 		return "Roteiro da casa"
+	case EventImage:
+		return "A imagem mudou"
 	}
 	if s, ok := strings.CutPrefix(kind, EventStage); ok {
 		return StageLabel(s)

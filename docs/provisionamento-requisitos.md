@@ -18,15 +18,15 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | A01 Instalação reproduzível | [~] | `docker-compose.yml`, `deploy/`, migrações embutidas. O `/healthz` responde *ok* mesmo sem banco: falta a verificação que diz que o servidor está pronto |
 | A02 Identidade e permissões | [~] | Leitura, atendimento e administrador, conferidos na rota (`internal/api/testdata/rotas.txt`). Falta o limite por unidade |
 | A03 Cadastro de equipamento | [x] | O parque, com série e UUID; série repetida, ou que não bate com o tombo, vira aviso na autorização. O MAC não autoriza nada |
-| A04 Catálogo de conteúdo | [ ] | Falta a versão: alterar a imagem muda a que as fichas antigas citam |
+| A04 Catálogo de conteúdo | [~] | Revisões que nunca são trocadas por cima (`TestPenDriveSaiDaRevisaoAutorizada`; o banco recusa alterar). O patchd guarda o que a mídia é, e não o arquivo dela |
 | A05 Inspeção das mídias | [ ] | Hoje a pessoa escreve a edição, a arquitetura e o número dentro do `.wim` |
 | A06 Modelo de tarefas | [-] | As etapas são as de cada instalador, fixas e testadas. Um editor de etapas livres abriria a porta para rodar qualquer coisa |
-| A07 Execução por alvo | [~] | Uma ficha aberta por computador, com trava no banco. Falta congelar o plano na autorização |
+| A07 Execução por alvo | [x] | Uma ficha aberta por computador, com trava no banco; a autorização congela a revisão da imagem (`testarRevisoes`) |
 | A08 Console e simulação | [ ] | Falta ver o que vai no pen drive antes de gerar |
 | A09 Auditoria e eventos | [x] | Trilha encadeada por hash, história da ficha, sinal repetido não duplica |
 | A10 Contrato dos adaptadores | [ ] | As escolhas por instalador estão espalhadas pelo código |
 | A11 Seleção explícita | [ ] | Produto e versão são texto livre: dá para cadastrar um Ubuntu com o instalador do Debian |
-| A12 Conteúdo por execução | [~] | Os campos são restritos e testados. Falta registrar a versão da imagem na ficha |
+| A12 Conteúdo por execução | [~] | Os campos são restritos e testados. A revisão da imagem fica na ficha. Falta a prévia |
 | A13 Fontes de pacotes | [ ] | O Debian usa sempre `deb.debian.org`; os outros, o que a mídia disser |
 
 ## B · Identificação e autorização
@@ -73,7 +73,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | E05 Perfil institucional | [x] | Padronização, Vision One |
 | E06 Reinstalação com dados | [x] | Folha *Antes de formatar*, cobrada na autorização |
 | E07 Segurança depois | [x] | Relatório de entrega e [segurança dos dispositivos](seguranca-dispositivos.md) |
-| E08 Conteúdo confiável | [~] | Agente assinado e com hash. Falta a versão aprovada da imagem |
+| E08 Conteúdo confiável | [~] | Agente assinado e com hash. A revisão aprovada da imagem fica na ficha |
 | E09, E10 Firmware e perfis Linux | [!] | Precisa de computador de verdade |
 | F01 PXE | [!] | Muda o DHCP da casa, e a série não prova quem é o computador ([fog.md](fog.md)) |
 | F02 Distribuição de conteúdo | [-] | O patchd não guarda ISO nem `.wim` |
@@ -85,7 +85,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | G02 Cache nas unidades | [-] | Ver F02 |
 | G03 Reinstalação remota | [~] | *Só na próxima vez* pelo pen drive; sem ele, não |
 | G04 Integração com o patchd | [x] | É o próprio patchd |
-| G05 Versões dos modelos | [ ] | Ver A04 |
+| G05 Versões dos modelos | [x] | Revisões, com o que mudou em cada uma e a volta a uma anterior. As autorizadas não mudam |
 | G06 Novas distribuições | [ ] | Ver A11 |
 | G07 Imagem Linux pronta | [-] | Sem pedido; a instalação automática já serve |
 

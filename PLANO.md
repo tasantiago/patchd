@@ -682,8 +682,8 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 
 **P0, perda de dados**
 
-- [~] MP1 O plano congelado: a imagem ganha versões, e a ficha autorizada usa a que foi autorizada (A04, A07, A12, G05)
-- [ ] MP2 Apagar uma vez só: o segundo *começou* do mesmo pen drive para e pede decisão; sem resposta do servidor, espera (B06, C01, T06, T10)
+- [x] MP1 O plano congelado: a imagem ganha versões, e a ficha autorizada usa a que foi autorizada (A04, A07, A12, G05)
+- [~] MP2 Apagar uma vez só: o segundo *começou* do mesmo pen drive para e pede decisão; sem resposta do servidor, espera (B06, C01, T06, T10)
 - [ ] MP3 O disco autorizado: qual é, e parar quando for outro (B04, B06, T03)
 
 **P1, o que o documento pede e não existe**

@@ -27,11 +27,12 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Em andamento: MP1.
+Linha de base verde em `c134c623`. Plano escrito. Pronta: MP1 (revisões da imagem). Em andamento: MP2.
 
 ## Decisões
 
 | Decisão | Porquê |
 |---|---|
 | Evoluir o módulo que existe, sem criar outro serviço | O documento manda validar o reuso do patchd; quase metade já estava pronta |
+| A imagem que muda atualiza a hora das fichas ainda não autorizadas | É o que faz a autorização de quem leu a versão antiga ser recusada, sem mudar a assinatura das funções |
 | Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |

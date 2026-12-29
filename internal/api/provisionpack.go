@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"html/template"
 	"io"
@@ -26,8 +27,8 @@ import (
 const maxPack = 30
 
 type packImage struct {
-	provision.Image
-	Ready int // quantas fichas dela podem ser formatadas agora
+	provision.Image     // na versão que as fichas autorizaram
+	Ready           int // quantas fichas dela podem ser formatadas agora
 }
 
 type provisionPackView struct {
@@ -58,13 +59,42 @@ func (a *api) packReady(r *http.Request) ([]provision.Order, error) {
 	return l, nil
 }
 
-// provisionPackPage: GET /painel/provisionamento/pendrive (imagem: a do pacote).
-func (a *api) provisionPackPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	id, _ := strconv.ParseInt(r.URL.Query().Get("imagem"), 10, 64)
-	a.renderPack(w, r, s, http.StatusOK, id, nil, false, "")
+// packKey: o que vai num pacote só: a mesma imagem, na mesma versão.
+type packKey struct {
+	Image    int64
+	Revision int
 }
 
-func (a *api) renderPack(w http.ResponseWriter, r *http.Request, s panel.Session, status int, image int64, marked map[int64]bool, wipe bool, problem string) {
+func keyOf(o provision.Order) packKey { return packKey{o.ImageID, o.ImageRevision} }
+
+// packImages: as imagens das fichas, cada uma na versão que foi autorizada, com as de mais fichas antes.
+func (a *api) packImages(ctx context.Context, ready []provision.Order) (out []packImage, err error) {
+	at := map[packKey]int{}
+	for _, o := range ready {
+		k := keyOf(o)
+		n, ok := at[k]
+		if !ok {
+			i, err := a.orderImage(ctx, o)
+			if err != nil {
+				return nil, err
+			}
+			n, i.Revision = len(out), k.Revision
+			at[k], out = n, append(out, packImage{Image: i})
+		}
+		out[n].Ready++
+	}
+	slices.SortStableFunc(out, func(x, y packImage) int { return cmp.Compare(y.Ready, x.Ready) })
+	return out, nil
+}
+
+// provisionPackPage: GET /painel/provisionamento/pendrive (imagem e versao: a do pacote).
+func (a *api) provisionPackPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	id, _ := strconv.ParseInt(r.URL.Query().Get("imagem"), 10, 64)
+	version, _ := strconv.Atoi(r.URL.Query().Get("versao"))
+	a.renderPack(w, r, s, http.StatusOK, packKey{id, version}, nil, false, "")
+}
+
+func (a *api) renderPack(w http.ResponseWriter, r *http.Request, s panel.Session, status int, image packKey, marked map[int64]bool, wipe bool, problem string) {
 	v := provisionPackView{pageBase: a.baseFor(r.Context(), s, "Um pen drive para vários", "provisionamento"), Max: maxPack, Marked: marked, Wipe: wipe}
 	v.Error = problem
 	ready, err := a.packReady(r)
@@ -72,25 +102,12 @@ func (a *api) renderPack(w http.ResponseWriter, r *http.Request, s panel.Session
 		a.internalError(w, r, "ler as fichas", err)
 		return
 	}
-	images, err := a.store.ProvisionImages(r.Context())
-	if err != nil {
+	if v.Images, err = a.packImages(r.Context(), ready); err != nil {
 		a.internalError(w, r, "ler as imagens", err)
 		return
 	}
-	for _, i := range images {
-		n := 0
-		for _, o := range ready {
-			if o.ImageID == i.ID {
-				n++
-			}
-		}
-		if n > 0 {
-			v.Images = append(v.Images, packImage{i, n})
-		}
-	}
-	slices.SortStableFunc(v.Images, func(x, y packImage) int { return cmp.Compare(y.Ready, x.Ready) })
-	for i, x := range v.Images {
-		if x.ID == image || image == 0 && i == 0 {
+	for _, x := range v.Images { // sem dizer a versão, a que tem mais fichas
+		if v.Image.ID == 0 && (image.Image == 0 || x.ID == image.Image && (image.Revision == 0 || x.Revision == image.Revision)) {
 			v.Image = x.Image
 		}
 	}
@@ -103,7 +120,7 @@ func (a *api) renderPack(w http.ResponseWriter, r *http.Request, s panel.Session
 		var join []string
 		for _, o := range ready {
 			switch {
-			case o.ImageID != v.Image.ID:
+			case keyOf(o) != packKey{v.Image.ID, v.Image.Revision}:
 			case o.Serial == "":
 				v.NoSerial = append(v.NoSerial, a.provisionRow(o))
 			default:
@@ -156,7 +173,9 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	files := r.MultipartForm.File["dominio"]
-	image, _ := strconv.ParseInt(r.PostFormValue("imagem"), 10, 64)
+	var image packKey
+	image.Image, _ = strconv.ParseInt(r.PostFormValue("imagem"), 10, 64)
+	image.Revision, _ = strconv.Atoi(r.PostFormValue("versao"))
 	wipe := r.PostFormValue("disco") == "apagar"
 	marked := map[int64]bool{}
 	for _, x := range r.PostForm["ficha"] {
@@ -187,17 +206,18 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 		refuse("Uma das fichas marcadas não está mais autorizada. Confira a lista e tente de novo.")
 		return
 	}
-	images, err := a.store.ProvisionImages(r.Context())
+	if image.Revision == 0 { // uma página aberta antes de existirem revisões
+		image.Revision = orders[0].ImageRevision
+	}
+	if slices.ContainsFunc(orders, func(o provision.Order) bool { return keyOf(o) != image }) {
+		refuse("Um pen drive leva uma imagem só, na mesma revisão: marque computadores que recebem a mesma.")
+		return
+	}
+	img, err := a.orderImage(r.Context(), orders[0])
 	if err != nil {
-		a.internalError(w, r, "ler as imagens", err)
+		a.internalError(w, r, "ler a imagem", err)
 		return
 	}
-	i := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == image })
-	if i < 0 || slices.ContainsFunc(orders, func(o provision.Order) bool { return o.ImageID != image }) {
-		refuse("Um pen drive leva uma imagem só: marque computadores que recebem a mesma.")
-		return
-	}
-	img := images[i]
 	build, problem := a.mediaAgent(img)
 	if build == nil {
 		refuse("Não dá para gerar agora: " + cmp.Or(problem, "o patchd não gera o pen drive deste tipo de imagem") + ".")
@@ -281,10 +301,10 @@ func init() {
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Um pacote só para os computadores que vão receber a mesma imagem. Cada um acha a própria ficha pelo número de série; quem não está na lista para antes de tocar no disco.</p></div></header>
 {{template "pv-abas" (abasProvisionamento "inicio")}}
 {{if not .Images}}<div class="card"><p class="vazio"><strong>Nenhum computador pode ser formatado agora.</strong> O pen drive sai depois de a formatação ser autorizada, em <a href="/painel/provisionamento/autorizar">Autorizar vários</a> ou na página de cada um.</p></div>{{else}}
-{{$sel := .Image.ID}}{{if gt (len .Images) 1}}<nav class="pv-imagem-de" aria-label="Imagem">{{range .Images}}<a href="?imagem={{.ID}}"{{if eq .ID $sel}} class="ativa" aria-current="page"{{end}}>{{template "pv-sistema" (eq .OS "linux")}}<span><b>{{.Name}}</b><small class="muted">{{.Ready}} {{if eq .Ready 1}}computador{{else}}computadores{{end}}</small></span></a>{{end}}</nav>{{end}}
+{{$sel := .Image.ID}}{{$ver := .Image.Revision}}{{if gt (len .Images) 1}}<nav class="pv-imagem-de" aria-label="Imagem">{{range .Images}}<a href="?imagem={{.ID}}&amp;versao={{.Revision}}"{{if and (eq .ID $sel) (eq .Revision $ver)}} class="ativa" aria-current="page"{{end}}>{{template "pv-sistema" (eq .OS "linux")}}<span><b>{{.Name}}</b><small class="muted">revisão {{.Revision}} · {{.Ready}} {{if eq .Ready 1}}computador{{else}}computadores{{end}}</small></span></a>{{end}}</nav>{{end}}
 {{if not .Image.ID}}<p class="muted">Escolha a imagem.</p>{{else if .Problem}}<div class="card"><h2>{{.Image.Name}}</h2><p class="aviso atencao">Não dá para gerar agora: {{.Problem}}.</p></div>{{else if not .Rows}}<div class="card"><h2>{{.Image.Name}}</h2><p class="vazio">Nenhuma ficha autorizada desta imagem tem o número de série.</p></div>{{else}}
-<form class="formulario pv-pen pv-varios" method="post" action="/painel/provisionamento/pendrive" enctype="multipart/form-data"><input type="hidden" name="imagem" value="{{.Image.ID}}">
-<section class="card"><div class="card-cab"><h2>1. Quais computadores</h2><span class="muted">{{.Image.Name}}</span></div>
+<form class="formulario pv-pen pv-varios" method="post" action="/painel/provisionamento/pendrive" enctype="multipart/form-data"><input type="hidden" name="imagem" value="{{.Image.ID}}"><input type="hidden" name="versao" value="{{.Image.Revision}}">
+<section class="card"><div class="card-cab"><h2>1. Quais computadores</h2><span class="muted">{{.Image.Name}}, revisão {{.Image.Revision}}</span></div>
 <ul class="pv-marcar">{{range .Rows}}<li><label><input type="checkbox" name="ficha" value="{{.ID}}" aria-label="Levar {{.Hostname}}"{{if $.Checked .ID}} checked{{end}}><span class="pv-quem"><b>{{.Hostname}}</b><small class="muted">{{if .Tombo}}tombo {{.Tombo}} · {{end}}série {{.Serial}}</small></span><span class="pv-para">{{if .Place}}{{.Place}}{{else}}<span class="muted">sem destino na ficha</span>{{end}}<small class="muted">autorizado até {{.Expires}}</small></span></label><a href="{{.Href}}" aria-label="Ficha de {{.Hostname}}">Ficha</a></li>{{end}}</ul>
 {{if gt (len .Rows) .Max}}<p class="muted">Cabem até {{.Max}} num pen drive: marque os outros no próximo.</p>{{end}}
 {{if .NoSerial}}<p class="aviso atencao">Ficaram de fora, por não terem o número de série na ficha: {{range $i, $x := .NoSerial}}{{if $i}}, {{end}}<a href="{{$x.Href}}">{{$x.Hostname}}</a>{{end}}.</p>{{end}}</section>

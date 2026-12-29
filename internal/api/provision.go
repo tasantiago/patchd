@@ -861,8 +861,40 @@ type provisionView struct {
 	Steps        []stepGroup
 	Path         []pathStep
 	Linux        bool
+	ImageOld     bool // a imagem já tem uma versão mais nova que a autorizada
+	ImageRetired bool // e a que saiu de uso depois de autorizada
 	CanTick      bool
 	TickBack     string
+}
+
+// orderImage: a imagem da ficha, com o que foi autorizado. Antes da autorização, e nas fichas de antes de existirem versões, a de agora.
+func (a *api) orderImage(ctx context.Context, o provision.Order) (provision.Image, error) {
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		return provision.Image{}, err
+	}
+	i := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == o.ImageID })
+	if i < 0 {
+		return provision.Image{}, fmt.Errorf("a ficha %d aponta para a imagem %d, que não existe", o.ID, o.ImageID)
+	}
+	if o.ImageRevision == 0 || o.ImageRevision == images[i].Revision {
+		return images[i], nil
+	}
+	return a.imageAt(ctx, images[i], o.ImageRevision)
+}
+
+// imageAt: a imagem numa versão dela.
+func (a *api) imageAt(ctx context.Context, image provision.Image, revision int) (provision.Image, error) {
+	l, err := a.store.ProvisionRevisions(ctx, image.ID)
+	if err != nil {
+		return provision.Image{}, err
+	}
+	for _, r := range l {
+		if r.Number == revision {
+			return image.With(r), nil
+		}
+	}
+	return provision.Image{}, fmt.Errorf("a imagem %d não tem a versão %d", image.ID, revision)
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -874,15 +906,13 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := provisionView{pageBase: a.base(r, o.Hostname, "provisionamento"), Row: a.provisionRow(o), Open: o.ClosedAt == nil, Edit: o.Editable(a.now()), MinNote: minCloseNote, MaxNote: store.MaxMissingNote,
 		Path: a.orderPath(o), Linux: o.ImageOS == provision.Linux}
-	images, err := a.store.ProvisionImages(ctx)
-	if err != nil {
-		a.internalError(w, r, "ler as imagens", err)
+	var err error
+	if v.Image, err = a.orderImage(ctx, o); err != nil {
+		a.internalError(w, r, "ler a imagem", err)
 		return
 	}
-	for _, i := range images {
-		if i.ID == o.ImageID {
-			v.Image = i
-		}
+	if v.Open && o.ImageRevision > 0 && o.State != provision.Installed {
+		v.ImageOld, v.ImageRetired = o.ImageRevision < o.ImageLatest, !v.Image.Active
 	}
 	all, err := a.equipByID(ctx)
 	if err != nil {
@@ -996,8 +1026,18 @@ type imageRow struct {
 
 type imagesView struct {
 	pageBase
-	Rows []imageRow
-	Form *imageForm
+	Rows     []imageRow
+	Form     *imageForm
+	Versions []imageVersion // da que se altera, da mais nova para a mais antiga
+}
+
+type imageVersion struct {
+	Number  int
+	When    string
+	By      string
+	Changes []string // em relação à anterior
+	Now     bool
+	Back    string // para onde vai o "usar esta de novo"
 }
 
 type imageForm struct {
@@ -1052,11 +1092,83 @@ func (a *api) imagePage(w http.ResponseWriter, r *http.Request, s panel.Session)
 	for _, i := range v.Rows {
 		if strconv.FormatInt(i.ID, 10) == r.PathValue("id") {
 			v.Title, v.Rows, v.Form.Image = "Alterar "+i.Name, nil, i.Image
+			if v.Versions, err = a.imageVersions(r.Context(), i.Image); err != nil {
+				a.internalError(w, r, "ler as versões da imagem", err)
+				return
+			}
+			switch r.URL.Query().Get("feito") {
+			case "voltou":
+				v.Flash = "Pronto. As próximas fichas usam esta revisão; as que já estavam autorizadas continuam com a delas."
+			case "igual":
+				v.Flash = "Nada mudou: a imagem já está igual a essa revisão."
+			}
 			a.render(w, r, http.StatusOK, "imagens", v)
 			return
 		}
 	}
 	http.NotFound(w, r)
+}
+
+func (a *api) imageVersions(ctx context.Context, i provision.Image) (out []imageVersion, err error) {
+	l, err := a.store.ProvisionRevisions(ctx, i.ID)
+	for n, x := range l {
+		v := imageVersion{Number: x.Number, When: a.stamp(x.At), By: x.By, Now: x.Number == i.Revision, Back: fmt.Sprintf("%s/%d/voltar", imagesHref, i.ID)}
+		if n+1 < len(l) {
+			v.Changes = x.Content.Changes(l[n+1].Content)
+		}
+		out = append(out, v)
+	}
+	return out, err
+}
+
+// imageBackAction: POST /painel/imagens/{id}/voltar (versao): a imagem volta a ser o que era, numa versão nova. As fichas autorizadas não mudam.
+func (a *api) imageBackAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if !parseProvisionForm(w, r) {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	number, _ := strconv.Atoi(r.PostFormValue("versao"))
+	images, err := a.store.ProvisionImages(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler as imagens", err)
+		return
+	}
+	n := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == id })
+	if n < 0 || number < 1 || number > images[n].Revision {
+		http.NotFound(w, r)
+		return
+	}
+	now := images[n]
+	old, err := a.imageAt(r.Context(), now, number)
+	if err != nil {
+		a.internalError(w, r, "ler a versão da imagem", err)
+		return
+	}
+	back := func(done string) {
+		http.Redirect(w, r, fmt.Sprintf("%s/%d?feito=%s#versoes", imagesHref, id, done), http.StatusSeeOther)
+	}
+	if old.Content() == now.Content() {
+		back("igual")
+		return
+	}
+	problem := ""
+	if err := errors.Join(old.Validate(), checkImageAnswer(old)); err != nil { // as regras podem ter mudado desde então
+		problem = strings.ReplaceAll(err.Error(), "\n", "; ")
+	} else {
+		old.UpdatedAt, old.UpdatedBy = a.now(), s.Username
+		if _, _, err = a.store.SaveProvisionImage(r.Context(), old); errors.Is(err, store.ErrProvisionName) {
+			problem = err.Error()
+		} else if err != nil {
+			a.internalError(w, r, "gravar a imagem", err)
+			return
+		}
+	}
+	if problem != "" {
+		http.Error(w, "Nada mudou: "+problem+".", http.StatusUnprocessableEntity)
+		return
+	}
+	a.audit(r, s, "provisionamento.imagem", strconv.FormatInt(id, 10), texto.Clip(fmt.Sprintf("%s · voltou à revisão %d", old.Name, number), 600))
+	back("voltou")
 }
 
 // imageSaveAction: POST /painel/imagens (id: a que se altera; vazio, uma nova).
@@ -1212,6 +1324,7 @@ func init() {
 <div class="pv-duas"><div class="pv-principal-col">
 {{if not .Open}}<div class="card pv-agora" id="encerrada"><p class="pv-vez">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}</p>{{with .Row.CloseNote}}<p>{{.}}</p>{{end}}{{if .Report}}<p class="acoes"><a class="btn pv-principal" href="{{.Report}}">Relatório de entrega</a></p>{{end}}</div>{{end}}
 {{if .Authorized}}<div class="card pv-agora{{with .Stage}}{{if or .Bad .Quiet}} pv-atencao{{end}}{{end}}" id="formatar"><p class="pv-vez">{{if .Stage}}{{if .Stage.Bad}}Alguém precisa ver{{else if .Stage.Quiet}}Alguém precisa ver{{else}}É só esperar{{end}}{{else}}É a vez do técnico{{end}}</p><div class="pv-titulo"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>
+{{if .ImageRetired}}<p class="aviso atencao">A imagem saiu de uso depois da autorização. Se não é para instalá-la, desfaça a autorização e escolha outra.</p>{{else if .ImageOld}}<p class="aviso atencao" id="imagem-mudou">A imagem mudou depois da autorização. Esta ficha continua com a revisão {{.Row.ImageRevision}}; para usar a {{.Row.ImageLatest}}, desfaça a autorização e autorize de novo.</p>{{end}}
 {{with .Stage}}<p class="aviso {{if or .Bad .Quiet}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Bad}} Nada foi apagado: veja a história.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
 {{if and .Stage (not .Stage.Bad)}}<details class="pv-mais"><summary>Os passos e o pen drive, outra vez</summary>{{template "pv-formatar" .}}</details>{{else}}{{template "pv-formatar" .}}{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card{{if $.Open}} pv-agora{{end}}" id="volta">{{if $.Open}}<p class="pv-vez">É a vez de quem entrega</p>{{end}}<div class="pv-titulo"><h2>O computador voltou</h2><span class="muted">{{.When}}</span></div>
@@ -1230,7 +1343,7 @@ func init() {
 </div><aside class="pv-lado" aria-label="Resumo da ficha"><div class="card"><h2>Resumo</h2>
 <h3>{{if .Open}}O que ele vai ser{{else}}O destino{{end}}</h3><dl class="dados">{{range .Target}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>
 <h3>O computador</h3><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>
-<h3>A imagem</h3><dl class="dados"><dt>Nome</dt><dd>{{.Row.ImageName}}</dd>{{with .Image}}{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}{{if .Version}}<dt>Versão</dt><dd>{{.Version}}</dd>{{end}}{{if .Edition}}<dt>Edição</dt><dd>{{.Edition}}</dd>{{end}}{{if .Source}}<dt>Onde está</dt><dd>{{.Source}}</dd>{{end}}{{if .SHA256}}<dt>SHA-256</dt><dd><code>{{.SHA256}}</code></dd>{{end}}{{if .Notes}}<dt>Observações</dt><dd class="col-texto"><span class="help-texto">{{.Notes}}</span></dd>{{end}}{{end}}</dl></div>
+<h3>A imagem</h3><dl class="dados"><dt>Nome</dt><dd>{{.Row.ImageName}}</dd>{{if .Row.ImageRevision}}<dt>Revisão</dt><dd>{{.Row.ImageRevision}}, a que foi autorizada</dd>{{end}}{{with .Image}}{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}{{if .Version}}<dt>Versão</dt><dd>{{.Version}}</dd>{{end}}{{if .Edition}}<dt>Edição</dt><dd>{{.Edition}}</dd>{{end}}{{if .Source}}<dt>Onde está</dt><dd>{{.Source}}</dd>{{end}}{{if .SHA256}}<dt>SHA-256</dt><dd><code>{{.SHA256}}</code></dd>{{end}}{{if .Notes}}<dt>Observações</dt><dd class="col-texto"><span class="help-texto">{{.Notes}}</span></dd>{{end}}{{end}}</dl></div>
 <div class="card" id="historia"><h2>História</h2><ol class="pv-historia">{{range .Events}}<li><b>{{.What}}</b>{{if .Detail}}<span>{{.Detail}}</span>{{end}}<small class="muted">{{.When}} · {{.By}}</small></li>{{end}}</ol><p class="muted">Ficha nº {{.Row.ID}}, aberta por {{.Row.CreatedBy}}.</p></div>
 {{if and .Support .Open}}<div class="card pv-outras"><h2>Se algo mudou</h2>
 {{if .Waiting}}<details><summary>O computador já voltou, e a ficha não percebeu</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/pronto"><p class="muted">O patchd o reconhece sozinho pela série ou pelo tombo no nome, assim que o agente se registra. Se isso não aconteceu, diga qual é.</p><div class="campo"><label for="pv-qual">Nome do computador no parque</label><input type="text" id="pv-qual" name="computador" maxlength="255" required spellcheck="false" value="{{.Row.Hostname}}"></div><p class="acoes"><button type="submit">É este</button></p></form></details>{{end}}
@@ -1259,7 +1372,7 @@ func init() {
 {{template "pv-abas" (abasProvisionamento "imagens")}}
 {{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
 <dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
-<footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
+<footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>revisão {{.Revision}}, alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
 {{with .Form}}<form class="formulario pv-ficha im-form" method="post" action="/painel/imagens">{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
 <section class="card"><h2>O que é</h2>
@@ -1288,5 +1401,7 @@ C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>O prime
 <section class="card"><h2>Para quem usa</h2><div class="campo"><label for="im-notas">Observações</label><textarea id="im-notas" name="notas" rows="3" maxlength="1000" placeholder="O que ela já traz, o que falta fazer depois. Não escreva senhas.">{{.Notes}}</textarea></div>
 <p><label><input type="checkbox" name="em-uso" value="sim"{{if .Active}} checked{{end}}> Em uso: aparece para escolher na ficha</label></p></section>
 <div class="pv-gravar"><button type="submit">Salvar</button> <a href="/painel/imagens">Voltar sem gravar</a></div></form>{{end}}
+{{if .Versions}}<section class="card im-versoes" id="versoes"><h2>Revisões</h2><p class="muted">Gravar uma mudança no que se instala cria uma revisão. A ficha já autorizada continua com a revisão que foi autorizada.</p>
+<ol>{{range .Versions}}<li><div><b>Revisão {{.Number}}</b>{{if .Now}} <span class="nivel-pill">a de agora</span>{{end}}<small class="muted">{{.When}}, por {{.By}}</small>{{if .Changes}}<ul>{{range .Changes}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{if and $.Admin (not .Now)}}<form method="post" action="{{.Back}}"><input type="hidden" name="versao" value="{{.Number}}"><button type="submit" class="sec">Usar esta de novo<span class="sr">, a revisão {{.Number}}</span></button></form>{{end}}</li>{{end}}</ol></section>{{end}}
 {{template "fim"}}`))
 }

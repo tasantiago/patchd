@@ -160,16 +160,10 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 		refuse("o pen drive sai depois de a formatação ser autorizada")
 		return
 	}
-	images, err := a.store.ProvisionImages(ctx)
+	image, err := a.orderImage(ctx, o)
 	if err != nil {
-		a.internalError(w, r, "ler as imagens", err)
+		a.internalError(w, r, "ler a imagem", err)
 		return
-	}
-	var image provision.Image
-	for _, i := range images {
-		if i.ID == o.ImageID {
-			image = i
-		}
 	}
 	wipe := r.PostFormValue("disco") == "apagar"
 	if wipe && !confirms(o, r.PostFormValue("confirma")) {

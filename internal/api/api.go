@@ -205,6 +205,7 @@ type Store interface {
 	RemoveMachineNote(ctx context.Context, machineID string, id int64, by string, at time.Time) (bool, error)
 	// Provisionamento de computadores (docs/provisionamento.md).
 	SaveProvisionImage(ctx context.Context, i provision.Image) (int64, bool, error)
+	ProvisionRevisions(ctx context.Context, image int64) ([]provision.Revision, error)
 	ProvisionImages(ctx context.Context) ([]provision.Image, error)
 	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
 	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
@@ -704,6 +705,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/{id}/pendrive", a.sameOrigin(a.supportAction(a.provisionMediaAction)))      // idem
 	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
 	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
+	mux.Handle("POST /painel/imagens/{id}/voltar", a.sameOrigin(a.adminAction(a.imageBackAction)))                       // idem: a uma revisão anterior
 	mux.Handle("POST /painel/imagens", a.sameOrigin(a.adminAction(a.imageSaveAction)))                                   // idem
 	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                     // docs/pen-drives.md
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))

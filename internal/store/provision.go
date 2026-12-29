@@ -52,42 +52,101 @@ func provisionConflict(err error) error {
 	return ErrProvisionBusy
 }
 
-// SaveProvisionImage grava a imagem: ID zero, uma nova. ok falso: a que se ia alterar não existe.
+// SaveProvisionImage grava a imagem: ID zero, uma nova. O que se instala com ela ganha uma versão a cada mudança, e as de antes ficam. ok falso: a que se ia
+// alterar não existe.
 func (p *Postgres) SaveProvisionImage(ctx context.Context, i provision.Image) (id int64, ok bool, err error) {
 	texto.CleanAll(&i)
 	answer, err := json.Marshal(i.Answer)
 	if err != nil {
 		return 0, false, err
 	}
+	content, err := json.Marshal(i.Content())
+	if err != nil {
+		return 0, false, err
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	defer tx.Rollback(ctx)
+	changed := true
+	i.Revision = 1
 	if i.ID == 0 {
-		err = p.pool.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			INSERT INTO provision_images (name, os, kind, version, edition, arch, source, sha256, notes, active, created_at, created_by, updated_at, updated_by, answer)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12, $13) RETURNING id`,
-			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer).Scan(&id)
+			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer).Scan(&i.ID)
 	} else {
-		err = p.pool.QueryRow(ctx, `
+		var doc []byte
+		if err := tx.QueryRow(ctx, `
+			SELECT i.revision, r.content FROM provision_images i JOIN provision_image_revisions r ON r.image_id = i.id AND r.number = i.revision WHERE i.id = $1 FOR UPDATE OF i`, i.ID).
+			Scan(&i.Revision, &doc); err != nil {
+			return 0, false, ignoreNoRows(err)
+		}
+		var old provision.Content
+		if err := json.Unmarshal(doc, &old); err != nil {
+			return 0, false, err
+		}
+		if changed = old != i.Content(); changed {
+			i.Revision++
+		}
+		_, err = tx.Exec(ctx, `
 			UPDATE provision_images SET name = $2, os = $3, kind = $4, version = $5, edition = $6, arch = $7, source = $8, sha256 = $9, notes = $10, active = $11,
-			       updated_at = $12, updated_by = $13, answer = $14 WHERE id = $1 RETURNING id`,
-			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer).Scan(&id)
+			       updated_at = $12, updated_by = $13, answer = $14, revision = $15 WHERE id = $1`,
+			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer, i.Revision)
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+	if err != nil {
+		return 0, false, provisionConflict(err)
 	}
-	return id, err == nil, provisionConflict(err)
+	if changed {
+		if _, err := tx.Exec(ctx, `INSERT INTO provision_image_revisions (image_id, number, at, by, content) VALUES ($1, $2, $3, $4, $5)`, i.ID, i.Revision, i.UpdatedAt, i.UpdatedBy, content); err != nil {
+			return 0, false, err
+		}
+		// Quem está lendo uma ficha dela para autorizar leu outra coisa: a ficha muda junto, e a autorização pede que se leia de novo.
+		if _, err := tx.Exec(ctx, `
+			WITH f AS (
+				UPDATE provision_orders SET updated_at = greatest($2, updated_at + interval '1 microsecond')
+				WHERE image_id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $2) RETURNING id)
+			INSERT INTO provision_events (order_id, at, kind, detail, by) SELECT id, $2, $3, $4, $5 FROM f`,
+			i.ID, i.UpdatedAt, provision.EventImage, revisionText(i), i.UpdatedBy); err != nil {
+			return 0, false, err
+		}
+	}
+	return i.ID, true, tx.Commit(ctx)
+}
+
+func revisionText(i provision.Image) string {
+	return fmt.Sprintf("%s, revisão %d", i.Name, i.Revision)
+}
+
+// ProvisionRevisions: as versões de uma imagem, da mais nova para a mais antiga.
+func (p *Postgres) ProvisionRevisions(ctx context.Context, image int64) ([]provision.Revision, error) {
+	rows, err := p.pool.Query(ctx, `SELECT number, at, by, content FROM provision_image_revisions WHERE image_id = $1 ORDER BY number DESC`, image)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v provision.Revision, err error) {
+		var doc []byte
+		if err = r.Scan(&v.Number, &v.At, &v.By, &doc); err == nil {
+			err = json.Unmarshal(doc, &v.Content)
+		}
+		v.At = v.At.UTC()
+		return v, err
+	})
 }
 
 // ProvisionImages: as em uso antes, por nome, com quantas fichas cada uma já teve.
 func (p *Postgres) ProvisionImages(ctx context.Context) ([]provision.Image, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT i.id, i.name, i.os, i.kind, i.version, i.edition, i.arch, i.source, i.sha256, i.notes, i.active, i.created_at, i.created_by, i.updated_at, i.updated_by,
-		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada'), i.answer
+		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada'), i.answer, i.revision
 		FROM provision_images i ORDER BY i.active DESC, lower(i.name)`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (i provision.Image, err error) {
 		var answer []byte
-		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses, &answer)
+		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses, &answer, &i.Revision)
 		if err == nil {
 			err = json.Unmarshal(answer, &i.Answer)
 		}
@@ -165,7 +224,7 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 	}
 	t, err := tx.Exec(ctx, `
 		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
-		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL,
+		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL, image_revision = 0,
 		       replaces_id = $17, replaces = $18
 		WHERE id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $14)`,
 		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous, ids(o.Standards),
@@ -184,7 +243,8 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error) {
 	return p.moveProvision(ctx, id, at, provision.EventAuthorized, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
-			UPDATE provision_orders SET state = 'autorizada', authorized_at = $2, authorized_by = $3, expires_at = $4, updated_at = $2
+			UPDATE provision_orders SET state = 'autorizada', authorized_at = $2, authorized_by = $3, expires_at = $4, updated_at = $2,
+			       image_revision = (SELECT i.revision FROM provision_images i WHERE i.id = image_id)
 			WHERE id = $1 AND updated_at = $5 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $2)`, id, at, texto.Clean(by), expires, seen)
 	})
 }
@@ -193,7 +253,7 @@ func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen t
 func (p *Postgres) RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error) {
 	return p.moveProvision(ctx, id, at, provision.EventRevoked, note, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
-			UPDATE provision_orders SET state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, stage = '', stage_at = NULL, updated_at = $2
+			UPDATE provision_orders SET state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, stage = '', stage_at = NULL, image_revision = 0, updated_at = $2
 			WHERE id = $1 AND state IN ('autorizada', 'instalando')`, id, at)
 	})
 }
@@ -267,10 +327,10 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 		since = &f.Since
 	}
 	rows, err := p.pool.Query(ctx, `
-		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
+		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, coalesce(r.content->>'sistema', i.os), coalesce(r.content->>'instalador', i.kind), o.image_revision, i.revision, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
 		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery,
 		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.standards, coalesce(o.replaces_id, ''), o.replaces, o.steps
-		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
+		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id LEFT JOIN provision_image_revisions r ON r.image_id = o.image_id AND r.number = o.image_revision
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8) AND ($9 = '' OR o.replaces_id = $9)
 		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500), since, f.Replaces)
@@ -279,7 +339,7 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
 		var doc, steps []byte
-		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
+		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.ImageRevision, &o.ImageLatest, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
 			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc,
 			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.Standards, &o.ReplacesID, &o.Replaces, &steps)
 		if err == nil && doc != nil {
@@ -504,10 +564,11 @@ func mergeProvision(ctx context.Context, tx pgx.Tx, source, target string) error
 // --- Memória --------------------------------------------------------------------------------
 
 type memProvision struct {
-	images []provision.Image // ID = posição + 1
-	orders []provision.Order // idem
-	events []provision.Event
-	book   provision.Playbook
+	images    []provision.Image      // ID = posição + 1
+	revisions [][]provision.Revision // de cada imagem, da mais antiga para a mais nova
+	orders    []provision.Order      // idem
+	events    []provision.Event
+	book      provision.Playbook
 }
 
 func (m *Memory) ProvisionPlaybook(_ context.Context) (provision.Playbook, error) {
@@ -555,16 +616,42 @@ func (m *Memory) SaveProvisionImage(_ context.Context, i provision.Image) (int64
 			return 0, false, ErrProvisionName
 		}
 	}
-	i.UpdatedAt, i.Uses = i.UpdatedAt.UTC(), 0
+	i.UpdatedAt, i.Uses, i.Revision = i.UpdatedAt.UTC().Truncate(time.Microsecond), 0, 1
 	if i.ID == 0 {
 		i.ID, i.CreatedAt, i.CreatedBy = int64(len(m.provision.images)+1), i.UpdatedAt, i.UpdatedBy
 		m.provision.images = append(m.provision.images, i)
+		m.provision.revisions = append(m.provision.revisions, []provision.Revision{{Number: 1, At: i.UpdatedAt, By: i.UpdatedBy, Content: i.Content()}})
 		return i.ID, true, nil
 	}
 	old := &m.provision.images[i.ID-1]
-	i.CreatedAt, i.CreatedBy = old.CreatedAt, old.CreatedBy
+	i.CreatedAt, i.CreatedBy, i.Revision = old.CreatedAt, old.CreatedBy, old.Revision
+	changed := old.Content() != i.Content()
+	if changed {
+		i.Revision++
+		m.provision.revisions[i.ID-1] = append(m.provision.revisions[i.ID-1], provision.Revision{Number: i.Revision, At: i.UpdatedAt, By: i.UpdatedBy, Content: i.Content()})
+	}
 	*old = i
+	for n := range m.provision.orders {
+		if o := &m.provision.orders[n]; changed && o.ImageID == i.ID && o.Editable(i.UpdatedAt) {
+			o.UpdatedAt = o.UpdatedAt.Add(time.Microsecond)
+			if i.UpdatedAt.After(o.UpdatedAt) {
+				o.UpdatedAt = i.UpdatedAt
+			}
+			m.provisionEvent(o.ID, i.UpdatedAt, provision.EventImage, revisionText(i), i.UpdatedBy)
+		}
+	}
 	return i.ID, true, nil
+}
+
+func (m *Memory) ProvisionRevisions(_ context.Context, image int64) ([]provision.Revision, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if image < 1 || image > int64(len(m.provision.revisions)) {
+		return nil, nil
+	}
+	out := slices.Clone(m.provision.revisions[image-1])
+	slices.Reverse(out)
+	return out, nil
 }
 
 func (m *Memory) ProvisionImages(_ context.Context) ([]provision.Image, error) {
@@ -652,7 +739,7 @@ func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, deta
 	old.Tombo, old.Serial, old.MachineID, old.ImageID, old.ImageName, old.Hostname = o.Tombo, o.Serial, o.MachineID, o.ImageID, o.ImageName, o.Hostname
 	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC().Truncate(time.Microsecond)
 	old.Standards, old.ReplacesID, old.Replaces = slices.Clone(o.Standards), o.ReplacesID, o.Replaces
-	old.Previous, old.Stage, old.StageAt = o.Previous, "", nil
+	old.Previous, old.Stage, old.StageAt, old.ImageRevision = o.Previous, "", nil, 0
 	old.State, old.AuthorizedAt, old.AuthorizedBy, old.ExpiresAt = provision.Prepared, nil, "", nil
 	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)
 	return true, nil
@@ -667,6 +754,7 @@ func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.
 	}
 	at, expires = at.UTC().Truncate(time.Microsecond), expires.UTC().Truncate(time.Microsecond)
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Authorized, &at, texto.Clean(by), &expires, at
+	o.ImageRevision = m.provision.images[o.ImageID-1].Revision
 	m.provisionEvent(id, at, provision.EventAuthorized, detail, by)
 	return true, nil
 }
@@ -708,7 +796,7 @@ func (m *Memory) RevokeProvisionOrder(_ context.Context, id int64, by, note stri
 	if o == nil || o.State != provision.Authorized && o.State != provision.Installing {
 		return false, nil
 	}
-	o.Stage, o.StageAt = "", nil
+	o.Stage, o.StageAt, o.ImageRevision = "", nil, 0
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Prepared, nil, "", nil, at.UTC().Truncate(time.Microsecond)
 	m.provisionEvent(id, at, provision.EventRevoked, note, by)
 	return true, nil
@@ -737,8 +825,12 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 				f.Tombo != "" && o.Tombo != f.Tombo || f.Serial != "" && o.Serial != f.Serial || f.Hostname != "" && !strings.EqualFold(o.Hostname, f.Hostname) || !f.Since.IsZero() && o.UpdatedAt.Before(f.Since) {
 				continue
 			}
-			i := m.provision.images[o.ImageID-1]
-			o.ImageOS, o.ImageKind = i.OS, i.Kind
+			c := m.provision.images[o.ImageID-1].Content()
+			o.ImageLatest = m.provision.images[o.ImageID-1].Revision
+			if o.ImageRevision > 0 {
+				c = m.provision.revisions[o.ImageID-1][o.ImageRevision-1].Content
+			}
+			o.ImageOS, o.ImageKind = c.OS, c.Kind
 			out = append(out, o)
 		}
 	}

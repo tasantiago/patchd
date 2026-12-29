@@ -179,15 +179,9 @@ func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.In
 		add("Sistema", provision.NotSeen, "o computador ainda não mandou o inventário")
 		return nil
 	}
-	images, err := a.store.ProvisionImages(ctx)
+	image, err := a.orderImage(ctx, o)
 	if err != nil {
 		return err
-	}
-	image := provision.Image{OS: o.ImageOS}
-	for _, i := range images {
-		if i.ID == o.ImageID {
-			image = i
-		}
 	}
 	switch {
 	case inv.OS.Family != image.OS:
@@ -202,16 +196,12 @@ func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.In
 
 // domainItem: o computador está no domínio que a imagem pede. Quem sabe é o último diagnóstico dele.
 func (a *api) domainItem(ctx context.Context, o provision.Order, id string, add func(string, string, string)) error {
-	images, err := a.store.ProvisionImages(ctx)
-	if err != nil {
+	image, err := a.orderImage(ctx, o)
+	if err != nil || image.Answer.Domain == "" {
 		return err
 	}
-	i := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == o.ImageID })
-	if i < 0 || images[i].Answer.Domain == "" {
-		return nil
-	}
 	const label = "Domínio"
-	want := images[i].Answer.Domain
+	want := image.Answer.Domain
 	l, err := a.store.Diagnostics(ctx, id)
 	if err != nil {
 		return err

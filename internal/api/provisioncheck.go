@@ -266,7 +266,7 @@ func (a *api) authorizeWith(ctx context.Context, o provision.Order, seen time.Ti
 		}
 	}
 	expires = now.Add(time.Duration(days) * 24 * time.Hour)
-	detail = "até " + a.stamp(expires) + " · " + checkSummary(checks)
+	detail = fmt.Sprintf("até %s · revisão %d da imagem · %s", a.stamp(expires), o.ImageLatest, checkSummary(checks)) // a versão é a que a pessoa leu: se ela mudar, a ficha muda junto
 	ok, err := a.store.AuthorizeProvisionOrder(ctx, o.ID, seen, by, detail, now, expires)
 	a.provisionStale()
 	if err == nil && !ok {

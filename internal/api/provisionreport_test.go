@@ -193,13 +193,28 @@ func TestProvisionamentoEntregaNoDominio(t *testing.T) {
 		}
 		n.tem(c.diz, n.ver(sessaoAdmin, p+"/entrega"), c.diz)
 	}
-	// Sem domínio na imagem, a conferência não fala dele.
+	// A ficha foi autorizada com o domínio: tirá-lo da imagem depois não muda o que se confere nela.
 	img.Set("id", "1")
 	img.Set("dominio", "")
 	if c, loc, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
 		t.Fatalf("tirar o domínio: %d %s %s", c, loc, b)
 	}
-	if strings.Contains(n.ver(sessaoAdmin, p+"/entrega"), "EXEMPLO.local") {
+	n.tem("o que foi autorizado", n.ver(sessaoAdmin, p+"/entrega"), "EXEMPLO.local")
+}
+
+// Sem domínio na imagem, a conferência não fala dele.
+func TestProvisionamentoEntregaSemDominio(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusSeeOther {
+		t.Fatalf("imagem: %d %s", c, b)
+	}
+	p, nova := n.prontaParaEntregar(st)
+	sim := true
+	if err := st.SaveDiagnosis(context.Background(), store.MachineDiagnosis{JobID: 1, MachineID: nova.id, Data: protocol.Diagnosis{Domain: &protocol.DiagDomain{Joined: true, Name: "exemplo.local", SecureChannel: &sim}}, ReceivedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(n.ver(sessaoAdmin, p+"/entrega"), "exemplo.local") {
 		t.Error("a conferência fala do domínio sem que a imagem peça")
 	}
 }

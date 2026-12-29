@@ -71,6 +71,11 @@ Microsoft documenta para esse caso, com os programas que já estão na mídia de
 pen drive. Do pen drive ao computador registrado, com o nome da ficha: 16 minutos. O programa veio junto, e não sobrou no disco nem a senha da ficha nem a do computador de
 referência. Com o agente dentro da imagem, por engano, a ficha tirou a identidade dele antes de pôr a nova. Num computador de verdade, ainda não.
 
+**Cada mudança cria uma revisão.** Alterar o que se instala (a edição, a conta, o domínio, onde está o arquivo) não troca o que já foi autorizado: a ficha guarda a revisão
+que a pessoa autorizou, e o pen drive sai dela, mesmo que a imagem mude depois. A ficha avisa quando há uma mais nova; para usá-la, desfaça a autorização e autorize de novo.
+Quem estava lendo a ficha para autorizar bem na hora da mudança é avisado para ler outra vez. Na página da imagem, **Revisões** mostra quem mudou o quê, e *Usar esta de
+novo* volta a uma anterior, para as próximas fichas. Mudar as observações, ou tirar de uso, não cria revisão.
+
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 
 ## 2. Preparar um computador
@@ -211,7 +216,7 @@ de usar.
 
 ### Um pen drive para vários
 
-Para uma bancada cheia, em Provisionamento › **Um pen drive para vários** saem num pacote só até 30 computadores com a formatação autorizada e a **mesma imagem**.
+Para uma bancada cheia, em Provisionamento › **Um pen drive para vários** saem num pacote só até 30 computadores com a formatação autorizada e a **mesma imagem**, na mesma revisão.
 Cada um acha a própria ficha pelo número de série e recebe o nome, a senha, o token e, se houver, o arquivo do domínio dele. Quem não está na lista para antes
 de tocar no disco e mostra a série na tela.
 

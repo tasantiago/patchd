@@ -13,6 +13,7 @@ import (
 )
 
 type contratoProvisionamento interface {
+	ProvisionRevisions(ctx context.Context, image int64) ([]provision.Revision, error)
 	SaveProvisionImage(ctx context.Context, i provision.Image) (int64, bool, error)
 	ProvisionImages(ctx context.Context) ([]provision.Image, error)
 	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
@@ -463,6 +464,7 @@ func TestProvisionamentoMemoria(t *testing.T) {
 	testarProvisionamento(t, st, registraMaquinas(t, st))
 	testarAutorizacao(t, st)
 	testarTokenDaFicha(t, st)
+	testarRevisoes(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -474,4 +476,105 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	testarProvisionamento(t, st, registraMaquinas(t, st))
 	testarAutorizacao(t, st)
 	testarTokenDaFicha(t, st)
+	testarRevisoes(t, st)
+	for _, sql := range []string{`UPDATE provision_image_revisions SET by = 'outro'`, `DELETE FROM provision_image_revisions`} {
+		if _, err := pool.Exec(context.Background(), sql); err == nil {
+			t.Errorf("o banco deixou: %s", sql)
+		}
+	}
+}
+
+// As revisões: mudar o que se instala cria uma, e a ficha autorizada fica com a dela.
+func testarRevisoes(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	i := provision.Image{Name: "Congelada", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Edition: "Windows 11 Pro", Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
+	grava := func(muda func(*provision.Image)) {
+		t.Helper()
+		muda(&i)
+		i.UpdatedAt = i.UpdatedAt.Add(time.Second)
+		id, ok, err := st.SaveProvisionImage(ctx, i)
+		if err != nil || !ok {
+			t.Fatalf("gravar: %t %v", ok, err)
+		}
+		i.ID = id
+	}
+	revisoes := func() []provision.Revision {
+		t.Helper()
+		l, err := st.ProvisionRevisions(ctx, i.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	grava(func(*provision.Image) {})
+	ficha := func(tombo string) func() provision.Order {
+		id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: tombo, Serial: "S" + tombo, ImageID: i.ID, ImageName: i.Name, Hostname: "PC-" + tombo, CreatedAt: agora, CreatedBy: "rui"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() provision.Order {
+			l, err := st.ProvisionOrders(ctx, ProvisionFilter{ID: id})
+			if err != nil || len(l) != 1 {
+				t.Fatalf("ficha: %v %v", l, err)
+			}
+			return l[0]
+		}
+	}
+	autoriza := func(o provision.Order) bool {
+		t.Helper()
+		ok, err := st.AuthorizeProvisionOrder(ctx, o.ID, o.UpdatedAt, "bia", "", agora.Add(time.Minute), agora.Add(48*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	um, dois := ficha("52001"), ficha("52002")
+	if o := um(); o.ImageRevision != 0 || o.ImageLatest != 1 {
+		t.Errorf("antes de autorizar: %d de %d", o.ImageRevision, o.ImageLatest)
+	}
+	lida := dois() // alguém abriu a segunda ficha para autorizar
+	if !autoriza(um()) {
+		t.Fatal("não autorizou")
+	}
+	// As observações e o uso não mudam o que se instala.
+	grava(func(i *provision.Image) { i.Notes = "outra observação" })
+	if l := revisoes(); len(l) != 1 || l[0].Number != 1 || l[0].By != "ana" {
+		t.Fatalf("observação criou revisão: %+v", l)
+	}
+	if !dois().UpdatedAt.Equal(lida.UpdatedAt) {
+		t.Error("a observação mexeu na ficha")
+	}
+	// Mudar a edição cria a segunda, e a primeira fica como era.
+	grava(func(i *provision.Image) { i.Edition, i.Kind, i.OS = "", provision.KindUbuntu, provision.Linux })
+	l := revisoes()
+	if len(l) != 2 || l[0].Number != 2 || l[0].Content.Kind != provision.KindUbuntu || l[1].Content.Edition != "Windows 11 Pro" || l[1].Content.Kind != provision.KindWindows {
+		t.Fatalf("revisões: %+v", l)
+	}
+	if o := um(); o.State != provision.Authorized || o.ImageRevision != 1 || o.ImageLatest != 2 || o.ImageOS != provision.Windows || o.ImageKind != provision.KindWindows {
+		t.Errorf("a autorizada mudou com a imagem: %+v", o)
+	}
+	if o := dois(); o.ImageOS != provision.Linux || o.UpdatedAt.Equal(lida.UpdatedAt) {
+		t.Errorf("a que não foi autorizada segue a imagem: %+v", o)
+	}
+	if autoriza(lida) {
+		t.Error("autorizou o que a pessoa não leu: a imagem mudou no meio")
+	}
+	ev, _ := st.ProvisionEvents(ctx, lida.ID)
+	if n := len(ev); n != 2 || ev[1].Kind != provision.EventImage || ev[1].Detail != "Congelada, revisão 2" || ev[1].By != "ana" {
+		t.Errorf("a história não diz que a imagem mudou: %+v", ev)
+	}
+	if !autoriza(dois()) || dois().ImageRevision != 2 {
+		t.Errorf("lida de novo: %+v", dois())
+	}
+	// Desfazer a autorização solta a ficha: a próxima pega a de agora.
+	if ok, err := st.RevokeProvisionOrder(ctx, um().ID, "bia", "", agora.Add(2*time.Minute)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if o := um(); o.ImageRevision != 0 || o.ImageKind != provision.KindUbuntu {
+		t.Errorf("desautorizada: %+v", o)
+	}
+	if l, err := st.ProvisionRevisions(ctx, 99999); len(l) != 0 || err != nil {
+		t.Errorf("imagem que não existe: %v %v", l, err)
+	}
 }
