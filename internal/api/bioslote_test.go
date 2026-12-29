@@ -273,3 +273,91 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 		t.Errorf("job da pc-c (segunda padrão): %+v", p)
 	}
 }
+
+// A senha que alguém já viu é trocada em lote, com a da guarda como a atual (docs/bios-senha.md, seção 12).
+func TestSenhaVistaTrocadaEmLote(t *testing.T) {
+	ctx := context.Background()
+	const lote = "/painel/bios/lote"
+	guardaPriv, _ := machinebox.Generate()
+	guardaPub, _ := machinebox.Public(guardaPriv)
+	_, jobPriv, _ := jobs.GenerateKey()
+	caixaPriv, _ := machinebox.Generate()
+	caixaPub, _ := machinebox.Public(caixaPriv)
+	h, st, _ := ambientePaginas(t, api.WithBIOSEscrow(guardaPriv), api.WithJobKey(jobPriv))
+	guarda := func(id, senha string, vista bool) store.BIOSPassword {
+		t.Helper()
+		sim := true
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "v-" + id, OS: protocol.OSInfo{Family: "windows", Hostname: "pc-" + id[:1]},
+			Hardware: &protocol.Hardware{Sources: []string{}, Firmware: &protocol.Firmware{Interface: "hp", AdminPassword: &sim}}}); err != nil {
+			t.Fatal(err)
+		}
+		e := estadoTeste()
+		e.BoxKey, e.BIOSCopy = machinebox.EncodePublic(caixaPub), true
+		if err := st.SaveHostState(ctx, id, e, "192.0.2.1"); err != nil {
+			t.Fatal(err)
+		}
+		env, _ := biospw.Seal(guardaPub, id, senha)
+		g, _, err := st.CreateBIOSPassword(ctx, store.BIOSPassword{MachineID: id, Escrow: env, EscrowKeyID: machinebox.KeyID(guardaPub), CreatedAt: time.Now(), CreatedBy: "t"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.AttachBIOSJob(ctx, g.ID, 900+g.ID, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := st.SettleBIOSPassword(ctx, g.ID, 900+g.ID, store.BIOSActive, "teste", time.Now()); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		if vista {
+			if r := pagina(h, "POST", fmt.Sprintf("/painel/maquinas/%s/bios/%d/revelar", id, g.ID), sessaoAdmin, url.Values{"motivo": {"chamado 4801, tela da BIOS"}}); r.Code != http.StatusOK {
+				t.Fatalf("revelar: %d", r.Code)
+			}
+		}
+		return g
+	}
+	const a, b = "60ef97e4-0001", "7aa604f7-0002"
+	guarda(a, "abcd2345efgh", true)
+	guarda(b, "wxyz6789mnpq", false)
+
+	if pg := pagina(h, "GET", "/painel/maquinas/"+a+"?aba=bios", sessaoAdmin, nil).Body.String(); !strings.Contains(pg, "Alguém já viu a senha em uso") {
+		t.Error("o cartão lembra de trocar")
+	}
+	if pg := pagina(h, "GET", "/painel/maquinas/"+b+"?aba=bios", sessaoAdmin, nil).Body.String(); strings.Contains(pg, "Alguém já viu a senha em uso") {
+		t.Error("a que ninguém viu")
+	}
+	f := url.Values{"sit": {"vista"}, "limite": {"50"}}
+	pg := pagina(h, "GET", lote+"?"+f.Encode(), sessaoAdmin, nil).Body.String()
+	m := listaDoLote.FindStringSubmatch(pg)
+	if m == nil || !strings.Contains(pg, "1 máquina(s) neste lote") || !strings.Contains(pg, "revelada em ") || !strings.Contains(pg, "por thyago") || strings.Contains(pg, `name="senha_atual"`) {
+		t.Fatal("a conferência traz só a vista, com quem viu, e não pede a senha atual")
+	}
+	f.Set("lista", m[1])
+	f.Set("motivo", "chamado 4802, trocar as vistas")
+	if l := local(pagina(h, "POST", lote, sessaoAdmin, f)); l != lote+"?feitas=1&puladas=0" {
+		t.Fatal(l)
+	}
+	jl, _ := st.Jobs(ctx, a, 1)
+	j, _, _ := st.JobForMachine(ctx, a, jl[0].ID)
+	var payload jobs.Job
+	_ = json.Unmarshal([]byte(j.Payload), &payload)
+	p, err := jobs.ParseBIOSPasswordParams(payload.Params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(p.Current)
+	if cur, err := machinebox.Open(caixaPriv, machinebox.PurposeBIOSCurrent, raw); err != nil || string(cur) != "abcd2345efgh" {
+		t.Errorf("a senha atual do job é a da guarda: %v", err)
+	}
+	if l, _ := st.Jobs(ctx, b, 1); len(l) != 0 {
+		t.Error("a que ninguém viu fica como está")
+	}
+	if ev, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "bios.senha.lote"}); len(ev) != 1 || !strings.Contains(ev[0].Detail, "1 com a da guarda já vista") || strings.Contains(ev[0].Detail, "abcd2345efgh") {
+		t.Errorf("trilha: %+v", ev)
+	}
+	// A BIOS recusou a senha da guarda: repetir em lote é errar de novo.
+	if ok, err := st.SettleBIOSPassword(ctx, p.Guard, j.ID, store.BIOSFailed, "senha errada", time.Now()); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if pg := pagina(h, "GET", lote+"?sit=vista&falhas=1&limite=50", sessaoAdmin, nil).Body.String(); listaDoLote.MatchString(pg) {
+		t.Error("a recusada volta ao lote")
+	}
+}

@@ -7,7 +7,7 @@ patchd já lê a BIOS a cada inventário. Agora ele compara com o anterior e gua
 
 | Lugar | O que mostra |
 |---|---|
-| Computadores › Versões da BIOS › **Ver o que mudou na BIOS** | o parque, 90 dias: *Por fora do patchd*, *Ficou menos protegido*, *Todas* |
+| Computadores › Controle da BIOS › **O que mudou** | o parque, 90 dias: *Por fora do patchd*, *Ficou menos protegido*, *Todas* |
 | O computador, aba **BIOS** | as últimas mudanças dele |
 | O computador, **Linha do tempo**, filtro *BIOS* | a mudança no meio do resto: programas, reinícios, tarefas |
 

@@ -161,7 +161,7 @@ type biosChangesView struct {
 // biosChangesPage: GET /painel/bios/mudancas (ver=fora, o de fábrica; ver=menos; ver=todas).
 func (a *api) biosChangesPage(w http.ResponseWriter, r *http.Request) {
 	f := store.BIOSChangeFilter{Since: a.now().AddDate(0, 0, -biosChangesDays), Limit: 5000}
-	v := biosChangesView{pageBase: a.base(r, "Mudanças na BIOS", "bios-versoes"), Days: biosChangesDays, See: r.URL.Query().Get("ver")}
+	v := biosChangesView{pageBase: a.base(r, "Mudanças na BIOS", "bios"), Days: biosChangesDays, See: r.URL.Query().Get("ver")}
 	switch v.See {
 	case "todas":
 	case "menos":
@@ -201,7 +201,7 @@ const biosChangeCells = `<td>{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}
 
 func init() {
 	template.Must(pages.New("bios-mudancas").Parse(`{{template "topo" .}}
-<p><a href="/painel/bios/versoes">← Versões da BIOS</a></p>
+<p><a href="/painel/bios">← Controle da BIOS</a></p>
 <h1>Mudanças na BIOS</h1>
 <p class="muted">O que mudou nos últimos {{.Days}} dias, de um inventário para o seguinte. <b>Por fora</b> é o que nenhum pedido do patchd explica: alguém mexeu na tela da BIOS, ou outro programa gravou.</p>
 <nav class="abas" aria-label="filtro">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>

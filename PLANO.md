@@ -671,4 +671,17 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | BIO6 | Os certificados do Secure Boot: quem ainda só tem os de 2011, que venceram em 2026 | **feito** |
 | REDE | Instalar sem pen drive: o estudo (`docs/fog.md`). Nenhum dos três caminhos entrou: um pede mudança na rede da casa e não prova quem é o computador, outro formata de longe, o terceiro alarma o antivírus | **feito** (estudo) |
 | BIO99 | A análise do FOG em `docs`, caça a bugs, testes que faltam e o relatório | **feito** |
+<<<<<<< HEAD
 >>>>>>> cb/boot
+=======
+
+**O que faltava** (29/12, madrugada). Pedido: *"Controle de bios que eu falei era configuração, alteração de parâmetros, senha, controle de boot"* e *"Complementar o que falta e melhorar o que já tem"*.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| CB1 | O boot de um computador: ver a ordem, mudá-la, e iniciar uma vez pelo pen drive ou pela rede, sem F12, em qualquer marca | **feito** |
+| CB2 | O boot do parque: quem tenta algo antes do disco, e a correção em lote | **feito** |
+| CB3 | Um parâmetro em vários computadores, por prédio ou por modelo | **feito** |
+| CB4 | A página única *Controle da BIOS*, e a aba BIOS com senha, inicialização e parâmetros juntos | **feito** |
+| CB5 | A senha que alguém revelou: o aviso no cartão e a troca em lote | **feito** |
+>>>>>>> cb/relogio

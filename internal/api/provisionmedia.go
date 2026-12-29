@@ -43,6 +43,7 @@ type mediaView struct {
 	CanWipe bool // só com a série: o pen drive confere o computador antes de apagar
 	Serial  string
 	Account string
+	NoZone  bool // o fuso do painel não tem nome no Windows: ele entraria com a hora errada
 	// A entrada no domínio, quando a imagem diz qual: o comando que cria a conta do computador, e o arquivo que ele grava.
 	Domain, Join, JoinFile string
 }
@@ -53,6 +54,7 @@ func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
 		return nil
 	}
 	v := &mediaView{Kind: image.Kind, Where: whereFiles(image), Own: image.Answer.Own, CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+	v.NoZone = image.Kind == provision.KindWindows && winmedia.TimeZone(a.tz()) == ""
 	if image.Kind == provision.KindWindows && image.Answer.Domain != "" {
 		v.Domain, v.Join, v.JoinFile = image.Answer.Domain, winmedia.JoinCommand(image.Answer.Domain, image.Answer.Unit, o.Hostname), winmedia.JoinFileName(o.Hostname)
 	}

@@ -1,57 +1,15 @@
-<<<<<<< HEAD
-# Relatório da manhã: o provisionamento ficou mais bonito e mais simples (28/12/2026)
-
-**Todas as telas do módulo foram refeitas, e estão no `main`.** Cada tela diz onde o computador está e **o que fazer agora**, com um botão principal só.
-A sua imagem personalizada (`.wim`) também passa a servir.
-
-Nada foi instalado em produção, e o `.env` não foi tocado.
-
-## O que você precisa fazer
-
-1. **Atualizar o servidor.** Não há migração do banco, e o agente não mudou.
-2. **Cadastrar a sua imagem**, em Provisionamento › Imagens: escolha *A nossa, já personalizada (.wim)*. A própria tela explica como capturar.
-3. **Testar com um computador de bancada.** O que instala foi provado só em máquina virtual.
-
-O caminho inteiro, tela por tela, está em `docs/provisionamento-passo-a-passo.md`.
-
-## O que mudou nas telas
-
-| Tela | Antes | Agora |
-|---|---|---|
-| **Página inicial** | Oito botões iguais e duas tabelas | As quatro etapas, com quantos há em cada uma, e um botão por computador: o do próximo passo |
-| **A ficha** | Tudo empilhado, com o mesmo peso | O caminho no alto e um cartão que diz de quem é a vez. O resumo e a história ao lado |
-| **Preparar um computador** | Treze campos numa coluna | Três blocos, com a imagem em cartões e a sugestão marcada. O que é opcional fica recolhido |
-| **Pen drive** | Os passos de um lado, o formulário de outro | Uma sequência só: confira, baixe, copie, ligue |
-| **Entrega** | Uma tabela com tudo misturado | O que falta vem primeiro, cada item com o botão para resolver. A folha A4 continua em uma página |
-| **Bancada e modo TV** | Letras pequenas, até sete linhas por cartão | Cartões curtos. Na TV, as letras crescem com a tela, e quem precisa de alguém vem à frente |
-| **Imagens, histórico, planilha e roteiro** | Tabelas cortadas no celular | Cartões e listas que cabem em qualquer largura |
-
-Tudo funciona no claro, no escuro e no celular, sem JavaScript e sem nada de fora.
-
-@@WIM@@
-
-## Defeitos que achei e consertei
-
-- **A página com erro escondia os botões, no painel inteiro.** Se a entrega era recusada, a página voltava sem o formulário, e o que a pessoa escreveu se perdia. A causa
-  era uma só, e a correção vale para todas as ações do painel.
-- **A planilha chamava de "computador novo" um que está no parque**, quando o patrimônio não foi importado. Agora ela o acha pelo tombo que está no nome, e a busca também.
-- **Sem nenhuma imagem cadastrada**, dava para chegar a um formulário impossível de gravar. Agora a tela diz o que falta.
-- Nomes muito compridos alargavam a página em quatro lugares novos, e o verde de "feito" tinha pouco contraste. Os testes pegaram antes do `main`.
-
-@@TESTE@@
-=======
 # Relatório da manhã: a BIOS sob controle, e a sua imagem no pen drive (28 e 29/12/2026)
 
-**Está tudo no `main`.** A sua imagem personalizada (`.wim`) funciona no pen drive da ficha. A BIOS ganhou seis telas novas. E as telas do provisionamento, refeitas no dia 28, já estavam lá.
+**Está tudo no `main`.** A sua imagem personalizada (`.wim`) funciona no pen drive da ficha. E a BIOS tem agora uma página só, **Computadores › Controle da BIOS**, para parâmetros, senha e inicialização, num computador ou em vários.
 
 Nada foi instalado em produção, nenhum arquivo seu foi apagado e o `.env` não foi tocado.
 
 ## O que você precisa fazer
 
 1. **Atualizar o servidor.** O banco ganha duas tabelas (migrações 0161 e 0162). Elas entram sozinhas.
-2. **Deixar o agente se atualizar.** Ele é quem abre a BIOS sem a tecla e lê os certificados. Até lá, os computadores aparecem em *Não se sabe*.
-3. **Olhar duas listas novas** em Computadores › Versões da BIOS: *Certificados do Secure Boot* e *O que mudou na BIOS*.
-4. **Testar num computador de bancada**, um de cada fabricante, a sua imagem e a parada na BIOS. O que está aqui foi provado em máquina virtual.
+2. **Deixar o agente se atualizar.** Ele é quem lê e muda a ordem de inicialização, abre a BIOS sem a tecla e lê os certificados. Até lá, os computadores aparecem em *Não se sabe*.
+3. **Abrir Computadores › Controle da BIOS** e olhar os números: quem está sem senha, quem tenta um pen drive antes do disco, quem ainda só tem os certificados de 2011.
+4. **Testar num computador de bancada**, um de cada fabricante, a sua imagem, a troca da ordem de inicialização e a parada na BIOS. O que está aqui foi provado em máquina virtual.
 5. **Decidir sobre a sua PR #267**, que mexe nas mesmas telas do provisionamento. Ela passou a ter conflito com o que entrou. Deixei a junção pronta e testada no ramo `juntar/267`; não juntei, porque a PR é sua.
 
 ## A sua imagem (.wim)
@@ -65,7 +23,24 @@ O patchd não recebe nem guarda o arquivo. Ele continua na pasta de vocês.
 
 O caminho inteiro, tela por tela, está em `docs/provisionamento-passo-a-passo.md`.
 
-## A BIOS
+## O Controle da BIOS
+
+Era isto que você tinha pedido, e na primeira parte da noite eu tinha entendido outra coisa: telas de consulta. Agora há o controle.
+
+| Quero | Num computador | Em vários |
+|---|---|---|
+| **Mudar um parâmetro** | já existia; ficou junto do resto | **novo**: escolha a configuração, veja como ela está no parque, e mude por prédio ou por modelo |
+| **Senha** | já existia; o cartão saiu de *Hardware* e veio para a aba **BIOS** | já existia; **novo**: trocar de uma vez as senhas que alguém já viu |
+| **Por onde inicia (boot)** | **novo**: ver a ordem, mudá-la, pôr o disco primeiro, ou iniciar **uma vez** pelo pen drive, sem F12 | **novo**: quem tenta um pen drive ou a rede antes do disco, e a correção em lote |
+
+- O boot vale para **qualquer marca**, no Windows e no Linux, e não usa a senha da BIOS. Parâmetros e senha continuam sendo HP, Dell e Lenovo, com Windows.
+- Em lote, o caminho é sempre o mesmo: conferir a lista, escrever o motivo, aplicar. Comece por um.
+- Mudar a ordem suspende o BitLocker até o próximo reinício: combine o reinício para logo.
+- **Tirar a senha da BIOS pelo painel continua não existindo.** Foi uma decisão sua, de quando a guarda nasceu, e eu a mantive. Se quiser, por exemplo para devolver um computador, é só pedir.
+
+O guia está em `docs/bios.md`.
+
+## O resto da BIOS
 
 | O que há de novo | Para quê |
 |---|---|
@@ -100,11 +75,12 @@ Os três primeiros eram meus, e só as provas em máquina virtual os mostraram:
 - **A planilha chamava de "computador novo" um que está no parque.** Agora ela o acha pelo tombo que está no nome.
 - **"HP HP ProDesk"** virou "HP ProDesk", em todas as telas.
 - **Em Campanhas, um prédio de nome comprido alargava a página inteira**, no celular e no computador. As telas da BIOS entraram no teste que pega isso; nenhuma estava lá.
+- **O painel deixaria alguém pôr uma tela da própria placa antes do disco**, e o computador ficaria parado nela. A prova no Linux mostrou. Agora o painel e o agente recusam.
 
 ## O que tirei, e o que ficou por fazer
 
 - **Parar nas opções de inicialização do Windows** saiu: o Windows não deixa o agente pedir isso. A tela ensina o atalho que faz o mesmo: Shift + Reiniciar, na tela de entrada.
-- **Nada disto rodou numa BIOS de verdade** (HP, Dell, Lenovo).
+- **Nada disto rodou numa BIOS de verdade** (HP, Dell, Lenovo). A suspensão do BitLocker ao mudar a ordem só passou por teste de código: as máquinas virtuais não têm o disco criptografado.
 - **O patchd mostra os certificados, mas não os troca**: numa placa com defeito, não dá para desfazer de longe. O caminho da Microsoft está em `docs/bios-certificados.md`.
 - O meu ambiente foi trocado no meio da noite. Refiz o que ainda não estava no GitHub; nenhum código se perdeu.
 
@@ -116,6 +92,11 @@ conferidas no navegador, no computador e no celular, com nomes longos e acessibi
 Em máquina virtual, do pen drive ao computador registrado: a imagem capturada, a imagem que veio com o agente dentro por
 engano (a identidade dele saiu), um pen drive para vários e o disco escolhido na tela.
 
+A ordem de inicialização, num Windows 11 (pelo painel) e num Ubuntu: o disco primeiro, o pen drive primeiro, e uma vez só pelo pen drive e pela rede. Depois da vez única, o
+reinício seguinte voltou ao sistema.
+
 A parada na BIOS, no Windows e no Linux: o pedido no painel, o aviso na tela, o computador parado na BIOS e a volta ao sistema. O cancelamento foi conferido com o comando de verdade
 em dois Windows do CI: o recado sai da placa.
->>>>>>> cb/boot
+
+**O que não rodou:** a verificação em Mac com Apple Silicon, nas últimas junções. O GitHub não tinha máquina livre, e o teste nem começou. Por isso o `main` pode aparecer com um X
+vermelho em `mac-apple-silicon`. O Mac com Intel passou.

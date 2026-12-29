@@ -522,7 +522,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "ler o inventário", err)
 		return
 	}
-	if v.Tab == "hardware" {
+	if v.Tab == "bios" {
 		if v.BIOS, err = a.biosView(r, id, v.Admin); err != nil {
 			a.internalError(w, r, "ler a guarda da BIOS", err)
 			return
@@ -904,8 +904,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="nav-lista">
 <p class="grupo"><span class="rot">Navegação</span></p>
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcSistema + `<span class="rot">Início</span></a>
-<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios-versoes") (eq .Nav "macs") (eq .Nav "linux")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
-{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios-versoes") (eq .Nav "macs") (eq .Nav "linux")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a><a href="/painel/bios/versoes"{{if eq .Nav "bios-versoes"}} class="sub-ativo" aria-current="page"{{end}}>Versões da BIOS</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
+<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
+{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a><a href="/painel/bios"{{if eq .Nav "bios"}} class="sub-ativo" aria-current="page"{{end}}>Controle da BIOS</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/sistemas" title="Os sistemas da instituição estão no ar?" {{if eq .Nav "sistemas"}}class="ativo" aria-current="page"{{end}}>` + icServidores + `<span class="rot">Sistemas</span>{{with .Badges.Down.Surprise}}<span class="cont" title="sistemas fora do ar agora">{{.}}</span>{{end}}</a>
@@ -1853,19 +1853,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Requests}}<div class="tabela"><table><thead><tr><th>Pedido</th><th>Por</th><th>Sub-rede</th><th>Repetidores</th><th>Pacote</th><th>Máquina</th></tr></thead>
 <tbody>{{range .Requests}}<tr><td class="nowrap">{{.When}}</td><td>{{.By}}</td><td><code>{{.Network}}</code></td><td>{{.Relays}}</td><td>{{.Sent}}</td><td{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.Answer}}</td></tr>{{end}}</tbody></table></div>{{end}}
 </div>{{end}}
-{{with .BIOS}}<div class="card" id="bios"><div class="card-cab"><h2>Senha da BIOS</h2>{{if .On}}<span class="muted">chave de guarda <code>{{.KeyID}}</code></span>{{end}}</div>
-{{if not .On}}<p class="muted">Guarda desligada: o servidor está sem a chave de guarda (<code>PATCHD_BIOS_ESCROW_KEY_FILE</code>; crie com <code>patchd-server bios keygen</code>).</p>{{end}}
-{{if .Rows}}<div class="tabela"><table>
-<thead><tr><th>#</th><th>Estado</th><th>Sorteada</th><th>Por</th><th>Revelações</th>{{if and .Admin .On}}<th>Ações</th>{{end}}</tr></thead>
-<tbody>{{range .Rows}}<tr><td class="num">{{.ID}}</td><td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Result}}<br><span class="muted">{{.Result}}</span>{{end}}</td><td>{{.Created}}</td><td>{{.By}}</td><td>{{.Reveals}}</td>
-{{if and $.BIOS.Admin $.BIOS.On}}<td>{{if .CanWrite}}<form class="inline" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/{{.ID}}/gravar">{{if $.BIOS.NeedCurrent}}{{if $.BIOS.Legacy}}<input type="password" name="senha_atual" maxlength="{{$.BIOS.MaxCurrent}}" autocomplete="off" placeholder="em branco: a do Registro (.bat)" aria-label="senha atual da BIOS (em branco: o agente usa a que o .bat deixou no Registro desta máquina)">{{else if $.BIOS.FleetLabel}}<input type="password" name="senha_atual" maxlength="{{$.BIOS.MaxCurrent}}" autocomplete="off" placeholder="em branco: a padrão da {{$.BIOS.FleetLabel}}" aria-label="senha atual da BIOS (em branco: a senha padrão da {{$.BIOS.FleetLabel}})">{{else}}<input type="password" name="senha_atual" required maxlength="{{$.BIOS.MaxCurrent}}" autocomplete="off" placeholder="senha atual da BIOS" aria-label="senha atual da BIOS (a padrão do parque)">{{end}} {{end}}<button type="submit">Gravar na BIOS</button></form>{{end}}
-{{if .CanResolve}}<form class="inline" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/{{.ID}}/resolver"><span class="muted">conferida na BIOS:</span> <button class="sec" type="submit" name="valor" value="nova">A nova vale</button> <button class="sec" type="submit" name="valor" value="anterior">A anterior vale</button></form>{{end}}
-{{if .CanReveal}}<form class="inline" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.BIOS.MinReason}}" maxlength="{{$.BIOS.MaxReason}}" placeholder="motivo (chamado, OS...)" aria-label="motivo da revelação da senha #{{.ID}}"> <button class="sec" type="submit">Revelar</button></form>{{else if .OtherKey}}<span class="muted">outra chave de guarda (<code>{{.OtherKey}}</code>)</span>{{else if not .CanWrite}}—{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">Nenhuma senha guardada para esta máquina.</p>{{end}}
-{{if .CanPrepare}}<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/preparar"><p class="muted">Sorteia uma senha de 12 caracteres e a guarda cifrada. Nada muda na máquina até a gravação.</p><button class="sec" type="submit">Preparar senha nova</button></form>
-{{else if and .Admin .On .Pending}}<p class="muted">A senha #{{.Pending}} está pendente: é ela que a próxima gravação usa.</p>{{end}}
-{{if and .Admin .On .Pending .Blocker}}<p class="aviso atencao">Gravação indisponível: {{.Blocker}}.</p>{{else if and .Admin .On .NeedCurrent .Legacy}}<p class="muted">A BIOS já tem senha e a guarda não tem a atual, mas o Registro desta máquina tem a que o <code>.bat</code> deixou: com o campo em branco, o agente a lê na própria máquina (ela não vem para o servidor), troca pela senha da guarda e apaga a antiga do Registro. Se a BIOS recusar, o agente não repete; digite então a senha em uso.</p>{{else if and .Admin .On .NeedCurrent .FleetLabel}}<p class="muted">A BIOS já tem senha e a guarda não tem a atual: a primeira troca usa a senha padrão da {{.FleetLabel}} (Configuração › BIOS). Se esta máquina tiver outra, digite-a no campo.</p>{{else if and .Admin .On .NeedCurrent}}<p class="muted">A BIOS já tem senha e a guarda não tem a atual: na primeira troca, digite a senha em uso (a padrão do parque), ou cadastre a senha padrão do fabricante em Configuração › BIOS. Ela vai cifrada para a máquina e não fica guardada.</p>{{end}}
-</div>{{end}}
+<p class="muted">Senha, parâmetros e por onde ele inicia: aba <a href="/painel/maquinas/{{.D.MachineID}}?aba=bios">BIOS</a>.</p>
 <div class="card"><div class="card-cab"><h2>Rede e discos</h2>{{if .Host.Has}}<span class="muted">coletado {{.Host.Age}}</span>{{end}}</div>
 {{if .Host.Has}}<dl class="dados">
 <dt>IP principal</dt><dd>{{.Host.Primary}}</dd>
@@ -1885,28 +1873,32 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{end}}
 
-{{if eq .Tab "bios"}}` + bootCardTmpl + `{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
-{{if .Missing}}<p class="muted">Ainda não dá nesta máquina: {{.Missing}}.</p>{{else}}
-<p class="muted">Para quem está na frente do computador. Ele reinicia, para na tela da BIOS e <b>fica fora da rede até alguém sair dela</b>. Serve no lugar de F2, F10 ou Del. O pedido vale por 20 minutos.</p>{{if and .Windows (not (and $.Boot $.Boot.Able))}}
-<p class="muted">Quer só escolher o pen drive, no lugar de F12? Na tela de entrada do Windows, segure <b>Shift</b> e clique em <b>Reiniciar</b>; depois, <i>Usar um dispositivo</i>.</p>{{end}}
-<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/parar">
-<input type="hidden" name="tela" value="bios">
-{{if .BitLocker}}<p class="aviso atencao">O disco está protegido pelo BitLocker. Se a mudança na BIOS mexer na inicialização, o Windows pode pedir a chave de recuperação: tenha-a à mão.</p>{{end}}
-<div class="lote"><label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}">{{.}} min</option>{{end}}</select></label>
-<label><input type="checkbox" name="ciente" value="1" required> há alguém na frente deste computador{{if .Active}}, e quem está usando sabe{{end}}</label>
-<button type="submit">Reiniciar e parar na BIOS</button></div></form>{{end}}</section>{{end}}{{with .BIOSConfig}}
-{{with .Before}}<section class="card" id="bios-antes"><h2>A senha da BIOS está no registro de antes</h2><p class="muted">Este computador foi formatado e ganhou um registro novo. A placa continua com a senha, e a guarda a tem no registro <a href="/painel/maquinas/{{.From}}?aba=hardware#bios">{{.Name}}</a>, da mesma série. Sem trazê-la, o patchd não consegue mudar esta BIOS.</p>
+{{if eq .Tab "bios"}}<nav class="abas" aria-label="nesta aba">{{if and .BIOSConfig .BIOSConfig.Summary}}<a href="#bios-resumo">Resumo</a>{{end}}{{if .Boot}}<a href="#boot">Inicialização</a>{{end}}{{if .BIOS}}<a href="#bios">Senha</a>{{end}}{{if .BIOSConfig}}<a href="#bios-config">Parâmetros</a>{{end}}{{if .Into}}<a href="#parar">Abrir a BIOS</a>{{end}}{{if and .BIOSConfig .BIOSConfig.Changes}}<a href="#bios-mudancas">O que mudou</a>{{end}}</nav>
+{{with .BIOSConfig}}{{with .Before}}<section class="card" id="bios-antes"><h2>A senha da BIOS está no registro de antes</h2><p class="muted">Este computador foi formatado e ganhou um registro novo. A placa continua com a senha, e a guarda a tem no registro <a href="/painel/maquinas/{{.From}}?aba=bios#bios">{{.Name}}</a>, da mesma série. Sem trazê-la, o patchd não consegue mudar esta BIOS.</p>
 <form class="acao" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/herdar"><button type="submit">Trazer a senha para cá</button><span class="muted">Fica na trilha. Nada muda na placa.</span></form></section>{{end}}
 {{if .Summary}}<div class="card" id="bios-resumo"><div class="card-cab"><h2>Resumo da BIOS</h2><span class="muted">os mesmos itens para qualquer marca e modelo{{if .Vendor}} · {{.Vendor}}{{end}}</span></div>
 <div class="tabela"><table><thead><tr><th>Item</th><th>Nesta máquina</th><th>Padrão da BIOS</th></tr></thead>
 <tbody>{{range .Summary}}<tr><td><b>{{.Item}}</b>{{if .Help}}<br><small class="muted">{{.Help}}</small>{{end}}</td>
 <td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Detail}}<br><small class="muted">{{.Detail}}{{if .Href}} · <a href="{{.Href}}">ver o modelo</a>{{end}}</small>{{end}}</td>
 <td>{{if .Standard}}<span class="nivel-{{.StdLevel}}">{{.Standard}}</span>{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use <a href="/painel/bios/padrao">Configuração › BIOS › Padrão da BIOS</a>.</p>{{end}}
+{{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use o <a href="/painel/bios/padrao">Padrão da BIOS</a>.</p>{{end}}
+</div>{{end}}{{end}}
+` + bootCardTmpl + `
+{{with .BIOS}}<div class="card" id="bios"><div class="card-cab"><h2>Senha</h2>{{if .On}}<span class="muted">chave de guarda <code>{{.KeyID}}</code></span>{{end}}</div>
+{{if not .On}}<p class="muted">Guarda desligada: o servidor está sem a chave de guarda (<code>PATCHD_BIOS_ESCROW_KEY_FILE</code>; crie com <code>patchd-server bios keygen</code>).</p>{{end}}
+{{if .Rows}}<div class="tabela"><table>
+<thead><tr><th>#</th><th>Estado</th><th>Sorteada</th><th>Por</th><th>Revelações</th>{{if and .Admin .On}}<th>Ações</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}<tr><td class="num">{{.ID}}</td><td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Result}}<br><span class="muted">{{.Result}}</span>{{end}}</td><td>{{.Created}}</td><td>{{.By}}</td><td>{{.Reveals}}</td>
+{{if and $.BIOS.Admin $.BIOS.On}}<td>{{if .CanWrite}}<form class="inline" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/{{.ID}}/gravar">{{if $.BIOS.NeedCurrent}}{{if $.BIOS.Legacy}}<input type="password" name="senha_atual" maxlength="{{$.BIOS.MaxCurrent}}" autocomplete="off" placeholder="em branco: a do Registro (.bat)" aria-label="senha atual da BIOS (em branco: o agente usa a que o .bat deixou no Registro desta máquina)">{{else if $.BIOS.FleetLabel}}<input type="password" name="senha_atual" maxlength="{{$.BIOS.MaxCurrent}}" autocomplete="off" placeholder="em branco: a padrão da {{$.BIOS.FleetLabel}}" aria-label="senha atual da BIOS (em branco: a senha padrão da {{$.BIOS.FleetLabel}})">{{else}}<input type="password" name="senha_atual" required maxlength="{{$.BIOS.MaxCurrent}}" autocomplete="off" placeholder="senha atual da BIOS" aria-label="senha atual da BIOS (a padrão do parque)">{{end}} {{end}}<button type="submit">Gravar na BIOS</button></form>{{end}}
+{{if .CanResolve}}<form class="inline" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/{{.ID}}/resolver"><span class="muted">conferida na BIOS:</span> <button class="sec" type="submit" name="valor" value="nova">A nova vale</button> <button class="sec" type="submit" name="valor" value="anterior">A anterior vale</button></form>{{end}}
+{{if .CanReveal}}<form class="inline" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.BIOS.MinReason}}" maxlength="{{$.BIOS.MaxReason}}" placeholder="motivo (chamado, OS...)" aria-label="motivo da revelação da senha #{{.ID}}"> <button class="sec" type="submit">Revelar</button></form>{{else if .OtherKey}}<span class="muted">outra chave de guarda (<code>{{.OtherKey}}</code>)</span>{{else if not .CanWrite}}—{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">Nenhuma senha guardada para esta máquina.</p>{{end}}
+{{if .Seen}}<p class="aviso atencao">Alguém já viu a senha em uso. Quando o atendimento terminar, troque: prepare uma nova e grave. A que foi vista deixa de valer.</p>{{end}}
+{{if .CanPrepare}}<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/preparar"><p class="muted">Sorteia uma senha de 12 caracteres e a guarda cifrada. Nada muda na máquina até a gravação.</p><button class="sec" type="submit">Preparar senha nova</button></form>
+{{else if and .Admin .On .Pending}}<p class="muted">A senha #{{.Pending}} está pendente: é ela que a próxima gravação usa.</p>{{end}}
+{{if and .Admin .On .Pending .Blocker}}<p class="aviso atencao">Gravação indisponível: {{.Blocker}}.</p>{{else if and .Admin .On .NeedCurrent .Legacy}}<p class="muted">A BIOS já tem senha e a guarda não tem a atual, mas o Registro desta máquina tem a que o <code>.bat</code> deixou: com o campo em branco, o agente a lê na própria máquina (ela não vem para o servidor), troca pela senha da guarda e apaga a antiga do Registro. Se a BIOS recusar, o agente não repete; digite então a senha em uso.</p>{{else if and .Admin .On .NeedCurrent .FleetLabel}}<p class="muted">A BIOS já tem senha e a guarda não tem a atual: a primeira troca usa a senha padrão da {{.FleetLabel}} (Configuração › BIOS). Se esta máquina tiver outra, digite-a no campo.</p>{{else if and .Admin .On .NeedCurrent}}<p class="muted">A BIOS já tem senha e a guarda não tem a atual: na primeira troca, digite a senha em uso (a padrão do parque), ou cadastre a senha padrão do fabricante em Configuração › BIOS. Ela vai cifrada para a máquina e não fica guardada.</p>{{end}}
 </div>{{end}}
-{{if .Changes}}<div class="card" id="bios-mudancas"><div class="card-cab"><h2>O que mudou nesta BIOS</h2><a href="/painel/bios/mudancas">no parque</a></div>
-<div class="tabela"><table><thead><tr><th>Quando</th><th>O que mudou</th><th>De onde veio</th></tr></thead><tbody>{{range .Changes}}<tr><td>{{.When}}</td>` + biosChangeCells + `</tr>{{end}}</tbody></table></div></div>{{end}}
-<div class="card" id="bios-config"><div class="card-cab"><h2>Configurações da BIOS</h2>{{if .Has}}<span class="muted">{{.Total}} lidas · {{.EditableCount}} que o patchd pode mudar</span>{{end}}</div>
+{{with .BIOSConfig}}<div class="card" id="bios-config"><div class="card-cab"><h2>Parâmetros</h2>{{if .Has}}<span class="muted">{{.Total}} lidas · {{.EditableCount}} que o patchd pode mudar</span>{{end}}</div>
 {{if not .Has}}<p class="muted">{{.Reason}}</p>
 {{else}}
 {{if and .Admin .EditableCount (not .CanEdit)}}<p class="aviso atencao">Não dá para mudar agora: {{.Blocker}}.</p>{{end}}
@@ -1932,8 +1924,19 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{if .Recent}}<div class="card"><div class="card-cab"><h2>Alterações pedidas</h2><a href="/painel/maquinas/{{$.D.MachineID}}?aba=tarefas">todas as tarefas</a></div><div class="tabela"><table>
 <thead><tr><th>Tarefa</th><th>Situação</th><th>Pedido</th><th>Por</th><th>O que foi pedido</th><th>Resultado</th></tr></thead>
-<tbody>{{range .Recent}}<tr><td class="num">{{.ID}}</td><td><span class="estado {{.State}}">{{.StateLabel}}</span></td><td>{{.Created}}</td><td>{{.By}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td><td class="muted">{{.Detail}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-{{end}}{{end}}
+<tbody>{{range .Recent}}<tr><td class="num">{{.ID}}</td><td><span class="estado {{.State}}">{{.StateLabel}}</span></td><td>{{.Created}}</td><td>{{.By}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td><td class="muted">{{.Detail}}</td></tr>{{end}}</tbody></table></div></div>{{end}}{{end}}
+{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
+{{if .Missing}}<p class="muted">Ainda não dá nesta máquina: {{.Missing}}.</p>{{else}}
+<p class="muted">Para quem está na frente do computador. Ele reinicia, para na tela da BIOS e <b>fica fora da rede até alguém sair dela</b>. Serve no lugar de F2, F10 ou Del. O pedido vale por 20 minutos.</p>{{if and .Windows (not (and $.Boot $.Boot.Able))}}
+<p class="muted">Quer só escolher o pen drive, no lugar de F12? Na tela de entrada do Windows, segure <b>Shift</b> e clique em <b>Reiniciar</b>; depois, <i>Usar um dispositivo</i>.</p>{{end}}
+<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/parar">
+<input type="hidden" name="tela" value="bios">
+{{if .BitLocker}}<p class="aviso atencao">O disco está protegido pelo BitLocker. Se a mudança na BIOS mexer na inicialização, o Windows pode pedir a chave de recuperação: tenha-a à mão.</p>{{end}}
+<div class="lote"><label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}">{{.}} min</option>{{end}}</select></label>
+<label><input type="checkbox" name="ciente" value="1" required> há alguém na frente deste computador{{if .Active}}, e quem está usando sabe{{end}}</label>
+<button type="submit">Reiniciar e parar na BIOS</button></div></form>{{end}}</section>{{end}}
+{{with .BIOSConfig}}{{if .Changes}}<div class="card" id="bios-mudancas"><div class="card-cab"><h2>O que mudou nesta BIOS</h2><a href="/painel/bios/mudancas">no parque</a></div>
+<div class="tabela"><table><thead><tr><th>Quando</th><th>O que mudou</th><th>De onde veio</th></tr></thead><tbody>{{range .Changes}}<tr><td>{{.When}}</td>` + biosChangeCells + `</tr>{{end}}</tbody></table></div></div>{{end}}{{end}}{{end}}
 
 {{if eq .Tab "desempenho"}}{{with .Perf}}
 <div class="card"><div class="card-cab"><h2>Desempenho</h2>{{if .At}}<span class="muted">última medida {{.At}} · {{if .Live}}atualiza sozinha a cada minuto · <a href="{{.StopHref}}">parar</a>{{else}}<a href="{{.LiveHref}}">atualizar sozinha</a>{{end}}</span>{{end}}</div>
@@ -2457,7 +2460,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "bios-padrao"}}{{template "topo" .}}
-<p><a href="/painel/configuracao?aba=bios">← Configuração › BIOS</a></p>
+<p><a href="/painel/bios">← Controle da BIOS</a></p>
 <h1>Padrão da BIOS</h1>
 <p class="muted">O que toda máquina deve ter, de qualquer marca e modelo. O patchd lê as configurações que cada BIOS informa no inventário e resolve, máquina por máquina, o que mudar: só propõe o que a máquina mostrou que tem, com um valor que ela mostrou que aceita. O modelo que não tem a configuração fica marcado, sem tentativa às cegas.</p>
 {{if .NoJobs}}<p class="aviso atencao">O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE): a alteração vai como job assinado.</p>{{end}}
@@ -2503,9 +2506,9 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "bios-lote"}}{{template "topo" .}}
-<p><a href="/painel/configuracao?aba=bios">← Configuração › BIOS</a></p>
+<p><a href="/painel/bios">← Controle da BIOS</a></p>
 <h1>Senha da BIOS <span class="muted">› em lote</span></h1>
-<p class="muted">O mesmo que o cartão Senha da BIOS faz numa máquina, para várias: o servidor sorteia uma senha por máquina, guarda-a cifrada e manda o job de gravação. Cada máquina grava no próximo check-in, com uma chamada só ao fabricante; se a BIOS recusar, o agente não repete.</p>
+<p class="muted">O mesmo que o cartão Senha faz numa máquina, para várias: o servidor sorteia uma senha por máquina, guarda-a cifrada e manda o job de gravação. Cada máquina grava no próximo check-in, com uma chamada só ao fabricante; se a BIOS recusar, o agente não repete.</p>
 {{if not .On}}<p class="aviso atencao">Guarda desligada: o servidor está sem a chave de guarda (<code>PATCHD_BIOS_ESCROW_KEY_FILE</code>; crie com <code>patchd-server bios keygen</code>).</p>{{else}}
 {{if .NoJobs}}<p class="aviso atencao">O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE): a gravação vai como job assinado.</p>{{end}}
 <div class="card">
@@ -2524,7 +2527,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{if .Chosen}}<div class="card" id="conferencia"><div class="card-cab"><h2>Conferência</h2><span class="muted">{{.Selected}} máquina(s) neste lote</span></div>
 {{if .Preview}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Situação</th><th>Senha atual usada</th></tr></thead><tbody>
-{{range .Preview}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=hardware">{{.Name}}</a>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{.Situation}}</td><td{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.Current}}</td></tr>{{end}}
+{{range .Preview}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{.Situation}}</td><td{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.Current}}</td></tr>{{end}}
 </tbody></table></div>
 {{if .More}}<p class="muted">e mais {{.More}} máquina(s), na ordem do nome.</p>{{end}}
 <h3>Confirmar o lote</h3>
@@ -2539,7 +2542,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>{{end}}
 {{if .Listing}}<div class="card" id="lista"><div class="card-cab"><h2>{{.Listing}}</h2><span class="muted"><a href="/painel/bios/lote">fechar a lista</a></span></div>
 {{if .ListRows}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Detalhe</th></tr></thead><tbody>
-{{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=hardware">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}
+{{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}
 </tbody></table></div>{{if .ListMore}}<p class="muted">e mais {{.ListMore}} máquina(s).</p>{{end}}
 {{else}}<p class="muted">Nenhuma máquina nesta situação.</p>{{end}}
 </div>{{end}}
@@ -2560,7 +2563,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "bios-revelada"}}{{template "topo" .}}
-<p><a href="/painel/maquinas/{{if .BackID}}{{.BackID}}/historico{{else}}{{.MachineID}}?aba=hardware#bios{{end}}">← {{.Name}}</a></p>
+<p><a href="/painel/maquinas/{{if .BackID}}{{.BackID}}/historico{{else}}{{.MachineID}}?aba=bios#bios{{end}}">← {{.Name}}</a></p>
 <h1>Senha da BIOS: {{.Name}}</h1>
 <div class="card"><dl class="dados">
 <dt>Senha</dt><dd><code class="senha-bios">{{.Grouped}}</code> <span class="muted">(digite sem os espaços; só letras minúsculas e números)</span></dd>

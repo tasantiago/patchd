@@ -1,6 +1,6 @@
 #!/bin/bash
 # partida.sh: com o Windows instalado pela ficha, a ordem da placa pelo painel, e a próxima partida pelo pen drive e pela rede.
-MODO=kms; CONTA=suporte; . sonda/prov/comum.sh; kit apagar; wait $ISO; cd /mnt/vm; pendrive /tmp/k 200M; liga ABC1200 041200; T0=$SECONDS; V=
+export PATCHD_TIMEZONE=America/Sao_Paulo TZ=America/Sao_Paulo; MODO=kms; CONTA=suporte; . sonda/prov/comum.sh; kit apagar; wait $ISO; cd /mnt/vm; pendrive /tmp/k 200M; liga ABC1200 041200; T0=$SECONDS; V=
 for i in $(seq 130); do sleep 20; E=$(etapa); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E"; V=$E; F=$i; }; [ "${V%% *}" = instalada ] && [ $((i-F)) -ge 9 ] && break; done
 M=$(sql 'select id from machines limit 1'); echo "FATO máquina $M"; sql "select 'FATO recursos: ' || capabilities::text from machines" 2>&1 | cut -c1-900
 placa() { sql "select 'FATO placa $1: ' || (report->'hardware'->'firmware'->'boot')::text from machines m join inventory_reports i on i.id=m.current_inventory_id" 2>&1 | cut -c1-1500; }
