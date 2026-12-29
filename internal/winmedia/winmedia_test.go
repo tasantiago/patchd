@@ -323,6 +323,13 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 	for nome, d := range abre(t, varios.Bytes()) {
 		tudo["varios/"+nome] = d
 	}
+	// A imagem da casa: o aplica.cmd particiona o disco, e é o que mais se parece com o que um antivírus procura.
+	for nome, apaga := range map[string]bool{"casa/": true, "casa-escolhe/": false} {
+		k.Own, k.Answer.Index, k.Answer.WipeDisk0 = true, 1, apaga
+		for arq, d := range pacote(t, k) {
+			tudo[nome+arq] = d
+		}
+	}
 	for nome, d := range tudo {
 		p := filepath.Join(dir, "windows", filepath.FromSlash(nome))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

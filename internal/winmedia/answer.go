@@ -23,7 +23,7 @@ type Answer struct {
 	Keyboard string // "0416:00010416"
 	TimeZone string // o nome do Windows ("SA Western Standard Time")
 	Edition  string // o nome da edição dentro da mídia ("Windows 11 Pro")
-	Index    int    // a imagem pelo número dentro do .wim, e não pelo nome; zero: pelo nome
+	Index    int    // o número da imagem dentro do .wim da casa (own.go); zero: a da Microsoft, pelo nome
 	Key      string // a chave do produto
 	Owner    string // a organização
 	Account  string // a conta local de administrador; vazio: o instalador pede para criar uma
@@ -200,19 +200,14 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
         </Disk>
       </DiskConfiguration>
 {{- end}}
-{{- if or .Edition .Index .WipeDisk0}}
+{{- if or .Edition .WipeDisk0}}
       <ImageInstall>
         <OSImage>
-{{- if or .Index .Edition}}
+{{- if .Edition}}
           <InstallFrom>
             <MetaData wcm:action="add">
-{{- if .Index}}
-              <Key>/IMAGE/INDEX</Key>
-              <Value>{{.Index}}</Value>
-{{- else}}
               <Key>/IMAGE/NAME</Key>
               <Value>{{x .Edition}}</Value>
-{{- end}}
             </MetaData>
           </InstallFrom>
 {{- end}}
