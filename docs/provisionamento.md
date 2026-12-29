@@ -69,7 +69,7 @@ Microsoft documenta para esse caso, com os programas que já estão na mídia de
 
 **Conferido em 29/12/2026, numa máquina virtual**: um Windows 11 Pro 25H2 com um programa a mais, generalizado, capturado com o DISM (7 GB) e dividido em dois arquivos no
 pen drive. Do pen drive ao computador registrado, com o nome da ficha: 16 minutos. O programa veio junto, e não sobrou no disco nem a senha da ficha nem a do computador de
-referência. Num computador de verdade, ainda não.
+referência. Com o agente dentro da imagem, por engano, a ficha tirou a identidade dele antes de pôr a nova. Num computador de verdade, ainda não.
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 
