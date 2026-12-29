@@ -241,7 +241,7 @@ func TestPenDriveEmPassos(t *testing.T) {
 			b = b[i+len(x):]
 		}
 	}
-	ordem("a ficha", n.ver(sessaoN1, fichas[0]), "Confira o equipamento.", "Baixe os arquivos da ficha.", `value="escolher" checked`, `class="campo so-apagar"`, `<details class="pv-mais" id="dominio">`, "Baixar os arquivos (.zip)", "Ponha no pen drive.", "win11.iso", "Ligue o computador pelo pen drive.", "</form>")
+	ordem("a ficha", n.ver(sessaoN1, fichas[0]), "Confira o equipamento.", "Baixe os arquivos da ficha.", "O fuso não vai junto", `value="escolher" checked`, `class="campo so-apagar"`, `<details class="pv-mais" id="dominio">`, "Baixar os arquivos (.zip)", "Ponha no pen drive.", "win11.iso", "Ligue o computador pelo pen drive.", "</form>")
 	ordem("vários", n.ver(sessaoN1, "/painel/provisionamento/pendrive"), "1. Quais computadores", `aria-label="Levar PC-041200" checked`, `aria-label="Levar PC-041201" checked`, "2. O disco de cada um", `class="campo so-apagar"`, `<details class="pv-mais" id="dominio">`, "3. Baixe, copie e ligue", "Baixar os arquivos (.zip)", "Ligue o computador pelo pen drive.")
 	if css := pagina(h, "GET", "/painel/estilo.css", "", nil).Body.String(); !strings.Contains(css, "[value=escolher]:checked) .so-apagar{display:none}") {
 		t.Error("o estilo não esconde a confirmação de apagar")

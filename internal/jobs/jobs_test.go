@@ -62,6 +62,35 @@ func TestAssinarEConferir(t *testing.T) {
 	}
 }
 
+// Com o relógio errado, tudo vence ou parece do futuro, menos o pedido que acerta o relógio.
+func TestAcertarORelogioNaoDependeDoRelogio(t *testing.T) {
+	pub, priv, _ := GenerateKey()
+	agora := time.Date(2026, 12, 29, 6, 15, 0, 0, time.UTC)
+	assina := func(fix string) protocol.SignedJob {
+		env, err := Sign(priv, Job{ID: 9, MachineID: "m", Type: TypeQuickFix, Params: json.RawMessage(`{"fix":"` + fix + `"}`), IssuedAt: agora, NotAfter: agora.Add(30 * time.Minute)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env
+	}
+	relogio, dns := assina(QuickFixClock), assina(QuickFixDNS)
+	for nome, dele := range map[string]time.Time{"8 h adiantado": agora.Add(8 * time.Hour), "a bateria acabou": time.Date(2019, 1, 1, 0, 0, 0, 0, time.UTC)} {
+		if _, err := Verify(pub, relogio, "m", dele, 0); err != nil {
+			t.Errorf("%s: %v", nome, err)
+		}
+		if _, err := Verify(pub, dns, "m", dele, 0); err == nil || !strings.Contains(err.Error(), "marca "+dele.Format(time.RFC3339)) || !strings.Contains(err.Error(), "Acertar o relógio") {
+			t.Errorf("%s: a recusa não diz a hora dele: %v", nome, err)
+		}
+		// O resto da conferência continua valendo.
+		if _, err := Verify(pub, relogio, "outra", dele, 0); err == nil {
+			t.Errorf("%s: aceitou o de outra máquina", nome)
+		}
+		if _, err := Verify(pub, relogio, "m", dele, 9); err == nil {
+			t.Errorf("%s: aceitou o já visto", nome)
+		}
+	}
+}
+
 func TestTipoDesconhecidoECampoNovo(t *testing.T) {
 	pub, priv, _ := GenerateKey()
 	agora := time.Now().UTC()

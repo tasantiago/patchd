@@ -51,7 +51,7 @@ func TestPenDriveDaFicha(t *testing.T) {
 	ctx := context.Background()
 	agora := time.Now().UTC()
 	agentes := map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo patchd-registro.json"}
-	h, st, log := ambientePaginas(t, api.WithClock(func() time.Time { return agora }), api.WithPublicURL("https://patchd.exemplo:8443"),
+	h, st, log := ambientePaginas(t, api.WithClock(func() time.Time { return agora }), api.WithPublicURL("https://patchd.exemplo:8443"), api.WithTimezone("America/Porto_Velho"),
 		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", agentes)), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)))
 	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
 	parqueDeProvisionamento(t, st)
@@ -83,6 +83,9 @@ func TestPenDriveDaFicha(t *testing.T) {
 	}
 	autoriza()
 	n.tem("autorizada", n.ver(sessaoN1, p), `id="pendrive"`, "ABC1200", "O técnico escolhe na tela", "Apagar o disco interno inteiro")
+	if strings.Contains(n.ver(sessaoN1, p), "O fuso não vai junto") {
+		t.Error("com o fuso definido, o aviso sobra")
+	}
 	if strings.Contains(n.ver(sessaoTeste, p), `id="pendrive"`) {
 		t.Error("a leitura vê o pen drive")
 	}
