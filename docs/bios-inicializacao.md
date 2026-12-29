@@ -47,3 +47,9 @@ Nesses, mude na tela da BIOS ([sem procurar a tecla](bios-config.md#11-abrir-a-b
   citada pelo número **e** pelo tipo: se o número passou a ser outra coisa, o agente recusa. Só vão a agentes que anunciam `partida-v1`.
 - O agente grava, lê de volta e só então responde.
 - Na trilha: `bios.boot.job`, com a ordem de antes e a pedida; o reinício, em `job.criar`.
+
+## Conferido em
+
+29/12/2026, em duas máquinas virtuais em UEFI. **Windows 11**, pelo painel: o disco primeiro, o pen drive primeiro e de volta, uma vez pelo pen drive e uma vez pela rede; nas duas, o
+reinício seguinte voltou ao Windows. **Ubuntu 24.04**, com as proteções do serviço: a troca da ordem, a recusa da tela da placa na frente, uma vez pela rede, e a escolha desfeita.
+Falta conferir numa HP, numa Dell e numa Lenovo de verdade, e com BitLocker ligado (a suspensão só passou pelos testes do código).
