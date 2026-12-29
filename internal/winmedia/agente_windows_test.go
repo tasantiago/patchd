@@ -87,7 +87,8 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 		{"imagem da casa, recusado", propria, 1, "", false}, {"imagem da casa, sem o cscript", propria, 9009, "", false}, {"imagem da casa, tudo certo não basta", propria, 0, "", false},
 		{"sem série, escolheu o 1", semSerie, 101, "1", false}, {"sem série, recusado", semSerie, 1, "", false},
 	} {
-		t.Run(c.nome, func(t *testing.T) {
+		t.Run(strings.ReplaceAll(c.nome, ",", ""), func(t *testing.T) { // a vírgula iria para o nome da pasta, e o cmd corta nela
+			t.Parallel()
 			pen := t.TempDir()
 			arquivos := pacote(t, c.k)
 			arquivos["patchd/confere.vbs"] = fmt.Sprintf("WScript.Quit %d\r\n", c.sai)
