@@ -346,6 +346,13 @@ func TestCopiaDeEmergenciaPeloPainel(t *testing.T) {
 	if s := pg(); !strings.Contains(s, ">em dia<") || !strings.Contains(s, "por rui") {
 		t.Error("a do terminal também vale")
 	}
+	// A chave do FileVault que chegou depois também falta nela.
+	if ok, err := p.st.AddDiskKey(ctx, store.DiskKey{MachineID: "7aa604f7-0002", Escrow: []byte("x"), EscrowKeyID: "k", JobID: 1, MadeAt: time.Now(), CreatedAt: time.Now().Add(4 * time.Minute)}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if s := pg(); !strings.Contains(s, "<b>1</b> das 3 senhas mudaram") {
+		t.Error("a chave do Mac conta")
+	}
 }
 
 // Desfazer: volta ao valor de antes só o que ainda está como a última mudança deixou, pelo mesmo pedido dos parâmetros.

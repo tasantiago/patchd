@@ -275,7 +275,7 @@ da máquina: trocar o ID na linha não abre a senha de outra.
 
 **O export** leva as senhas ativas, incertas e pendentes (uma pendente pode estar sendo
 gravada agora), de máquinas ativas e aposentadas, com o nome de cada uma; e também as do
-[administrador local](admin-local.md), que ficam na mesma guarda. Não precisa da chave
+[administrador local](admin-local.md) e as chaves do [FileVault](filevault.md), que ficam na mesma guarda. Não precisa da chave
 de guarda: dá para agendar no servidor sem mais um segredo por perto.
 
 **Pelo painel**, o mesmo arquivo: *Rotação das senhas* › **Baixar a cópia cifrada** (só administrador;

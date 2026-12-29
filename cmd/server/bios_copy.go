@@ -55,8 +55,8 @@ func runBiosExport(args []string, look config.Lookup, stdout, stderr io.Writer) 
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitRuntime
 	}
-	fmt.Fprintf(stdout, "%d senhas cifradas de %d máquinas em %s (%d da BIOS, %d do administrador local)\n", len(file.Passwords)+len(file.LocalAdmin), file.Machines(), *out,
-		len(file.Passwords), len(file.LocalAdmin))
+	fmt.Fprintf(stdout, "%d senhas cifradas de %d máquinas em %s (%d da BIOS, %d do administrador local, %d do FileVault)\n", file.Total(), file.Machines(), *out,
+		len(file.Passwords), len(file.LocalAdmin), len(file.FileVault))
 	return exitOK
 }
 
@@ -151,6 +151,11 @@ func runBiosReveal(args []string, stdout, stderr io.Writer) int {
 					account = "Administrador"
 				}
 				items = append(items, item{fmt.Sprintf("%s (%s), administrador local (%s), %s", dashed(r.Hostname), r.MachineID, account, r.State), r.Reveal, false})
+			}
+		}
+		for _, r := range file.FileVault {
+			if match(r.MachineID, r.Hostname) {
+				items = append(items, item{fmt.Sprintf("%s (%s), chave do FileVault", dashed(r.Hostname), r.MachineID), r.Reveal, false})
 			}
 		}
 		switch {

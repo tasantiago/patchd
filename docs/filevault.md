@@ -85,6 +85,11 @@ por outro, não abre. As chaves de antes continuam guardadas, marcadas como ante
 Todo mês, o servidor manda a chave guardada, fechada para aquele Mac, e ele confirma que ela ainda abre o disco. Se não abre, alguém a
 trocou no próprio Mac: o quadro avisa, e **Guardar a chave** resolve.
 
+## Sem o servidor
+
+A chave de cada Mac vai na [cópia de emergência](bios-senha.md) da guarda (seção 9), cifrada. Com ela e a chave de guarda, em qualquer computador:
+`patchd-server bios reveal -key - -file CÓPIA -machine NOME`.
+
 ## O que o patchd não faz
 
 - **Desligar o FileVault.** Quem decide isso está no Mac: Ajustes do Sistema › Privacidade e Segurança › FileVault.

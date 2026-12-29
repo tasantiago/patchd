@@ -32,14 +32,23 @@ func (a *api) biosCopyState(ctx context.Context, list []guardedPassword) (c bios
 	if err != nil {
 		return c, err
 	}
+	disks, err := a.store.ActiveDiskKeys(ctx)
+	if err != nil {
+		return c, err
+	}
 	i := slices.IndexFunc(events, func(e store.AuditEvent) bool { return e.Action == biosCopyAction || strings.HasSuffix(e.Detail, "ok") }) // a do terminal pode ter falhado
-	c.Total, c.Never = len(list), i < 0
+	c.Total, c.Never = len(list)+len(disks), i < 0
 	var at time.Time
 	if i >= 0 {
 		at, c.When, c.By = events[i].At, a.stamp(events[i].At), events[i].Username
 	}
 	for _, g := range list {
 		if g.Since.After(at) {
+			c.Missing++
+		}
+	}
+	for _, k := range disks {
+		if k.CreatedAt.After(at) {
 			c.Missing++
 		}
 	}
@@ -61,14 +70,14 @@ func (a *api) biosCopyDownload(w http.ResponseWriter, r *http.Request, s panel.S
 		a.internalError(w, r, "montar a cópia de emergência", err)
 		return
 	}
-	if len(file.Passwords)+len(file.LocalAdmin) == 0 {
+	if file.Total() == 0 {
 		http.Redirect(w, r, biosRotateURL+"?erro=vazia", http.StatusSeeOther)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
 	defer cancel()
 	if err := a.store.RecordAudit(ctx, store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: biosCopyAction, Remote: remoteIP(r), RequestID: RequestID(ctx),
-		Detail: fmt.Sprintf("%d da BIOS e %d do administrador local, cifradas, de %d computadores", len(file.Passwords), len(file.LocalAdmin), file.Machines())}); err != nil {
+		Detail: fmt.Sprintf("%d da BIOS, %d do administrador local e %d do FileVault, cifradas, de %d computadores", len(file.Passwords), len(file.LocalAdmin), len(file.FileVault), file.Machines())}); err != nil {
 		a.internalError(w, r, "registrar na auditoria", err)
 		return
 	}
