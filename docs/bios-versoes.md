@@ -1,7 +1,7 @@
 # Versões da BIOS
 
 Uma BIOS antiga traz falhas de segurança que nenhuma atualização do Windows corrige, e defeitos que parecem do sistema: a dock que cai, o notebook que não
-acorda, o ventilador que não para. **Configuração › BIOS › Versões da BIOS** diz quem está atrasado, modelo por modelo.
+acorda, o ventilador que não para. **Computadores › Versões da BIOS** diz quem está atrasado, modelo por modelo.
 
 A ideia da versão mínima por modelo vem do [FOG Project](https://github.com/FOGProject/fog-docs), que recusa instalar uma imagem num computador abaixo dela.
 

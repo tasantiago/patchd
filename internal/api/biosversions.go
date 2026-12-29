@@ -211,7 +211,6 @@ type biosVerView struct {
 	More     int
 	Total    int
 	CSV      string
-	Back     string
 }
 
 // biosVersions monta tudo: os modelos e a situação de cada computador.
@@ -280,7 +279,7 @@ func (a *api) biosVersionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	v := biosVerView{pageBase: a.base(r, "Versões da BIOS", "configuracao"), See: q.Get("ver"), Back: "/painel/configuracao?aba=bios"}
+	v := biosVerView{pageBase: a.base(r, "Versões da BIOS", "bios-versoes"), See: q.Get("ver")}
 	if v.SeeLabel = biosVerStateOf(v.See).Label; v.SeeLabel == "" {
 		v.See = ""
 	}
@@ -290,7 +289,6 @@ func (a *api) biosVersionPage(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		v.Back = biosVerURL
 	}
 	switch {
 	case q.Get("minima") == "definida":
@@ -470,7 +468,7 @@ func (a *api) biosVersionSummary(ctx context.Context, id string) (row biosSummar
 
 func init() {
 	template.Must(pages.New("bios-versoes").Parse(`{{template "topo" .}}
-<p><a href="{{.Back}}">← {{if .One}}Todos os modelos{{else}}Configuração › BIOS{{end}}</a></p>
+{{if .One}}<p><a href="/painel/bios/versoes">← Todos os modelos</a></p>{{end}}
 <h1>Versões da BIOS{{with .One}}: {{.Name}}{{end}}</h1>
 <p class="muted">Cada computador comparado com os iguais a ele. O patchd não consulta o fabricante, e não baixa nem grava firmware.</p>
 {{if not .Total}}<p class="vazio"><strong>Nada para comparar ainda</strong>A lista aparece quando os inventários chegarem. Máquinas virtuais e Macs ficam de fora.</p>{{else}}
