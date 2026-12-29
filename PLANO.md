@@ -697,10 +697,10 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 
 **P2 e P3**
 
-- [~] MP10 Que imagem deu certo em que modelo, e a taxa de sucesso (E01, F06)
-- [ ] MP11 Conferir o que foi copiado para o pen drive (B05, T04)
-- [ ] MP12 O guia de recuperação por ponto de falha (F07)
+- [x] MP10 Que imagem deu certo em que modelo, e a taxa de sucesso (E01, F06)
+- [x] MP11 Conferir o que foi copiado para o pen drive (B05, T04)
+- [x] MP12 O guia de recuperação por ponto de falha (F07)
 
 **P4**
 
-- [ ] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório
+- [~] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório

@@ -37,7 +37,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | B02 Diagnóstico local | [~] | O pen drive diz por que parou. Falta mostrar rede, relógio e servidor |
 | B03 Vínculo da sessão | [x] | Token da ficha, por pen drive; o novo derruba o anterior |
 | B04 Inspeção do destino | [x] | Bloqueia mais de um disco, removível, nenhum disco e disco que não é o conhecido com algo dentro; diz modelo, tamanho e identificador. *Disco não vazio* não bloqueia sozinho: formatar computador em uso é o caso comum, e quem autoriza é a pessoa |
-| B05 Verificação dos arquivos | [ ] | Falta conferir o que foi copiado para o pen drive |
+| B05 Verificação dos arquivos | [~] | O pen drive confere os arquivos do pacote antes do disco: pelo conteúdo no Linux (`TestPenDriveInteiro`), pelo tamanho no Windows (`TestPenDriveInteiroNoWindows`). O espelho também. A ISO é a pessoa que confere, pelo SHA-256 |
 | B06 Autorização de escrita | [x] | Vale uma vez, para um disco, gasta antes de ele ser tocado; sem resposta do servidor não apaga sozinho. No Windows, sem rede nessa hora, valem o prazo e o registro no pen drive |
 | B07 Integração com instaladores | [~] | A conferência roda antes do particionamento nos três; a prova em máquina virtual depende do CI |
 | B08 Entrega protegida | [x] | A resposta vai no pen drive, sem segredo na linha de partida nem em endereço |
@@ -67,7 +67,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 
 | Item | Estado | Onde está, ou o que falta |
 |---|---|---|
-| E01 Matriz de compatibilidade | [ ] | As entregas já dizem que imagem deu certo em que modelo; falta mostrar |
+| E01 Matriz de compatibilidade | [~] | *Resultados por modelo*, e o aviso na autorização (`TestResultadosPorModelo`). Falta a homologação em computadores de verdade |
 | E02 Drivers por hardware | [~] | `$WinPEDriver$`, à mão |
 | E03, E04 | [x] | Sem perguntas; domínio pelo `djoin`, sem senha |
 | E05 Perfil institucional | [x] | Padronização, Vision One |
@@ -79,8 +79,8 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | F02 Distribuição de conteúdo | [-] | O patchd não guarda ISO nem `.wim` |
 | F03, F04 Campanhas e aprovação | [~] | Autorizar vários; falta separar quem pede de quem autoriza |
 | F05 Backup | [x] | `docs/operacao.md` |
-| F06 Indicadores | [~] | Histórico, CSV e tempo por etapa. Falta a taxa de sucesso |
-| F07 Recuperação local | [ ] | Falta o guia por ponto de falha |
+| F06 Indicadores | [x] | Histórico, CSV, tempo por etapa e a taxa de sucesso, por período e prédio (`TestResultadoDaFicha`) |
+| F07 Recuperação local | [~] | [O guia por ponto de falha](provisionamento-recuperacao.md). Falta segui-lo uma vez num computador interrompido |
 | G01 Captura | [x] | `docs/provisionamento-passo-a-passo.md` |
 | G02 Cache nas unidades | [-] | Ver F02 |
 | G03 Reinstalação remota | [~] | *Só na próxima vez* pelo pen drive; sem ele, não |

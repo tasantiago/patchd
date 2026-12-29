@@ -361,6 +361,17 @@ Precisa de rede na hora da falha. **O disco pode estar pela metade.** Resolvido 
 *Conferido com o `sh` de verdade e com as ferramentas oficiais que leem as respostas (pykickstart, do RHEL 8 ao 10 e no Fedora 42, e o esquema do Ubuntu). Uma instalação que
 falha de propósito, numa máquina, ainda não.*
 
+O que fazer em cada caso está em [Quando a instalação não termina](provisionamento-recuperacao.md).
+
+### O pen drive confere a si mesmo
+
+Antes de tocar no disco, o pen drive confere se os arquivos do pacote chegaram inteiros. Uma cópia pela metade, ou uma resposta mudada à mão, para ali e diz qual é o arquivo.
+
+- **No Linux**, pelo conteúdo (SHA-256, na lista `patchd/conferencia.txt`). **No Windows**, pelo tamanho: o instalador dele não traz com que conferir o conteúdo.
+- **Quer mudar uma resposta?** Mude a imagem no painel e gere outro pen drive. O arquivo editado no pen drive é recusado.
+- A conferência protege do engano. Quem trocasse os arquivos e também a lista passaria por ela: guarde o pen drive.
+- A ISO não é conferida por aqui: compare o SHA-256 dela com o do cadastro, ao gravar.
+
 ### Apagar sem perguntar vale uma vez
 
 O pen drive esquecido no computador é o caso comum: ele reinicia, liga de novo pelo pen drive, e apagaria o que acabou de ser instalado. Por isso a permissão
@@ -476,6 +487,15 @@ Dá para procurar por tombo, série, nome, setor ou imagem, escolher o período 
 destaque: formatar pode não estar resolvendo o problema dele. A formatação também entra na Linha do tempo do computador.
 
 *Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
+
+### Que imagem deu certo em que modelo
+
+**Histórico › Que imagem deu certo em que modelo** soma as fichas: quantas instalações deram certo, e em que modelo cada imagem já foi entregue. Escolha o período e o prédio, e baixe a planilha.
+
+- **A taxa** é *entregues ÷ (entregues + as que falharam)*. Falha é a ficha cancelada depois de a instalação começar, sem o computador ter voltado. Canceladas antes disso e em andamento
+  aparecem à parte, e sem nenhuma terminada não há taxa.
+- **O instalador do Windows não avisa que começou**: a ficha dele que falhou e foi cancelada conta como cancelada.
+- **Na autorização**, a imagem que já falhou naquele modelo e nunca foi entregue nele vira aviso, que a pessoa precisa dizer que leu. A que nunca foi vista nele só é dita.
 
 ### A bancada
 

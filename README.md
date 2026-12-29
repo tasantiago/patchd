@@ -792,6 +792,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/entrega-automatica.md](docs/entrega-automatica.md) | O que é aprovado vai sozinho a cada computador que precisa: quando, a quem não vai e como parar. |
 | [docs/como-fazer.md](docs/como-fazer.md) | Guias curtos da TI que a pessoa pesquisa na Central antes de pedir ajuda. |
 | [docs/provisionamento-passo-a-passo.md](docs/provisionamento-passo-a-passo.md) | O provisionamento na prática: o que cada pessoa faz em cada tela, do cadastro da imagem à entrega, com a imagem personalizada (`.wim`) e o que fazer quando algo dá errado. |
+| [docs/provisionamento-recuperacao.md](docs/provisionamento-recuperacao.md) | Quando a instalação de um computador não termina: o que fazer em cada ponto em que ela pode parar. |
 | [docs/provisionamento.md](docs/provisionamento.md) | Formatar, preparar e entregar um computador: as imagens, a ficha de cada um (ou de uma planilha inteira), o pen drive que instala sozinho, para um ou para vários, a entrada no domínio, a troca do antigo pelo novo, a entrega e a história. |
 | [docs/antes-de-formatar.md](docs/antes-de-formatar.md) | A folha do que só existe num computador, para conferir antes de formatar ou trocar. |
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
