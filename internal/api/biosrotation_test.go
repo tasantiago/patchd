@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +24,11 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
+
+var impressoes atomic.Int64
+
+// novaImpressao: um inventário diferente a cada chamada. A hora não serve: no Windows o relógio anda aos saltos, e dois seguidos saem iguais.
+func novaImpressao() string { return "teste-" + strconv.FormatInt(impressoes.Add(1), 10) }
 
 // parqueBIOS: computadores com a senha da BIOS na guarda.
 type parqueBIOS struct {
@@ -49,7 +55,7 @@ func novoParqueBIOS(t *testing.T, opts ...api.Option) *parqueBIOS {
 // inventario: o que a BIOS diz de si agora.
 func (p *parqueBIOS) inventario(id, marca string, temSenha bool) {
 	p.t.Helper()
-	if _, err := p.st.SaveInventory(context.Background(), id, protocol.InventoryReport{SchemaVersion: 1, Hash: id + time.Now().String(), OS: protocol.OSInfo{Family: "windows", Hostname: "pc-" + id[:4]},
+	if _, err := p.st.SaveInventory(context.Background(), id, protocol.InventoryReport{SchemaVersion: 1, Hash: novaImpressao(), OS: protocol.OSInfo{Family: "windows", Hostname: "pc-" + id[:4]},
 		Hardware: &protocol.Hardware{Sources: []string{}, Firmware: &protocol.Firmware{Interface: marca, AdminPassword: &temSenha}}}); err != nil {
 		p.t.Fatal(err)
 	}

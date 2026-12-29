@@ -38,7 +38,7 @@ func TestGravacaoDaSenhaDaBIOS(t *testing.T) {
 	firmware := func(fw protocol.Firmware) {
 		t.Helper()
 		relogioAnda() // o hash sai da hora
-		_, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "fw" + time.Now().Format("150405.000000000"),
+		_, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: novaImpressao(),
 			OS: protocol.OSInfo{Family: "windows", Hostname: "pc-lab-01"}, Hardware: &protocol.Hardware{Manufacturer: "HP", Sources: []string{}, Firmware: &fw}})
 		if err != nil {
 			t.Fatal(err)
