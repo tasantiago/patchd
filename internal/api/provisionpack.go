@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/httpx"
-	"github.com/tasantiago/patchd/internal/linuxmedia"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
@@ -125,7 +124,7 @@ func (a *api) renderPack(w http.ResponseWriter, r *http.Request, s panel.Session
 				v.NoSerial = append(v.NoSerial, a.provisionRow(o))
 			default:
 				v.Rows = append(v.Rows, a.provisionRow(o))
-				if v.Image.Kind == provision.KindWindows && v.Image.Answer.Domain != "" {
+				if installers[v.Image.Kind].domain && v.Image.Answer.Domain != "" {
 					join = append(join, winmedia.JoinCommand(v.Image.Answer.Domain, v.Image.Answer.Unit, o.Hostname))
 				}
 			}
@@ -225,7 +224,7 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 	}
 	joins := map[int64][]byte{}
 	if len(files) > 0 {
-		if img.Kind != provision.KindWindows || img.Answer.Domain == "" {
+		if !installers[img.Kind].domain || img.Answer.Domain == "" {
 			refuse("Esta imagem não diz o domínio.")
 			return
 		}
@@ -235,24 +234,16 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 		}
 	}
 
-	win, lin := winmedia.Bench{At: a.now()}, linuxmedia.Bench{At: a.now()}
-	drafts := make([]mediaDraft, len(orders))
+	drafts, kits := make([]mediaDraft, len(orders)), make([]mediaKit, len(orders))
 	for i, o := range orders {
 		if drafts[i], problem = a.draftMedia(o, img, wipe, joins[o.ID]); problem != "" {
 			refuse(o.Hostname + ": " + problem + ".")
 			return
 		}
-		if d := drafts[i]; d.windows != nil {
-			win.Kits = append(win.Kits, *d.windows)
-		} else {
-			lin.Kits = append(lin.Kits, *d.linux)
-		}
+		kits[i] = drafts[i].kit
 	}
-	check, write := lin.Check, lin.Write
-	if img.Kind == provision.KindWindows {
-		check, write = win.Check, win.Write
-	}
-	if err := check(); err != nil {
+	bench := installers[img.Kind].bench(kits, a.now())
+	if err := bench.Check(); err != nil {
 		refuse("Nada foi gerado: " + err.Error() + ".")
 		return
 	}
@@ -283,7 +274,7 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="pendrive-%d-computadores.zip"`, len(orders)))
 	w.Header().Set("Cache-Control", "no-store")
-	err = write(httpx.ExtendWrites(w, downloadIdle), func(i int) ([]byte, error) {
+	err = bench.Write(httpx.ExtendWrites(w, downloadIdle), func(i int) ([]byte, error) {
 		if i == 0 {
 			return first, nil
 		}

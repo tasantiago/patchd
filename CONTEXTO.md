@@ -27,7 +27,7 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado) e MP4 (catálogo). Em andamento: MP5 (contrato dos instaladores e simulação).
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo) e MP5 (contrato dos instaladores e simulação). Em andamento: MP6 (a instalação que falha avisa).
 
 ## Decisões
 

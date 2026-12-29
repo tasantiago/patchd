@@ -22,11 +22,11 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | A05 Inspeção das mídias | [ ] | Hoje a pessoa escreve a edição, a arquitetura e o número dentro do `.wim` |
 | A06 Modelo de tarefas | [-] | As etapas são as de cada instalador, fixas e testadas. Um editor de etapas livres abriria a porta para rodar qualquer coisa |
 | A07 Execução por alvo | [x] | Uma ficha aberta por computador, com trava no banco; a autorização congela a revisão da imagem (`testarRevisoes`) |
-| A08 Console e simulação | [ ] | Falta ver o que vai no pen drive antes de gerar |
+| A08 Console e simulação | [x] | *Simular o pen drive*, na ficha: os passos, os arquivos e se pararia, sem token nem senha de verdade (`TestSimulacaoDoPenDrive`) |
 | A09 Auditoria e eventos | [x] | Trilha encadeada por hash, história da ficha, sinal repetido não duplica |
-| A10 Contrato dos adaptadores | [ ] | As escolhas por instalador estão espalhadas pelo código |
+| A10 Contrato dos adaptadores | [x] | `internal/api/provisioninstaller.go`. Os quatro passam pelo mesmo teste, e um quinto, inventado, entra só pela tabela (`TestContratoDosInstaladores`) |
 | A11 Seleção explícita | [x] | `internal/provision/catalog.go`: o cadastro recusa a combinação que não funciona, e diz qual seria a certa |
-| A12 Conteúdo por execução | [~] | Os campos são restritos e testados. A revisão da imagem fica na ficha. Falta a prévia |
+| A12 Conteúdo por execução | [~] | Os campos são restritos e testados. A revisão da imagem fica na ficha, e a simulação mostra o resultado |
 | A13 Fontes de pacotes | [ ] | O Debian usa sempre `deb.debian.org`; os outros, o que a mídia disser |
 
 ## B · Identificação e autorização

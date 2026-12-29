@@ -696,6 +696,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/roteiro", a.sameOrigin(a.adminAction(a.provisionPlaybookAction)))           // idem
 	mux.Handle("POST /painel/provisionamento/{id}/roteiro", a.sameOrigin(a.supportAction(a.provisionStepsAction)))       // idem
 	mux.Handle("GET /painel/provisionamento/bancada", a.panelPage(a.provisionBenchPage))                                 // idem
+	mux.Handle("GET /painel/provisionamento/{id}/simular", a.supportAction(a.provisionPreviewPage))                      // idem: o que o pen drive vai fazer, sem gerar nada
 	mux.Handle("GET /painel/provisionamento/pendrive", a.supportAction(a.provisionPackPage))                             // idem
 	mux.Handle("POST /painel/provisionamento/pendrive", a.sameOrigin(a.supportAction(a.provisionPackAction)))            // idem
 	mux.Handle("GET /painel/provisionamento/etiquetas", a.panelPage(a.provisionLabelsPage))                              // idem

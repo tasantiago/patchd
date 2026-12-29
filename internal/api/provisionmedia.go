@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"github.com/tasantiago/patchd/internal/adminpw"
 	"github.com/tasantiago/patchd/internal/httpx"
 	"github.com/tasantiago/patchd/internal/identity"
-	"github.com/tasantiago/patchd/internal/linuxmedia"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -54,8 +52,8 @@ func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
 		return nil
 	}
 	v := &mediaView{Kind: image.Kind, Where: whereFiles(image), Own: image.Answer.Own, CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
-	v.NoZone = image.Kind == provision.KindWindows && winmedia.TimeZone(a.tz()) == ""
-	if image.Kind == provision.KindWindows && image.Answer.Domain != "" {
+	v.NoZone = installers[image.Kind].goos == "windows" && winmedia.TimeZone(a.tz()) == ""
+	if installers[image.Kind].domain && image.Answer.Domain != "" {
 		v.Domain, v.Join, v.JoinFile = image.Answer.Domain, winmedia.JoinCommand(image.Answer.Domain, image.Answer.Unit, o.Hostname), winmedia.JoinFileName(o.Hostname)
 	}
 	return v
@@ -92,20 +90,13 @@ func whereFiles(i provision.Image) string {
 	if i.Answer.Own {
 		return "Copie-os para a raiz do pen drive que já tem a imagem de vocês no lugar da da Microsoft."
 	}
-	return mediaWhere[i.Kind]
-}
-
-var mediaWhere = map[string]string{
-	provision.KindWindows:   "Copie-os para a raiz do pen drive oficial do Windows.",
-	provision.KindUbuntu:    "Copie-os para um segundo pen drive em FAT32, com o rótulo CIDATA, que fica ao lado do de instalação.",
-	provision.KindKickstart: "Copie-os para um segundo pen drive em FAT32, com o rótulo OEMDRV, que fica ao lado do de instalação.",
-	provision.KindDebian:    "Copie-os para a raiz do pen drive do Debian, gravado em FAT32.",
+	return installers[i.Kind].where
 }
 
 // mediaAgent acha o agente publicado para a imagem e devolve quem monta o instalador dele com um token. As duas respostas vazias: é uma imagem de que o
 // patchd não faz pen drive.
 func (a *api) mediaAgent(image provision.Image) (build func(token string) ([]byte, error), problem string) {
-	goos := map[string]string{provision.KindWindows: "windows", provision.KindUbuntu: "linux", provision.KindDebian: "linux", provision.KindKickstart: "linux"}[image.Kind]
+	goos, format := installers[image.Kind].goos, installers[image.Kind].format
 	if goos == "" {
 		return nil, ""
 	}
@@ -124,7 +115,7 @@ func (a *api) mediaAgent(image provision.Image) (build func(token string) ([]byt
 			}
 			var b bytes.Buffer
 			write := p.WriteDeb
-			if image.Kind == provision.KindKickstart {
+			if format == "rpm" {
 				write = p.WriteRPM
 			}
 			err = write(&b)
@@ -172,7 +163,7 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 		return
 	}
 	if len(join) > 0 {
-		if image.Answer.Domain == "" || image.Kind != provision.KindWindows {
+		if image.Answer.Domain == "" || !installers[image.Kind].domain {
 			refuse("a imagem desta ficha não diz o domínio")
 			return
 		}
@@ -207,10 +198,9 @@ func mediaNow(o provision.Order, now time.Time) bool {
 // stageURL: para onde o pen drive dá os sinais da instalação.
 func (a *api) stageURL() string { return strings.TrimRight(a.publicURL, "/") + provision.StagePath }
 
-// mediaDraft é o pen drive de uma ficha, ainda sem o agente: num dos dois, conforme o sistema.
+// mediaDraft é o pen drive de uma ficha, ainda sem o agente.
 type mediaDraft struct {
-	windows *winmedia.Kit
-	linux   *linuxmedia.Kit
+	kit     mediaKit
 	token   string
 	hash    []byte
 	expires time.Time // do token
@@ -218,45 +208,32 @@ type mediaDraft struct {
 
 // draftMedia prepara o pen drive de uma ficha, com um token e uma senha novos. problem: por que não dá.
 func (a *api) draftMedia(o provision.Order, image provision.Image, wipe bool, join []byte) (d mediaDraft, problem string) {
-	if wipe && o.Serial == "" {
-		return d, "sem o número de série na ficha, o pen drive não confere o computador, e não pode apagar o disco sem perguntar"
-	}
-	now := a.now()
-	d.expires = now.Add(mediaTokenExtra)
-	until := ""
-	var limit time.Time // na hora local: é com ela que a conferência do Windows compara
-	if o.ExpiresAt != nil {
-		d.expires, until, limit = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt), *o.ExpiresAt
-		if loc, err := time.LoadLocation(a.tz()); err == nil {
-			limit = limit.In(loc)
-		}
-	}
 	password := ""
 	if image.Answer.Account != "" {
 		password = adminpw.Generate()
 	}
 	d.token, d.hash = identity.NewSecret(identity.EnrollmentPrefix)
-	if image.Kind == provision.KindWindows {
-		answer, problem := a.windowsAnswer(o, image, password)
-		if problem != "" {
-			return d, problem
+	d.expires = a.now().Add(mediaTokenExtra)
+	if o.ExpiresAt != nil {
+		d.expires = o.ExpiresAt.Add(mediaTokenExtra)
+	}
+	d.kit, problem = a.kitFor(o, image, wipe, join, d.token, password)
+	return d, problem
+}
+
+// kitFor monta o pen drive com o token e a senha de quem chama.
+func (a *api) kitFor(o provision.Order, image provision.Image, wipe bool, join []byte, token, password string) (kit mediaKit, problem string) {
+	if wipe && o.Serial == "" {
+		return nil, "sem o número de série na ficha, o pen drive não confere o computador, e não pode apagar o disco sem perguntar"
+	}
+	d := kitRequest{order: o, image: image, wipe: wipe, join: join, token: token, password: password, now: a.now(), zone: a.tz(), signal: a.stageURL(), format: installers[image.Kind].format, ca: a.agentCA}
+	if o.ExpiresAt != nil {
+		d.until, d.limit = a.stamp(*o.ExpiresAt), *o.ExpiresAt
+		if loc, err := time.LoadLocation(a.tz()); err == nil { // na hora local: é com ela que a conferência do Windows compara
+			d.limit = d.limit.In(loc)
 		}
-		answer.WipeDisk0 = wipe
-		d.windows = &winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Own: image.Answer.Own, Expiry: until, Until: limit, At: now, Disks: diskModels(o.Disks),
-			Signal: a.stageURL(), Token: d.token, CA: a.agentCA, Join: join, Domain: image.Answer.Domain}
-		return d, ""
 	}
-	answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
-	format := "deb"
-	if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
-		answer.Environment, format = image.Edition, "rpm"
-	}
-	if password != "" {
-		answer.PasswordHash = linuxmedia.HashPassword(password)
-	}
-	d.linux = &linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
-		Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: d.token, CA: a.agentCA}
-	return d, ""
+	return installers[image.Kind].kit(d)
 }
 
 // diskModels: os modelos conhecidos; com um disco sem modelo, não há como comparar.
@@ -294,14 +271,8 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 		return nil, "", "", err
 	}
 	data = &bytes.Buffer{}
-	if d.windows != nil {
-		d.windows.Agent = agent
-		err = d.windows.Write(data)
-	} else {
-		d.linux.Agent = agent
-		err = d.linux.Write(data)
-	}
-	if err != nil {
+	d.kit.Put(agent)
+	if err = d.kit.Write(data); err != nil {
 		return nil, "", err.Error(), nil
 	}
 	// O token só passa a valer com o pacote pronto: um erro no meio não derruba o pen drive que a pessoa já tem.
@@ -313,21 +284,6 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 		return nil, "", "a ficha foi encerrada enquanto o pacote era montado", nil
 	}
 	return data, fmt.Sprintf("pendrive-%s-ficha-%d.zip", strings.ToLower(o.Hostname), o.ID), "", nil
-}
-
-// windowsAnswer: o que se responde ao instalador da Microsoft.
-func (a *api) windowsAnswer(o provision.Order, image provision.Image, password string) (answer winmedia.Answer, problem string) {
-	answer = winmedia.Answer{Arch: image.Arch, Computer: o.Hostname, Language: cmp.Or(image.Answer.Language, "pt-BR"), Region: "pt-BR", Keyboard: cmp.Or(image.Answer.Keyboard, winmedia.Keyboards[0].ID),
-		TimeZone: winmedia.TimeZone(a.tz()), Edition: image.Edition, Account: image.Answer.Account, Password: password}
-	if image.Answer.Own {
-		answer.Index = image.Answer.Index // no .wim da casa, o nome é o que quem capturou escreveu; o número, quase sempre 1
-	}
-	if image.Answer.KMS {
-		if answer.Key, _ = winmedia.KMSKey(image.Edition); answer.Key == "" {
-			return answer, "a imagem pede a ativação por volume, e a edição dela não tem uma chave conhecida"
-		}
-	}
-	return answer, ""
 }
 
 // dropMedia: o pen drive da ficha deixa de registrar computadores. A falha não desfaz o cancelamento: vai para o log, e o token vence sozinho.

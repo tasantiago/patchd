@@ -323,6 +323,21 @@ func (k Kit) files() ([]file, error) {
 	return files, nil
 }
 
+// Put põe o agente no pacote.
+func (k *Kit) Put(agent []byte) { k.Agent = agent }
+
+// Preview devolve os arquivos do pacote em texto, para se ler antes de gerar. O agente fica de fora.
+func (k Kit) Preview() (out [][2]string, err error) {
+	k.Agent = []byte("-")
+	files, err := k.files()
+	for _, f := range files {
+		if f.name != folder+"/agente."+k.Format {
+			out = append(out, [2]string{f.name, strings.TrimPrefix(f.data, "\ufeff")})
+		}
+	}
+	return out, err
+}
+
 // Write escreve o pacote, um .zip.
 func (k Kit) Write(w io.Writer) error {
 	files, err := k.files()

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/identity"
-	"github.com/tasantiago/patchd/internal/linuxmedia"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/patrimonio"
 	"github.com/tasantiago/patchd/internal/provision"
@@ -1198,7 +1197,7 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	if os := provision.KindOS(i.Kind); os != "" {
 		i.OS = os // só "outra ferramenta" pergunta o sistema
 	}
-	if i.Kind != provision.KindWindows {
+	if !installers[i.Kind].domain {
 		i.Answer.KMS, i.Answer.Own, i.Answer.Domain, i.Answer.Unit = false, false, "", "" // só do Windows: a tela esconde esses campos nos outros
 	}
 	if i.Answer.Own {
@@ -1255,28 +1254,18 @@ func checkImageAnswer(i provision.Image) error {
 	case !known(winmedia.Keyboards, i.Answer.Keyboard):
 		return errors.New("escolha o teclado da lista")
 	}
-	if i.Answer.KMS && i.Kind == provision.KindWindows {
-		if _, ok := winmedia.KMSKey(i.Edition); !ok {
-			return fmt.Errorf("não conheço a chave de volume da edição %q: escreva-a como no instalador (Windows 11 Pro, Windows 11 Enterprise), ou desmarque a ativação por volume", i.Edition)
-		}
-	}
-	if err := winmedia.CheckDomain(i.Answer.Domain, i.Answer.Unit); err != nil {
-		return err
-	}
-	if i.Answer.Domain != "" && i.Kind != provision.KindWindows {
+	in, ours := installers[i.Kind]
+	if i.Answer.Domain != "" && !in.domain {
 		return errors.New("o pen drive só põe no domínio o Windows: no Linux, deixe o domínio em branco e escreva o passo no roteiro da casa")
 	}
-	switch i.Kind {
-	case provision.KindUbuntu, provision.KindKickstart, provision.KindDebian:
-		if err := linuxmedia.CheckAccount(i.Answer.Account); err != nil {
-			return err
-		}
-		if i.Kind == provision.KindKickstart {
-			return linuxmedia.CheckEnvironment(i.Edition)
-		}
-		return nil
+	if !ours { // outra ferramenta: o patchd não escreve a resposta
+		return winmedia.CheckAccount(i.Answer.Account)
 	}
-	return winmedia.CheckAccount(i.Answer.Account)
+	return in.check(i)
+}
+
+func errNoVolumeKey(edition string) error {
+	return fmt.Errorf("não conheço a chave de volume da edição %q: escreva-a como no instalador (Windows 11 Pro, Windows 11 Enterprise), ou desmarque a ativação por volume", edition)
 }
 
 func init() {
@@ -1332,7 +1321,7 @@ func init() {
 
 	template.Must(pages.New("provisionamento-ficha").Parse(`{{template "topo" .}}
 <header class="pv-cab">{{template "pv-sistema" .Linux}}<div class="maq-id"><h1>{{.Row.Hostname}} <span class="nivel-pill {{.Row.Class}}">{{.Row.StateText}}</span></h1>
-<p class="muted">{{.Row.ImageName}}{{with .Row.Place}} · {{.}}{{end}}{{with .Row.Person}} · {{.}}{{end}}</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas?ficha={{.Row.ID}}">Etiqueta</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
+<p class="muted">{{.Row.ImageName}}{{with .Row.Place}} · {{.}}{{end}}{{with .Row.Person}} · {{.}}{{end}}</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas?ficha={{.Row.ID}}">Etiqueta</a>{{end}}{{if and .Support .Open}}<a class="btn" href="{{.Row.Href}}/simular">Simular o pen drive</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
 {{template "pv-trilha" .Path}}
 <div class="pv-duas"><div class="pv-principal-col">
 {{if not .Open}}<div class="card pv-agora" id="encerrada"><p class="pv-vez">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}</p>{{with .Row.CloseNote}}<p>{{.}}</p>{{end}}{{if .Report}}<p class="acoes"><a class="btn pv-principal" href="{{.Report}}">Relatório de entrega</a></p>{{end}}</div>{{end}}

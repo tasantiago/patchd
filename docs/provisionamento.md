@@ -236,6 +236,15 @@ chave gravada na placa pelo fabricante; no computador que não tem uma, o instal
 cancelar a ficha e desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
 
+### Ver antes: a simulação
+
+**Simular o pen drive**, no alto da ficha, mostra o que ele vai fazer, na ordem, e cada arquivo que vai nele, como o instalador vai ler. Serve para conferir uma imagem
+nova sem gastar uma bancada, e para mostrar a quem autoriza o que está autorizando.
+
+- Nada é gerado e nada muda: nem o pen drive que já existe, nem a ficha. O token e a senha que aparecem são de mentira.
+- Funciona antes da autorização, e diz se o pen drive pararia, se fosse ligado agora, e por quê.
+- As duas abas são os dois jeitos do disco: *o técnico escolhe* e *apagar sem perguntar*.
+
 ### Um pen drive para vários
 
 Para uma bancada cheia, em Provisionamento › **Um pen drive para vários** saem num pacote só até 30 computadores com a formatação autorizada e a **mesma imagem**, na mesma revisão.
