@@ -748,4 +748,4 @@ Pedido: *"técnicas de recuperação de falhas, o agente parou, ou foi excluído
 - [x] REC5 A atualização interrompida no meio, e a versão nova que não fica de pé volta para a anterior
 - [x] REC6 No servidor: o que houve, onde, quem precisa de uma pessoa; parâmetro para desligar; aviso
 - [x] REC7 O que nada no computador resolve (o antivírus tirou o arquivo): a GPO que conserta, e o que fazer
-- [ ] REC99 Caça a bugs, testes que faltam, documentos e relatório
+- [x] REC99 Caça a bugs, testes que faltam, documentos e relatório
