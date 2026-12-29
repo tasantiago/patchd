@@ -1,0 +1,37 @@
+# Contexto para retomar o trabalho
+
+Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, a Fase 26 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
+
+## Objetivo
+
+Cumprir o documento *Servidor de provisionamento multiplataforma 2.0* dentro do módulo Provisionamento que já existe. Item por item: `docs/provisionamento-requisitos.md`.
+
+## Arquitetura
+
+Go, PostgreSQL, painel em HTML do servidor (sem JavaScript, CSP estrita). O que interessa aqui:
+
+- `internal/provision`: as regras (imagem, ficha, estados, sinais). `internal/store/provision.go`: Postgres e o par em memória, que os testes comparam.
+- `internal/winmedia` e `internal/linuxmedia`: os arquivos do pen drive de cada instalador.
+- `internal/api/provision*.go`: telas e rotas. `POST /api/v1/provision/stage`: o sinal do pen drive.
+
+## Regras desta fase
+
+- Commit local no `main`, um por tarefa, em Conventional Commits. **Sem push**, sem PR, sem deploy, sem apagar arquivo, sem mexer em `.env`.
+- Sem push não há CI: o que depende de máquina virtual, Windows ou antivírus fica marcado como não rodado.
+- O patchd não apaga disco a distância, e nada nos computadores pode parecer vírus (`docs/antivirus.md`).
+
+## Como conferir
+
+`go vet ./...` (também com `GOOS=windows` e `GOOS=darwin` para `./internal/... ./cmd/agent`), `go test ./...` com `PATCHD_TEST_DATABASE_URL` num PostgreSQL de teste, e os
+dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPainel`). Rota nova: `go test ./internal/api -run TestMatrizDeRotas -update`.
+
+## Onde estou
+
+Linha de base verde em `c134c623`. Plano escrito. Em andamento: MP1.
+
+## Decisões
+
+| Decisão | Porquê |
+|---|---|
+| Evoluir o módulo que existe, sem criar outro serviço | O documento manda validar o reuso do patchd; quase metade já estava pronta |
+| Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |

@@ -673,3 +673,34 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | CB3 | Um parâmetro em vários computadores, por prédio ou por modelo | **feito** |
 | CB4 | A página única *Controle da BIOS*, e a aba BIOS com senha, inicialização e parâmetros juntos | **feito** |
 | CB5 | A senha que alguém revelou: o aviso no cartão e a troca em lote | **feito** |
+
+## Fase 26: os requisitos do provisionamento multiplataforma (29/12/2026)
+
+Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, em modo autônomo. Mudaram as regras desta fase: **commits locais no `main`, sem push**. A comparação item por item está em [docs/provisionamento-requisitos.md](docs/provisionamento-requisitos.md).
+
+`[ ]` pendente · `[~]` em andamento · `[x]` feita e validada · `[!]` bloqueada · `[-]` adiada
+
+**P0, perda de dados**
+
+- [~] MP1 O plano congelado: a imagem ganha versões, e a ficha autorizada usa a que foi autorizada (A04, A07, A12, G05)
+- [ ] MP2 Apagar uma vez só: o segundo *começou* do mesmo pen drive para e pede decisão; sem resposta do servidor, espera (B06, C01, T06, T10)
+- [ ] MP3 O disco autorizado: qual é, e parar quando for outro (B04, B06, T03)
+
+**P1, o que o documento pede e não existe**
+
+- [ ] MP4 O catálogo: produto, versão e instalador combinando; o que não foi provado aparece como experimental (A11, G06, T09)
+- [ ] MP5 O contrato dos instaladores e a simulação: ver tudo o que vai no pen drive, sem gerar token nem senha (A08, A10, T01)
+- [ ] MP6 A instalação que falha avisa, com o que o instalador escreveu (D04, D06, UBU03, RHL04)
+- [ ] MP7 Ler a mídia em vez de perguntar: `.wim` e ISO (A05, T11)
+- [ ] MP8 De onde vêm os pacotes: o espelho da casa, sem desligar a assinatura (A13, RHL03, T14)
+- [ ] MP9 A API, com OpenAPI: plataformas, prévia, fichas e histórico
+
+**P2 e P3**
+
+- [ ] MP10 Que imagem deu certo em que modelo, e a taxa de sucesso (E01, F06)
+- [ ] MP11 Conferir o que foi copiado para o pen drive (B05, T04)
+- [ ] MP12 O guia de recuperação por ponto de falha (F07)
+
+**P4**
+
+- [ ] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório

@@ -1,0 +1,91 @@
+# Provisionamento multiplataforma: o que o documento pede, e onde está
+
+O documento de requisitos (versão 2.0: Windows, Debian, Ubuntu e RHEL) descreve um servidor de provisionamento. O patchd já tem o módulo
+[Provisionamento](provisionamento.md): esta página diz, item por item, o que existe, o que falta e **qual é a prova**. Uma caixa só fica marcada com evidência.
+
+Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte · `[ ]` a fazer · `[!]` depende de alguém ou de um laboratório · `[-]` adiado, com o porquê.
+
+## O que muda em relação ao documento
+
+- **O patchd continua sem apagar disco a distância.** Quem apaga é o instalador da distribuição, iniciado por um pen drive que alguém pôs no computador.
+- **Execução** é a *ficha*; **modelo** é a *imagem* cadastrada; **adaptador** é o *instalador* dela.
+- **Instalação pela rede (PXE)** fica de fora por ora: ver F01.
+
+## A · Controle e simulação
+
+| Item | Estado | Onde está, ou o que falta |
+|---|---|---|
+| A01 Instalação reproduzível | [~] | `docker-compose.yml`, `deploy/`, migrações embutidas. O `/healthz` responde *ok* mesmo sem banco: falta a verificação que diz que o servidor está pronto |
+| A02 Identidade e permissões | [~] | Leitura, atendimento e administrador, conferidos na rota (`internal/api/testdata/rotas.txt`). Falta o limite por unidade |
+| A03 Cadastro de equipamento | [x] | O parque, com série e UUID; série repetida, ou que não bate com o tombo, vira aviso na autorização. O MAC não autoriza nada |
+| A04 Catálogo de conteúdo | [ ] | Falta a versão: alterar a imagem muda a que as fichas antigas citam |
+| A05 Inspeção das mídias | [ ] | Hoje a pessoa escreve a edição, a arquitetura e o número dentro do `.wim` |
+| A06 Modelo de tarefas | [-] | As etapas são as de cada instalador, fixas e testadas. Um editor de etapas livres abriria a porta para rodar qualquer coisa |
+| A07 Execução por alvo | [~] | Uma ficha aberta por computador, com trava no banco. Falta congelar o plano na autorização |
+| A08 Console e simulação | [ ] | Falta ver o que vai no pen drive antes de gerar |
+| A09 Auditoria e eventos | [x] | Trilha encadeada por hash, história da ficha, sinal repetido não duplica |
+| A10 Contrato dos adaptadores | [ ] | As escolhas por instalador estão espalhadas pelo código |
+| A11 Seleção explícita | [ ] | Produto e versão são texto livre: dá para cadastrar um Ubuntu com o instalador do Debian |
+| A12 Conteúdo por execução | [~] | Os campos são restritos e testados. Falta registrar a versão da imagem na ficha |
+| A13 Fontes de pacotes | [ ] | O Debian usa sempre `deb.debian.org`; os outros, o que a mídia disser |
+
+## B · Identificação e autorização
+
+| Item | Estado | Onde está, ou o que falta |
+|---|---|---|
+| B01 Mídias de inicialização | [x] | A mídia é a oficial, assinada; o patchd não troca kernel nem initrd |
+| B02 Diagnóstico local | [~] | O pen drive diz por que parou. Falta mostrar rede, relógio e servidor |
+| B03 Vínculo da sessão | [x] | Token da ficha, por pen drive; o novo derruba o anterior |
+| B04 Inspeção do destino | [~] | Bloqueia mais de um disco, removível e nenhum disco. Falta dizer qual disco é |
+| B05 Verificação dos arquivos | [ ] | Falta conferir o que foi copiado para o pen drive |
+| B06 Autorização de escrita | [ ] | Falta prender ao disco, consumir uma vez só e parar sem resposta do servidor |
+| B07 Integração com instaladores | [~] | A conferência roda antes do particionamento nos três; a prova em máquina virtual depende do CI |
+| B08 Entrega protegida | [x] | A resposta vai no pen drive, sem segredo na linha de partida nem em endereço |
+
+## C · Instalação
+
+| Item | Estado | Onde está, ou o que falta |
+|---|---|---|
+| C01 Operações destrutivas | [ ] | Um pen drive de *apagar sem perguntar* esquecido no computador apagaria outra vez, no Linux |
+| C02 a C06 Windows | [x] | Provado em máquina virtual em 29/12/2026 (`docs/provisionamento.md`, "A nossa") |
+| DEB01 a DEB03 | [~] | `internal/linuxmedia`; falta o instalador dizer que falhou |
+| UBU01 a UBU03 | [~] | Idem; falta `error-commands` |
+| RHL01 a RHL04 | [~] | Idem; falta `%onerror`, a origem dos pacotes e o SELinux na conferência |
+
+## D · Primeiro boot
+
+| Item | Estado | Onde está, ou o que falta |
+|---|---|---|
+| D01 Retomada autenticada | [x] | O agente se registra com o token da ficha e troca por uma credencial própria |
+| D02 Aplicativos | [x] | Grupos da [Padronização](padronizacao.md) |
+| D03 Falhas e repetição | [~] | Ver C01 |
+| D04 Progresso e cancelamento | [~] | Aviso depois de 3 horas sem sinal. Falta separar *cancelada sem tocar no disco* de *interrompida* |
+| D05 Verificação final | [x] | O relatório de entrega; o que não se sabe aparece como *não conferido* |
+| D06 Eventos equivalentes | [~] | Falta o sinal de falha, com o que o instalador escreveu |
+
+## E · Piloto, F · Rede, G · Expansão
+
+| Item | Estado | Onde está, ou o que falta |
+|---|---|---|
+| E01 Matriz de compatibilidade | [ ] | As entregas já dizem que imagem deu certo em que modelo; falta mostrar |
+| E02 Drivers por hardware | [~] | `$WinPEDriver$`, à mão |
+| E03, E04 | [x] | Sem perguntas; domínio pelo `djoin`, sem senha |
+| E05 Perfil institucional | [x] | Padronização, Vision One |
+| E06 Reinstalação com dados | [x] | Folha *Antes de formatar*, cobrada na autorização |
+| E07 Segurança depois | [x] | Relatório de entrega e [segurança dos dispositivos](seguranca-dispositivos.md) |
+| E08 Conteúdo confiável | [~] | Agente assinado e com hash. Falta a versão aprovada da imagem |
+| E09, E10 Firmware e perfis Linux | [!] | Precisa de computador de verdade |
+| F01 PXE | [!] | Muda o DHCP da casa, e a série não prova quem é o computador ([fog.md](fog.md)) |
+| F02 Distribuição de conteúdo | [-] | O patchd não guarda ISO nem `.wim` |
+| F03, F04 Campanhas e aprovação | [~] | Autorizar vários; falta separar quem pede de quem autoriza |
+| F05 Backup | [x] | `docs/operacao.md` |
+| F06 Indicadores | [~] | Histórico, CSV e tempo por etapa. Falta a taxa de sucesso |
+| F07 Recuperação local | [ ] | Falta o guia por ponto de falha |
+| G01 Captura | [x] | `docs/provisionamento-passo-a-passo.md` |
+| G02 Cache nas unidades | [-] | Ver F02 |
+| G03 Reinstalação remota | [~] | *Só na próxima vez* pelo pen drive; sem ele, não |
+| G04 Integração com o patchd | [x] | É o próprio patchd |
+| G05 Versões dos modelos | [ ] | Ver A04 |
+| G06 Novas distribuições | [ ] | Ver A11 |
+| G07 Imagem Linux pronta | [-] | Sem pedido; a instalação automática já serve |
+
