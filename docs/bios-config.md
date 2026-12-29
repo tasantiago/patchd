@@ -14,8 +14,9 @@ nome de máquina, modelo exato do parque) entra neste arquivo.
 - **Gravação restrita**: só as configurações da lista fechada (seção 3) aparecem com um
   seletor. O admin escolhe os valores novos, informa o motivo, e o servidor cria o job
   `bios_settings`, assinado.
-- Fora do escopo: ordem de boot (lista ordenada, outro formato) e qualquer configuração que
-  não seja de escolha entre valores (texto, número).
+- Fora do escopo: qualquer configuração que não seja de escolha entre valores (texto, número).
+  A ordem de inicialização tem o caminho dela, que serve para qualquer marca:
+  [bios-inicializacao.md](bios-inicializacao.md).
 
 ## 2. A leitura
 
@@ -160,7 +161,7 @@ fabricante começa por uma máquina de bancada, como foi com a HP.
 
 O pedido (10/11/2026): padronizar a BIOS do parque inteiro, independente de modelo ou marca:
 **senha de administrador**, **Wake on LAN ligado** e **boot por USB desligado**. Fica em
-**Configuração › BIOS › Padrão da BIOS** (`/painel/bios/padrao`, só admin).
+**Computadores › Controle da BIOS › Padrão da casa** (`/painel/bios/padrao`, só admin).
 
 **Objetivos, não nomes.** Cada fabricante (e às vezes cada geração) chama a mesma coisa de um
 jeito, com valores diferentes. O padrão é escrito como objetivo, e `internal/biosstd` o resolve
@@ -266,8 +267,8 @@ tecla** reinicia o computador e o deixa parado na tela da BIOS. Vale no Windows 
 É para quem está **na frente do computador**: ele fica fora da rede até alguém sair da tela. Por isso o pedido exige essa confirmação e vale só por 20
 minutos. Quem está usando recebe o aviso de sempre, com o prazo.
 
-**Quer só escolher o pen drive, no lugar de F12?** O Windows já faz isso: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*.
-O patchd não consegue pedir essa tela por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
+**Quer só escolher o pen drive, no lugar de F12?** Peça no cartão *Por onde este computador inicia* ([bios-inicializacao.md](bios-inicializacao.md)). Sem ele, o Windows
+também faz: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*. Essa tela o patchd não consegue pedir por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
 
 - **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
 - **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa, em até 20 minutos. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
@@ -295,3 +296,19 @@ Acerte um computador na mão, confira, e leve o resultado aos outros do mesmo mo
 - Até 20 mudanças por computador, como na seção 4. A gravação, a senha e o BitLocker seguem as mesmas regras.
 - **Isso não vira regra**: um computador que chegar depois não é ajustado sozinho. Para o parque inteiro, de qualquer modelo, use o padrão da BIOS (seção 9).
 - Na trilha: `bios.iguais.lote` com o que foi levado, e `bios.config.job` em cada computador.
+
+## 13. Um parâmetro em vários computadores
+
+*"Desligue a inicialização rápida nos ProDesk do prédio Sede."* Em **Computadores › Controle da BIOS › Parâmetros** (`/painel/bios/parametros`, só admin):
+
+1. Escolha a configuração. A lista tem só as que o patchd pode mudar, com o nome em português, o da BIOS e em quantos computadores existe.
+2. Veja como ela está no parque: quantos em cada valor. Clique num valor para ver quais são.
+3. Escolha o valor novo, o modelo, o prédio e quantos levar. **Conferir** mostra quem recebe, e quem não entra com o motivo.
+4. Escreva o motivo e aplique. Cada um grava no próximo contato, e vale quando reiniciar.
+
+- **Cada fabricante dá um nome à mesma coisa**, e aqui a configuração é a do nome escolhido (maiúsculas, espaços e traços não contam). Para um objetivo que
+  valha para todas as marcas de uma vez, use o padrão (seção 9).
+- **O valor tem de ser um dos que a BIOS daquele computador aceita.** Se não é, ele fica de fora, com o motivo.
+- **As de risco alto só se consultam**: Secure Boot, virtualização, Wi-Fi, portas USB (seção 3). Mudar continua uma a uma.
+- Senha, BitLocker e gravação: as mesmas regras da seção 4. Quem tem uma senha que o patchd não conhece fica de fora.
+- Na trilha: `bios.parametro.lote`, antes de qualquer envio, e `bios.config.job` em cada computador.

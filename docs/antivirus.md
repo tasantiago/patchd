@@ -61,6 +61,7 @@ Vale para tudo o que roda nos computadores, nos três sistemas.
 | Montar ou alterar um executável no computador | É o que um *dropper* faz. Em novembro de 2026, o Apex One pôs a Central em quarentena por isso (`Troj.Win32.TRX.XXPE50FFF111`) | O arquivo sai pronto do build |
 | Comando do PowerShell em base64, ou com a política em *Bypass* | Quem olha os processos não consegue ler o que roda | O texto vai às claras, e a política é `RemoteSigned` |
 | Depender de ferramentas que os antivírus acusam, como o PsExec | O alarme é da ferramenta | O que o Windows já tem: a GPO, o WinRM |
+| Abrir o `bcdedit` para mexer na inicialização | É um passo conhecido de *ransomware* e *bootkit* | A função do Windows para isso, e só trocando de lugar o que a placa já tem ([bios-inicializacao.md](bios-inicializacao.md)) |
 | Escrever na memória de outro programa, escutar o teclado, mexer no antivírus | Não há motivo de suporte que justifique | — |
 
 As palavras que o vigia do que inicia sozinho procura são as dos ataques. Elas vão no agente pelo resumo (SHA-256) de cada uma, com a lista por

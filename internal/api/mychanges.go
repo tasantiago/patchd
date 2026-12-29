@@ -26,7 +26,7 @@ const changeLag = 48 * time.Hour
 // melhor o que mudou.
 var changeJobs = map[string]string{
 	jobs.TypeWinUpdate: "Atualizações do Windows instaladas", jobs.TypeUpdate: "Atualizações do sistema instaladas", jobs.TypeReboot: "Computador reiniciado",
-	jobs.TypeCleanup: "Arquivos temporários apagados", jobs.TypeBIOSSettings: "Configurações da placa-mãe alteradas", jobs.TypeScript: "Manutenção feita pela equipe de TI",
+	jobs.TypeCleanup: "Arquivos temporários apagados", jobs.TypeBIOSSettings: "Configurações da placa-mãe alteradas", jobs.TypeBIOSBoot: "Ordem de inicialização alterada", jobs.TypeScript: "Manutenção feita pela equipe de TI",
 	jobs.TypeScreen: "Acesso à tela, com permissão dada neste computador",
 }
 

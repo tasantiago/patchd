@@ -279,7 +279,7 @@ func (a *api) biosVersionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	v := biosVerView{pageBase: a.base(r, "Versões da BIOS", "bios-versoes"), See: q.Get("ver")}
+	v := biosVerView{pageBase: a.base(r, "Versões da BIOS", "bios"), See: q.Get("ver")}
 	if v.SeeLabel = biosVerStateOf(v.See).Label; v.SeeLabel == "" {
 		v.See = ""
 	}
@@ -471,7 +471,6 @@ func init() {
 {{if .One}}<p><a href="/painel/bios/versoes">← Todos os modelos</a></p>{{end}}
 <h1>Versões da BIOS{{with .One}}: {{.Name}}{{end}}</h1>
 <p class="muted">Cada computador comparado com os iguais a ele. O patchd não consulta o fabricante, e não baixa nem grava firmware. </p>
-<p><a href="/painel/bios/certificados">Certificados do Secure Boot →</a> · <a href="/painel/bios/mudancas">Ver o que mudou na BIOS →</a></p>
 {{if not .Total}}<p class="vazio"><strong>Nada para comparar ainda</strong>A lista aparece quando os inventários chegarem. Máquinas virtuais e Macs ficam de fora.</p>{{else}}
 <ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
 {{with .One}}<div class="card"><div class="card-cab"><h2>As versões deste modelo</h2><span class="muted">{{.N}} {{if eq .N 1}}computador{{else}}computadores{{end}}</span></div>

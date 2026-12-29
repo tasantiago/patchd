@@ -12,6 +12,7 @@ import (
 	"github.com/tasantiago/patchd/internal/biosconfig"
 	"github.com/tasantiago/patchd/internal/biosvendor"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/uefiboot"
 	"github.com/tasantiago/patchd/internal/wincom"
 )
 
@@ -135,6 +136,11 @@ func (c *windowsCollector) Hardware(ctx context.Context) (Hardware, error) {
 	fw.FirmwareType = firmwareType()
 	fw.SecureBoot = secureBootEnabled()
 	fw.CertStatus, fw.CertError = secureBootCerts()
+	if fw.FirmwareType == 2 { // docs/bios-inicializacao.md
+		if fw.Boot, err = readBoot(); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	hw := windowsHardwareInfo(w)
 	// Aula 22.1: ligar pela rede, com a interface do fabricante que o firmware usou.
 	vendor := firmwareInterface(asString(w.Product["Vendor"]))
@@ -228,4 +234,13 @@ var hpSettingQueries = []struct {
 	{"HP_BIOSString", protocol.BIOSKindString, []string{"Name", "Path", "Value", "IsReadOnly"}},
 	{"HP_BIOSInteger", protocol.BIOSKindInteger, []string{"Name", "Path", "IntegerValue", "IsReadOnly"}},
 	{"HP_BIOSOrderedList", protocol.BIOSKindList, []string{"Name", "Path", "Value", "IsReadOnly"}},
+}
+
+// readBoot lê a ordem de inicialização da placa. Pede um privilégio que só o serviço (ou um administrador) tem: sem ele, não há o que dizer, e não é erro.
+func readBoot() (*protocol.BootConfig, error) {
+	v, err := uefiboot.System()
+	if err != nil {
+		return nil, nil
+	}
+	return uefiboot.Read(v)
 }

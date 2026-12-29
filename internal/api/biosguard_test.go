@@ -26,7 +26,7 @@ var senhaNaPagina = regexp.MustCompile(`<code class="senha-bios">([a-z0-9 ]+)</c
 func TestGuardaDaSenhaDaBIOS(t *testing.T) {
 	ctx := context.Background()
 	const maq = "/painel/maquinas/60ef97e4-0001"
-	hw := maq + "?aba=hardware"
+	hw := maq + "?aba=bios"
 
 	// Sem a chave: o cartão avisa e nada é sorteado.
 	h0, _, _ := ambientePaginas(t)
@@ -136,7 +136,7 @@ func TestGuardaDaSenhaDaBIOS(t *testing.T) {
 	// Envelope que não abre (trocado ou alterado no banco): nada aparece.
 	_, _, _ = st.CreateBIOSPassword(ctx, store.BIOSPassword{MachineID: "7aa604f7-0002", Escrow: []byte("lixo"), EscrowKeyID: kid,
 		CreatedAt: time.Now(), CreatedBy: "x"})
-	if r := pagina(h, "POST", "/painel/maquinas/7aa604f7-0002/bios/2/revelar", sessaoAdmin, motivo); local(r) != "/painel/maquinas/7aa604f7-0002?aba=hardware&bios-erro=envelope" {
+	if r := pagina(h, "POST", "/painel/maquinas/7aa604f7-0002/bios/2/revelar", sessaoAdmin, motivo); local(r) != "/painel/maquinas/7aa604f7-0002?aba=bios&bios-erro=envelope" {
 		t.Errorf("envelope ruim: %s", local(r))
 	}
 	// Outra chave de guarda no servidor: a senha antiga aparece como de outra chave e não abre.

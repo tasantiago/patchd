@@ -13,7 +13,7 @@ correções da própria partida, e com elas a proteção contra o que vier daqui
 
 ## Onde ver
 
-**Computadores › Versões da BIOS › Certificados do Secure Boot** (`/painel/bios/certificados`), por modelo, com a planilha. A aba **BIOS** de cada computador tem a
+**Computadores › Controle da BIOS › Certificados do Secure Boot** (`/painel/bios/certificados`), por modelo, com a planilha. A aba **BIOS** de cada computador tem a
 mesma linha no resumo.
 
 | Situação | Quer dizer | O que fazer |

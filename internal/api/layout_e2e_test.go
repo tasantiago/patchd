@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -74,7 +75,8 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		opcoes := []string{"Disable", "Enable", longo[:200], longo[:199]}
 		return &protocol.Hardware{Sources: []string{}, Manufacturer: longo[:60], Model: longo[:120], SerialNumber: "BRJ" + valor[:3], BIOSVersion: valor[:1] + longo[:60], BIOSDate: "2025-08-01",
 			Firmware: &protocol.Firmware{Mode: protocol.FirmwareUEFI, SecureBoot: &ligado, TPM: "2.0", Interface: protocol.FirmwareHP, AdminPassword: &senha, SecureBootCerts: certs, SecureBootCertsError: "0x80070013",
-				Settings: []protocol.BIOSSetting{{Name: "Fast Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Fast Boot " + longo[:100], Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes},
+				Boot: &protocol.BootConfig{Current: "0000", Entries: []protocol.BootEntry{{ID: "0003", Name: longo[:120], Kind: protocol.BootUSB}, {ID: "0004", Name: longo[:119], Kind: protocol.BootNetwork, Off: true}, {ID: "0000", Name: longo[:118], Kind: protocol.BootDisk}}},
+				Settings: []protocol.BIOSSetting{{Name: "Fast Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Secure Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Fast Boot " + longo[:100], Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes},
 					{Name: "USB Storage Boot", Kind: protocol.BIOSKindEnum, Value: "Enable", Possible: opcoes}, {Name: longo[:120], Kind: protocol.BIOSKindString, Value: longo[:250]}}}}
 	}
 	inv.Hardware = bios(longo[:200], "2011")
@@ -83,7 +85,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	if r := envia(h, "POST", "/api/v1/agent/inventory", maq.Credential, b); r.Code != http.StatusCreated {
 		t.Fatalf("inventário: %d", r.Code)
 	}
-	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
+	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityBoot, protocol.CapabilityRestartInto}, State: &protocol.MachineState{CollectedAt: agora,
 		Interfaces: []protocol.NetInterface{{Name: longo[:200], MAC: "00:15:5d:01:02:03", IPv4: []string{"192.0.2.10/24"}, Up: true}},
 		Disks:      []protocol.Disk{{Mount: longo[:250], FS: "ntfs", TotalBytes: 100, FreeBytes: 50}},
 		Users:      []protocol.LoggedUser{{Account: `EXEMPLO\` + longo[:240], Session: protocol.SessionConsole}}}})
@@ -96,7 +98,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		amostras = append(amostras, protocol.PerfSample{At: agora.Truncate(time.Minute).Add(-time.Duration(i) * time.Minute),
 			CPU: float64(20 + (i*7)%60), Mem: float64(45 + (i*3)%30), Disks: map[string]float64{"C:": 8}})
 	}
-	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Perf: amostras})
+	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityBoot, protocol.CapabilityRestartInto}, Perf: amostras})
 	if r := envia(h, "POST", "/api/v1/agent/checkin", maq.Credential, b); r.Code != http.StatusOK {
 		t.Fatalf("check-in com desempenho: %d", r.Code)
 	}
@@ -164,6 +166,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
 		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/imagens?nova=1", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/pendrive", "/painel/provisionamento/roteiro", "/painel/provisionamento/bancada?pausa=1", "/painel/provisionamento/bancada?pausa=1&tv=1", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1",
+		"/painel/bios", "/painel/bios?q=" + url.QueryEscape(longo[:20]), "/painel/bios?q=nao-existe", "/painel/bios/inicializacao", "/painel/bios/inicializacao?ver=disco", "/painel/bios/inicializacao?ver=sem", "/painel/bios/inicializacao?conferir=1&limite=10#lote", "/painel/bios/parametros", "/painel/bios/parametros?cfg=fastboot", "/painel/bios/parametros?cfg=fastboot&ver=enable&para=disable&limite=10#lote", "/painel/bios/parametros?cfg=secureboot",
 		"/painel/bios/versoes", "/painel/bios/versoes?ver=atrasado", "/painel/bios/versoes?ver=em-dia", "/painel/bios/certificados", "/painel/bios/certificados?ver=erro", "/painel/bios/mudancas", "/painel/bios/mudancas?ver=todas", "/painel/bios/padrao", "/painel/bios/padrao?ver=usb.corrigir",
 		"/painel/bios/padrao?objetivo=usb&limite=10", "/painel/bios/lote", "/painel/configuracao?aba=bios", m + "/bios/iguais", m + "/bios/iguais?cfg=fastboot&limite=10#conferencia", m + "?aba=tempo&tipo=bios"}
 	return srv, paginas

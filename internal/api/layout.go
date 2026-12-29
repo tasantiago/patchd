@@ -375,7 +375,7 @@ var navHome = map[string]struct {
 	"visita":          {crumb{"Visita ao prédio", "/painel/visita"}, nil},
 	"mes":             {crumb{"Relatório do mês", "/painel/mes"}, nil},
 	"renovacao":       {crumb{"Renovação", "/painel/renovacao"}, nil},
-	"bios-versoes":    {crumb{"Versões da BIOS", "/painel/bios/versoes"}, nil},
+	"bios":            {crumb{"Controle da BIOS", "/painel/bios"}, nil},
 	"macs":            {crumb{"Macs", "/painel/macs"}, nil},
 	"linux":           {crumb{"Linux", "/painel/linux"}, nil},
 	"pessoas":         {crumb{"Pessoas", "/painel/pessoas"}, []string{"Quem está ligando?"}},

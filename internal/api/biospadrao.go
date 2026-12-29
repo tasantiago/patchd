@@ -281,7 +281,7 @@ var stdBuckets = []string{stdOK, stdFix, stdReboot, stdMissing, stdOut}
 
 // biosStdPage: a conformidade da frota com o padrão e o lote de correção.
 func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	v := stdView{pageBase: a.baseFor(r.Context(), s, "Padrão da BIOS", "configuracao"), NoJobs: a.jobKey == nil,
+	v := stdView{pageBase: a.baseFor(r.Context(), s, "Padrão da BIOS", "bios"), NoJobs: a.jobKey == nil,
 		MinReason: minReasonLength, MaxReason: maxReasonLength}
 	q := r.URL.Query()
 	stdFlash(q, &v)

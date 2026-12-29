@@ -31,12 +31,13 @@ import (
 // mesmo que a tela faz: sorteia a senha da guarda e cria o job bios_password. As regras da
 // gravação não mudam: uma chamada ao fabricante por job, sem nova tentativa automática.
 
-// As situações de uma máquina. As três primeiras entram num lote; as outras só aparecem na
+// As situações de uma máquina. As quatro primeiras entram num lote; as outras só aparecem na
 // contagem.
 const (
 	loteDefine    = "definir"   // a BIOS está sem senha: a da guarda é definida
 	loteMarker    = "marcador"  // com senha, e o Registro tem a que o .bat deixou (seção 11)
 	loteDefault   = "padrao"    // com senha, sem marcador: a padrão do fabricante ou a digitada no lote
+	loteSeen      = "vista"     // a senha da guarda vale, e alguém já a revelou: trocar (só nesta tela; ver lot)
 	loteGuard     = "guarda"    // a senha da guarda já vale
 	loteRunning   = "andamento" // um job de gravação está a caminho
 	loteUncertain = "incerta"   // há uma senha incerta: alguém confere na BIOS
@@ -44,12 +45,13 @@ const (
 	loteBlocked   = "bloqueada" // o patchd não grava nesta máquina (ou ainda não sabe)
 )
 
-var loteSelectable = []string{loteDefine, loteMarker, loteDefault}
+var loteSelectable = []string{loteDefine, loteMarker, loteDefault, loteSeen}
 
 var loteLabel = map[string]struct{ name, does string }{
 	loteDefine:    {"Sem senha na BIOS", "define a senha da guarda"},
 	loteMarker:    {"Com a senha que o .bat deixou no Registro", "troca pela da guarda; o agente lê a atual na própria máquina e a apaga do Registro"},
 	loteDefault:   {"Com senha, sem marcador", "troca pela da guarda, usando como atual a padrão do fabricante ou a digitada no lote"},
+	loteSeen:      {"Com a senha da guarda, já vista por alguém", "troca por outra: a que foi revelada deixa de valer"},
 	loteGuard:     {"Já com a senha da guarda", "nada a fazer"},
 	loteRunning:   {"Gravação a caminho", "o job espera o check-in da máquina (até 24 h)"},
 	loteUncertain: {"Senha incerta", "alguém confere na BIOS qual vale, na tela da máquina"},
@@ -155,6 +157,15 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 	return set(loteDefault, "")
 }
 
+// lot é a situação para a troca da senha: a de Situation, menos quem já está com a da guarda e teve a senha revelada, que ganha outra. Se a última troca falhou, a BIOS
+// recusou a senha que a guarda tem: repetir em lote é errar de novo, e fica para uma pessoa.
+func (p lotePlan) lot() string {
+	if p.Situation == loteGuard && p.active != nil && p.active.Reveals > 0 && !p.Failed && p.facts.blocker() == "" && *p.facts.Firmware.AdminPassword {
+		return loteSeen
+	}
+	return p.Situation
+}
+
 // loteFilter: o que o admin escolheu.
 type loteFilter struct {
 	Sits     []string // as situações (loteSelectable)
@@ -220,7 +231,7 @@ func (f loteFilter) pick(plans []lotePlan) []lotePlan {
 	var out []lotePlan
 	for _, p := range plans {
 		switch {
-		case !slices.Contains(f.Sits, p.Situation), f.Building != "" && p.building != f.Building:
+		case !slices.Contains(f.Sits, p.lot()), f.Building != "" && p.building != f.Building:
 			continue
 		case p.Failed && (!f.Failed || p.Failures >= loteMaxFailures):
 			continue
@@ -237,7 +248,7 @@ func (f loteFilter) pick(plans []lotePlan) []lotePlan {
 func loteDigest(plans []lotePlan) string {
 	h := sha256.New()
 	for _, p := range plans {
-		h.Write([]byte(p.row.MachineID + "\x00" + p.Situation + "\n"))
+		h.Write([]byte(p.row.MachineID + "\x00" + p.lot() + "\n"))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
@@ -346,8 +357,13 @@ type loteHidden struct{ Name, Value string }
 
 func (a *api) loteRow(p lotePlan, typed bool) loteRow {
 	r := loteRow{ID: p.row.MachineID, Name: cmp.Or(p.row.Hostname, p.row.MachineID), Vendor: dash(vendorLabel(p.row.Interface)),
-		Building: dash(texto.PlaceName(p.building)), Situation: loteLabel[p.Situation].name, Detail: p.Detail}
-	switch p.Situation {
+		Building: dash(texto.PlaceName(p.building)), Situation: loteLabel[p.lot()].name, Detail: p.Detail}
+	switch p.lot() {
+	case loteSeen:
+		r.Current = "a da guarda"
+		if at := p.active.LastRevealedAt; at != nil {
+			r.Detail = "revelada em " + a.stamp(*at) + " por " + p.active.LastRevealedBy
+		}
 	case loteDefine:
 		r.Current = "nenhuma (a BIOS está sem senha)"
 	case loteMarker:
@@ -373,7 +389,7 @@ const loteBase = "/painel/bios/lote"
 // biosLotePage mostra a contagem da frota, o formulário do lote e, com um lote escolhido, a
 // prévia a conferir.
 func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	v := loteView{pageBase: a.baseFor(r.Context(), s, "Senha da BIOS em lote", "configuracao"), On: a.escrow != nil, NoJobs: a.jobKey == nil,
+	v := loteView{pageBase: a.baseFor(r.Context(), s, "Senha da BIOS em lote", "bios"), On: a.escrow != nil, NoJobs: a.jobKey == nil,
 		MaxCurrent: maxCurrentPassword, MinReason: minRevealReason, MaxReason: maxRevealReason, MaxFailures: loteMaxFailures}
 	q := r.URL.Query()
 	loteFlash(q, &v)
@@ -391,7 +407,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	v.Total, v.Failed = len(plans), f.Failed
 	count, buildings := map[string]int{}, map[string]bool{}
 	for _, p := range plans {
-		count[p.Situation]++
+		count[p.lot()]++
 		if p.building != "" {
 			buildings[p.building] = true
 		}
@@ -399,7 +415,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 			v.FailedCount++
 		}
 	}
-	for _, k := range []string{loteDefine, loteMarker, loteDefault, loteRunning, loteGuard, loteUncertain, lotePerson, loteBlocked} {
+	for _, k := range []string{loteDefine, loteMarker, loteDefault, loteSeen, loteRunning, loteGuard, loteUncertain, lotePerson, loteBlocked} {
 		l := loteLabel[k]
 		v.Counts = append(v.Counts, loteCount{Key: k, Name: l.name, Does: l.does, N: count[k], Selectable: slices.Contains(loteSelectable, k),
 			Checked: slices.Contains(f.Sits, k), Href: loteBase + "?ver=" + k})
@@ -423,7 +439,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	if ver := q.Get("ver"); loteLabel[ver].name != "" {
 		v.Listing = loteLabel[ver].name
 		for _, p := range plans {
-			if p.Situation != ver {
+			if p.lot() != ver {
 				continue
 			}
 			if len(v.ListRows) == loteListRows {
@@ -515,7 +531,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 	defer func() { clear(defaults) }()
 	per := map[string]int{}
 	for _, p := range chosen {
-		per[p.Situation]++
+		per[p.lot()]++
 		if p.Situation != loteDefault {
 			continue
 		}
@@ -546,7 +562,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 	for _, k := range loteSelectable {
 		if per[k] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", per[k], map[string]string{loteDefine: "sem senha", loteMarker: "com a senha do .bat no Registro",
-				loteDefault: "com senha padrão"}[k]))
+				loteDefault: "com senha padrão", loteSeen: "com a da guarda já vista"}[k]))
 		}
 	}
 	origin := ""
@@ -596,7 +612,14 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		}
 		var cur biosCurrent
 		source := "definição (a BIOS estava sem senha)"
-		switch p.Situation {
+		switch p.lot() {
+		case loteSeen:
+			pw, err := biospw.Open(a.escrow.priv, id, p.active.Escrow)
+			if err != nil {
+				skip("a senha em uso não abriu com a chave de guarda", err)
+				continue
+			}
+			cur.pw, source = []byte(pw), fmt.Sprintf("troca (senha atual: guarda #%d, já vista por alguém)", p.active.ID)
 		case loteMarker:
 			cur.from, source = jobs.BIOSCurrentMarker, "troca (senha atual: a que o .bat deixou no Registro da máquina, lida pelo agente)"
 		case loteDefault:
@@ -621,7 +644,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 func loteFlash(q url.Values, v *loteView) {
 	if n, err := strconv.Atoi(q.Get("feitas")); err == nil && q.Has("feitas") {
 		sk, _ := strconv.Atoi(q.Get("puladas"))
-		v.Flash = fmt.Sprintf("Gravação pedida para %d máquina(s). Cada uma grava no próximo check-in e responde no cartão Senha da BIOS; a contagem abaixo acompanha.", n)
+		v.Flash = fmt.Sprintf("Gravação pedida para %d máquina(s). Cada uma grava no próximo check-in e responde no cartão Senha, na aba BIOS; a contagem abaixo acompanha.", n)
 		if sk > 0 {
 			v.Flash += fmt.Sprintf(" %d ficaram de fora (mudaram de situação entre a conferência e o pedido; o motivo está no log do servidor).", sk)
 		}

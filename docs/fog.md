@@ -14,7 +14,7 @@ formatação usa a mídia oficial e uma pessoa na frente. Copiei as ideias, não
 | **Modelos de hardware**: o fabricante escreve o próprio nome de vários jeitos | O modelo com um nome só, sem regras para cadastrar ("Hewlett-Packard" e "HP" são o mesmo) |
 | **Ler a BIOS** de Lenovo, Dell e HP sem ferramenta do fabricante | O patchd já lia e mudava, pelo Windows. Faltava comparar: [os iguais](bios-config.md#12-deixar-os-iguais-com-a-bios-de-um-computador) e [o que mudou](bios-mudancas.md) |
 | **Imagem WIM pelo WinPE e pelo DISM**, em vez do instalador | [A imagem de vocês](provisionamento.md) no pen drive da ficha, pelo mesmo caminho |
-| **Iniciar sem achar a tecla nem mexer na ordem de partida** | [Reiniciar e parar na tela da BIOS](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla) |
+| **Iniciar sem achar a tecla nem mexer na ordem de partida** | [Iniciar uma vez pelo pen drive ou pela rede, pedido no painel](bios-inicializacao.md), ou [parar na tela da BIOS](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla) |
 | **Secure Boot ligado durante a implantação**, com o cuidado dos certificados | [Os certificados que venceram em 2026](bios-certificados.md) |
 | **BitLocker e TPM depois da imagem**: a de um disco cifrado não abre em outro computador | O passo a passo manda desligar a criptografia antes de capturar |
 
