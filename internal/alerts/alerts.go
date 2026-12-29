@@ -81,6 +81,7 @@ type Store interface {
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
+	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
 	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
@@ -287,6 +288,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindDevices) {
 		m, err := w.devices(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+		m, err = w.bios(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

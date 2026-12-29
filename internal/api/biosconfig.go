@@ -44,6 +44,7 @@ type biosConfigCard struct {
 	HasRisk              bool
 	Before               *biosLegacyRecord // a senha em uso está na guarda do registro de antes
 	Recent               []biosConfigJob
+	Changes              []biosChangeGroup // o que mudou, e quem mudou (docs/bios-mudancas.md)
 	MinReason, MaxReason int
 }
 
@@ -99,6 +100,12 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 	if err != nil {
 		return nil, err
 	}
+	changed, err := a.store.BIOSChanges(ctx, store.BIOSChangeFilter{MachineID: id, Limit: 60})
+	if err != nil {
+		return nil, err
+	}
+	c.Changes = a.groupBIOSChanges(changed)
+	c.Changes = c.Changes[:min(len(c.Changes), biosConfigRecent)]
 	fw := facts.Firmware
 	switch {
 	case fw == nil || fw.Interface == "":
@@ -577,6 +584,8 @@ func (a *api) biosSummary(ctx context.Context, id string, fw *protocol.Firmware)
 		biosstd.GoalWake, "Ligado", "Desligado (ou bloqueado pela economia de energia)")
 	goal("Iniciar por pendrive ou HD externo", "Desligado, ninguém inicia outro sistema por um pendrive para burlar o Windows.",
 		biosstd.GoalUSBBoot, "Bloqueado", "Permitido")
+	goal("Depois de faltar luz", "Volta a ligar sozinho quando a energia volta, sem alguém ir até ele. Notebooks não têm: usam a bateria.",
+		biosstd.GoalPower, "Volta a ligar", "Fica desligado")
 
 	// O resto, informativo.
 	sb := biosSummaryRow{Item: "Inicialização segura (Secure Boot)", Help: "Impede o computador de iniciar um sistema não reconhecido."}
@@ -609,7 +618,7 @@ func (a *api) biosSummary(ctx context.Context, id string, fw *protocol.Firmware)
 		tpm.State = "Não se sabe"
 	}
 	out = append(out, sb, mode, tpm)
-	for _, k := range []struct{ key, item string }{{biosplain.KeyVirt, "Virtualização"}, {biosplain.KeyPowerLoss, "Quando a energia volta depois de uma queda"}} {
+	for _, k := range []struct{ key, item string }{{biosplain.KeyVirt, "Virtualização"}} {
 		r := biosSummaryRow{Item: k.item, State: "Este modelo não informa"}
 		for _, st := range fw.Settings {
 			if e, ok := biosplain.Describe(st.Name); ok && e.Key == k.key {

@@ -1899,6 +1899,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <td>{{if .Standard}}<span class="nivel-{{.StdLevel}}">{{.Standard}}</span>{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use <a href="/painel/bios/padrao">Configuração › BIOS › Padrão da BIOS</a>.</p>{{end}}
 </div>{{end}}
+{{if .Changes}}<div class="card" id="bios-mudancas"><div class="card-cab"><h2>O que mudou nesta BIOS</h2><a href="/painel/bios/mudancas">no parque</a></div>
+<div class="tabela"><table><thead><tr><th>Quando</th><th>O que mudou</th><th>De onde veio</th></tr></thead><tbody>{{range .Changes}}<tr><td>{{.When}}</td>` + biosChangeCells + `</tr>{{end}}</tbody></table></div></div>{{end}}
 <div class="card" id="bios-config"><div class="card-cab"><h2>Configurações da BIOS</h2>{{if .Has}}<span class="muted">{{.Total}} lidas · {{.EditableCount}} que o patchd pode mudar</span>{{end}}</div>
 {{if not .Has}}<p class="muted">{{.Reason}}</p>
 {{else}}

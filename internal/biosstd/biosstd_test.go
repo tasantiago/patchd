@@ -68,6 +68,12 @@ func TestPadraoPorFabricante(t *testing.T) {
 		{"um modelo com 'USB Boot'", GoalUSBBoot, []protocol.BIOSSetting{enum("USB Boot", "Enabled", "Enabled", "Disabled")}, StateFix, "USB Boot=Disabled"},
 		{"Lenovo: o suporte legado a USB não é boot", GoalUSBBoot, []protocol.BIOSSetting{enum("USBBIOSSupport", "Enable", "Disable", "Enable"),
 			enum("USBPortAccess", "Enable", "Disable", "Enable")}, StateMissing, "não informa"},
+		{"HP depois de faltar luz: como estava", GoalPower, []protocol.BIOSSetting{enum("After Power Loss", "Power Off", "Power Off", "Power On", "Previous State")}, StateFix, "After Power Loss=Previous State"},
+		{"HP que liga sempre já serve", GoalPower, []protocol.BIOSSetting{enum("After Power Loss", "Power On", "Power Off", "Power On", "Previous State")}, StateOK, ""},
+		{"Dell depois de faltar luz", GoalPower, []protocol.BIOSSetting{enum("AcPwrRcvry", "Off", "Off", "Last", "On")}, StateFix, "AcPwrRcvry=Last"},
+		{"ThinkCentre depois de faltar luz", GoalPower, []protocol.BIOSSetting{enum("AfterPowerLoss", "Power Off", "Power On", "Power Off", "Last State")}, StateFix, "AfterPowerLoss=Last State"},
+		{"sem 'como estava', liga sempre", GoalPower, []protocol.BIOSSetting{enum("After Power Loss", "Power Off", "Power Off", "Power On")}, StateFix, "After Power Loss=Power On"},
+		{"notebook não tem", GoalPower, []protocol.BIOSSetting{enum("Fast Boot", "Enable", "Disable", "Enable")}, StateMissing, "têm bateria"},
 		{"a ordem de boot não é escolha", GoalUSBBoot, []protocol.BIOSSetting{{Name: "USB Boot Order", Value: "Enabled", Kind: protocol.BIOSKindList}}, StateMissing, "não informa"},
 	}
 	for _, c := range casos {
@@ -96,7 +102,7 @@ func TestPadraoPorFabricante(t *testing.T) {
 func TestNamePatternCobreOPadrao(t *testing.T) {
 	re := regexp.MustCompile(NamePattern)
 	for _, nome := range []string{"Wake On LAN", "S5 Wake On LAN", "WakeOnLan", "DeepSleepCtrl", "S5 Maximum Power Savings", "USB Storage Boot", "UsbEmu",
-		"USB Boot", "Boot from USB"} {
+		"USB Boot", "Boot from USB", "After Power Loss", "AcPwrRcvry", "AfterPowerLoss"} {
 		if !re.MatchString(biosconfig.Norm(nome)) {
 			t.Errorf("%q fica fora do filtro", nome)
 		}

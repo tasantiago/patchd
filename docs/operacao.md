@@ -1683,7 +1683,7 @@ numa máquina, confira no inventário (`patchd-agent -inventory`, `hardware.firm
 **Código 6** (acesso negado): a senha atual não confere. Não repita o pedido às cegas: a BIOS
 da HP pode travar novas tentativas até reiniciar. Confirme a senha padrão do parque antes.
 
-**Padrão da BIOS.** Senha, Wake on LAN ligado e boot por USB desligado para o parque inteiro,
+**Padrão da BIOS.** Senha, Wake on LAN ligado, boot por USB desligado e religar depois de faltar luz para o parque inteiro,
 de qualquer marca: **Configuração › BIOS › Padrão da BIOS** mostra a conformidade de cada
 objetivo e aplica o que falta em lote (`docs/bios-config.md`, seção 9). As máquinas com senha
 fora da guarda passam antes pela senha em lote.

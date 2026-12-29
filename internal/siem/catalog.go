@@ -16,6 +16,7 @@ const (
 	Bait            = "maquina.isca_mexida"
 	Unisolated      = "maquina.isolamento_desfeito_nela"
 	NotAllowed      = "maquina.programa_nao_autorizado"
+	BIOSOpened      = "maquina.bios_aberta_por_fora"
 	MissingSeen     = "maquina.desaparecida_vista"
 	ServerStarted   = "servidor.iniciar"
 	Started         = "siem.iniciar"
@@ -39,6 +40,7 @@ var Labels = map[string]string{ // #nosec G101 -- nomes de ações, não credenc
 	BadCredential: "Credencial de computador recusada", SameIdentity: "Computador com a identidade de outro (clone ou reinstalação)",
 	OtherOrigin: "Formulário do painel vindo de outro site, recusado", Bait: "Isca mexida: possível sequestro de arquivos",
 	Unisolated: "Isolamento desfeito no próprio computador, sem a TI pedir", NotAllowed: "Programa não autorizado apareceu",
+	BIOSOpened:    "Proteção da BIOS tirada por fora do patchd",
 	MissingSeen:   "Computador desaparecido deu sinal",
 	ServerStarted: "Servidor do patchd iniciado", Started: "Envio ao SIEM ligado", Tested: "Teste do envio ao SIEM", Alive: "O envio ao SIEM está vivo",
 }
@@ -142,6 +144,7 @@ var kinds = map[string]kind{
 	"desaparecido.":    {7, catHost, nil, false},
 
 	Bait:          {10, catMalware, []string{"T1486"}, false},
+	BIOSOpened:    {7, catHost, []string{"T1542"}, false},
 	Unisolated:    {9, catHost, []string{"T1685"}, false},
 	NotAllowed:    {5, catPackage, []string{"T1204"}, false},
 	MissingSeen:   {7, catHost, nil, false},
