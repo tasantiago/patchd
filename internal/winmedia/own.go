@@ -1,9 +1,10 @@
 package winmedia
 
-// A imagem da casa (docs/provisionamento.md, "A imagem de vocês"). O instalador que o Windows 11 traz desde a versão 24H2 desiste de uma imagem capturada, depois de
-// copiá-la, com um "a instalação falhou" sem motivo. O caminho que a Microsoft documenta para ela é outro: particionar, aplicar com o DISM e preparar a partida
-// (learn.microsoft.com, "Capture and apply a Windows image using a single WIM file"). É o que o aplica.cmd faz, com os programas que já estão na mídia dela. O
-// instalador só abre a conferência, e não chega a escolher nada.
+// A imagem da casa (docs/provisionamento.md, "A imagem de vocês"). O instalador que o Windows 11 traz desde a versão 24H2 desiste de uma imagem capturada, depois
+// de copiá-la, com um "a instalação falhou": ela traz o Panther\unattend-original.xml, e ele não aceita que o arquivo já exista (0x80070050 no setuperr.log). O
+// caminho que a Microsoft documenta para ela é outro: particionar, aplicar com o DISM e preparar a partida (learn.microsoft.com, "Capture and apply a Windows
+// image using a single WIM file"). É o que o aplica.cmd faz, com os programas que já estão na mídia dela. O instalador só abre a conferência, e não chega a
+// escolher nada.
 
 // followSetup: a conferência passou, e quem segue é o instalador.
 const followSetup = `if %errorlevel%==77 exit /b 0
@@ -50,7 +51,8 @@ set RECEITA=%SystemDrive%\patchd-disco.txt
 >> %RECEITA% echo set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac
 >> %RECEITA% echo gpt attributes=0x8000000000000001
 set ONDE=preparar o disco
-diskpart /s %RECEITA% || goto falhou
+rem O que ele escreve so interessa se falhar: na tela, empurraria o aviso para fora.
+diskpart /s %RECEITA% > %RECEITA%.log 2>&1 || (type %RECEITA%.log & goto falhou)
 set ONDE=copiar a imagem
 dism /English /Apply-Image /ImageFile:%IMG% %PARTES% /Index:{{INDICE}} /ApplyDir:W:\ || goto falhou
 set ONDE=gravar as respostas da ficha
