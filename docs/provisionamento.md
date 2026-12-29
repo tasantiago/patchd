@@ -46,12 +46,24 @@ oficial da Microsoft com o `install.wim` trocado, e a ficha faz o resto: confere
 - **O número da imagem dentro do `.wim`** diz qual instalar. É 1 quando há uma só; `dism /Get-ImageInfo /ImageFile:install.wim` mostra. O nome que a captura recebeu
   não importa.
 - **A edição** continua sendo a do Windows (*Windows 11 Pro*): serve para a chave de volume e para a conferência da entrega.
-- **Rode `reagentc /disable` antes de generalizar.** O Windows em uso guarda o ambiente de recuperação (`Winre.wim`) numa partição à parte, e o instalador do Windows 11 o
-  procura dentro da imagem. O comando o devolve para lá; no computador instalado, o Windows o liga de novo sozinho.
+- **Trabalhe sem internet no computador de referência.** Conectado, o Windows se atualiza sozinho no meio: a loja faz o sysprep recusar, e o Edge recém-atualizado faz a
+  captura parar com *Erro 6: o identificador é inválido*.
+- **Rode `reagentc /disable` antes de generalizar.** O Windows em uso guarda o ambiente de recuperação (`Winre.wim`) numa partição à parte, que a captura não leva. O
+  comando o devolve para dentro da imagem, e a ficha o põe na partição dele em cada computador. Sem isso, o Windows funciona, mas sem o *Restaurar o PC*.
 - **Generalize antes de capturar** (`sysprep /generalize /oobe /shutdown`). Sem isso, todos saem com a mesma identidade, e a ficha avisa que a imagem é clonada.
-- **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio.
-- **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. O instalador as acha sozinho.
+- **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio. Se o agente for junto por engano, a ficha tira a identidade dele antes de pôr a do
+  computador.
+- **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. Ele as acha sozinho.
 - A mídia da Microsoft tem de ser da mesma versão da imagem, ou mais nova.
+
+**Quem põe a imagem no disco é o DISM, e não o instalador.** O instalador que vem com o Windows 11 desde a versão 24H2 copia uma imagem capturada e desiste depois, com *A
+instalação do Windows 11 falhou*, sem motivo. Por isso a ficha segue o caminho que a Microsoft documenta para esse caso, com os programas que já estão na mídia dela: o
+`aplica.cmd` prepara o disco (partida, Windows e recuperação), aplica a imagem, deixa lá as respostas da ficha e reinicia. Muda para o técnico:
+
+- **O disco escolhido é apagado inteiro.** Em *O técnico escolhe na tela*, a caixa mostra o modelo e o tamanho de cada disco, e confirma antes. Uma partição só, não dá.
+- **Só em UEFI**, como o Windows 11 exige.
+- Nada é apagado antes de a imagem abrir: sem o arquivo, ou com o número errado, ele para e diz.
+- Se algo falhar depois, a tela diz em que ponto, e o registro fica no pen drive, em `patchd\dism.log`.
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 

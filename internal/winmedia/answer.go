@@ -23,7 +23,7 @@ type Answer struct {
 	Keyboard string // "0416:00010416"
 	TimeZone string // o nome do Windows ("SA Western Standard Time")
 	Edition  string // o nome da edição dentro da mídia ("Windows 11 Pro")
-	Index    int    // a imagem pelo número dentro do .wim, e não pelo nome; zero: pelo nome
+	Index    int    // o número da imagem dentro do .wim da casa (own.go); zero: a da Microsoft, pelo nome
 	Key      string // a chave do produto
 	Owner    string // a organização
 	Account  string // a conta local de administrador; vazio: o instalador pede para criar uma
@@ -34,6 +34,8 @@ type Answer struct {
 	Check, Setup, First string
 	// Many: a resposta comum de um pen drive para vários computadores. Só vai até o disco: o resto é da ficha de cada um (bench.go).
 	Many bool
+	// Applied: a resposta que já vai no disco, com a imagem aplicada sem o instalador (own.go). Sem a fase dele; a chave do produto entra na seguinte.
+	Applied bool
 }
 
 // Languages: os idiomas que a tela oferece. O instalador só aceita o da própria mídia.
@@ -137,6 +139,7 @@ func esc(s string) (string, error) {
 var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMap{"x": esc}).Parse(`<?xml version="1.0" encoding="utf-8"?>
 <!-- Feito pelo patchd. A Microsoft documenta cada campo em learn.microsoft.com/windows-hardware/customize/desktop/unattend -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+{{- if not .Applied}}
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="{{.Arch}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <SetupUILanguage>
@@ -197,19 +200,14 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
         </Disk>
       </DiskConfiguration>
 {{- end}}
-{{- if or .Edition .Index .WipeDisk0}}
+{{- if or .Edition .WipeDisk0}}
       <ImageInstall>
         <OSImage>
-{{- if or .Index .Edition}}
+{{- if .Edition}}
           <InstallFrom>
             <MetaData wcm:action="add">
-{{- if .Index}}
-              <Key>/IMAGE/INDEX</Key>
-              <Value>{{.Index}}</Value>
-{{- else}}
               <Key>/IMAGE/NAME</Key>
               <Value>{{x .Edition}}</Value>
-{{- end}}
             </MetaData>
           </InstallFrom>
 {{- end}}
@@ -236,10 +234,14 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
       </UserData>
     </component>
   </settings>
+{{- end}}
 {{- if not .Many}}
   <settings pass="specialize">
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{.Arch}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <ComputerName>{{x .Computer}}</ComputerName>
+{{- if and .Applied .Key}}
+      <ProductKey>{{x .Key}}</ProductKey>
+{{- end}}
 {{- if .TimeZone}}
       <TimeZone>{{x .TimeZone}}</TimeZone>
 {{- end}}

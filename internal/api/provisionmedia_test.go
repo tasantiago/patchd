@@ -442,16 +442,20 @@ func TestPenDriveComAImagemDaCasa(t *testing.T) {
 	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}})
 	n.tem("a ficha", n.ver(sessaoAdmin, p), "que já tem a imagem de vocês no lugar da da Microsoft", "casa.wim")
 	f := dentroDoZip(t, pagina(h, "POST", p+"/pendrive", sessaoAdmin, url.Values{"disco": {"escolher"}}).Body.Bytes())
-	if x := f["autounattend.xml"]; !strings.Contains(x, "<Key>/IMAGE/INDEX</Key>") || !strings.Contains(x, "<Value>1</Value>") || strings.Contains(x, "/IMAGE/NAME") {
-		t.Errorf("a resposta não escolhe pelo número: %s", x)
+	if x := f["patchd/aplica.cmd"]; !strings.Contains(x, "/Apply-Image") || !strings.Contains(x, "/Index:1 ") || !strings.Contains(x, "PC-041200") {
+		t.Errorf("quem põe a imagem no disco: %s", x)
 	}
+	if x := f["patchd/resposta.xml"]; !strings.Contains(x, "<ComputerName>PC-041200</ComputerName>") || strings.Contains(f["autounattend.xml"], "ImageInstall") {
+		t.Errorf("a resposta que vai no disco: %s", x)
+	}
+	n.tem("o disco, na ficha", n.ver(sessaoAdmin, p), "o escolhido é apagado inteiro")
 	n.tem("o LEIA-ME", f["patchd/LEIA-ME.txt"], "apague o install.esd ou o install.wim", `/SWMFile:E:\sources\install.swm /FileSize:3800`, `casa.wim`)
 	// De volta à da Microsoft, volta a ser pelo nome.
 	img.Set("id", "1")
 	img.Set("midia", "microsoft")
 	n.manda(sessaoAdmin, "/painel/imagens", img)
 	f = dentroDoZip(t, pagina(h, "POST", p+"/pendrive", sessaoAdmin, url.Values{"disco": {"escolher"}}).Body.Bytes())
-	if x := f["autounattend.xml"]; !strings.Contains(x, "<Key>/IMAGE/NAME</Key>") || strings.Contains(x, "INDEX") || strings.Contains(f["patchd/LEIA-ME.txt"], "install.swm") {
+	if x := f["autounattend.xml"]; !strings.Contains(x, "<Key>/IMAGE/NAME</Key>") || strings.Contains(x, "INDEX") || f["patchd/aplica.cmd"] != "" || strings.Contains(f["patchd/LEIA-ME.txt"], "install.swm") {
 		t.Errorf("a da Microsoft: %s", x)
 	}
 }

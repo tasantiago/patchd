@@ -56,7 +56,7 @@ func checkOnStick(file string) string {
 // um erro nele, a instalação para: na dúvida, ninguém toca no disco.
 const checkScript = `@echo off
 rem Confere se este e o computador da ficha {{FICHA}}, antes de tocar no disco.
-{{JAFOI}}rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
+rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
 set MODO=
 wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
@@ -64,8 +64,7 @@ rem O registro que o passo do agente escreve: este pen drive ja instalou este co
 set FEITO=
 if exist %1\patchd\instalacao.txt set FEITO=feito
 cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
-if %errorlevel%==77 exit /b 0
-{{ANTERIOR}}cls
+{{SEGUE}}cls
 echo.
 echo   A INSTALACAO PAROU. NADA FOI APAGADO.
 echo.
@@ -76,27 +75,6 @@ echo.
 pause >nul
 goto fica
 `
-
-// O instalador que o Windows 11 traz desde a versão 24H2 desiste no meio de uma imagem capturada, com um "a instalação falhou" sem motivo. O anterior, que vem na
-// mesma mídia da Microsoft, a instala. Com a imagem da casa, quem segue da conferência em diante é ele, com a mesma resposta; a conferência não se repete nele.
-const (
-	alreadyOld = `if exist %SystemDrive%\patchd-anterior.txt exit /b 0
-`
-	olderSetup = `if not %errorlevel%==78 goto parou
-if not exist %SystemDrive%\sources\setup.exe exit /b 0
-echo ficha {{FICHA}} > %SystemDrive%\patchd-anterior.txt
-start "" /wait %SystemDrive%\sources\setup.exe /unattend:%1\autounattend.xml
-del /f /q %SystemDrive%\patchd-anterior.txt
-cls
-echo.
-echo   O INSTALADOR FECHOU ANTES DO FIM.
-echo.
-echo   Desligue o computador e ligue de novo pelo pen drive. Se acontecer outra vez, anote a mensagem que ele mostrou.
-echo.
-goto fica
-:parou
-`
-)
 
 // checkVBS é a conferência: o número de série, o prazo da autorização pelo relógio do computador (o instalador ainda não tem rede para perguntar) e, para apagar
 // sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
@@ -171,31 +149,8 @@ If {{APAGA}} Then
   ' O disco que so aparece com o driver do pen drive e numerado depois dele: o numero 0, que a resposta apaga, seria o proprio pen drive.
   If Not primeiro Then Para "O disco interno deste computador só aparece com o driver que está no pen drive, e o Windows o numera depois do próprio pen drive. Por segurança, ele não é apagado sem perguntar." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
 End If
-{{NOVO}}WScript.Quit 77
+{{DISCO}}WScript.Quit 77
 `
-
-// whichSetup: 78 quando quem está rodando é o instalador novo.
-const whichSetup = `For Each item In wmi.ExecQuery("SELECT Name FROM Win32_Process WHERE Name = 'SetupHost.exe'")
-  WScript.Quit 78
-Next
-`
-
-// onlySwitch e onlyWhich: a ficha sem o número de série não tem o que conferir, mas a imagem da casa precisa do instalador anterior do mesmo jeito.
-const (
-	onlySwitch = `@echo off
-rem A imagem da casa: quem instala e o instalador anterior, que vem na mesma midia.
-{{JAFOI}}cscript //nologo %1\patchd\confere.vbs
-{{ANTERIOR}}exit /b 0
-:fica
-pause >nul
-goto fica
-`
-	onlyWhich = `Option Explicit
-Dim wmi, item
-Set wmi = GetObject("winmgmts:\\.\root\cimv2")
-{{NOVO}}WScript.Quit 77
-`
-)
 
 // setupScript roda no meio da instalação, com o sistema já no disco: ali o Windows Installer ainda não funciona. Ele guarda o pacote no lugar em que o Windows
 // procura o que rodar no fim (%WINDIR%\Setup\Scripts\SetupComplete.cmd, documentado pela Microsoft), e soma a chamada ao que a imagem já tiver lá.
@@ -312,9 +267,12 @@ func (k Kit) readme() string {
 	if k.Serial != "" {
 		p("   Se não for o computador da ficha, o instalador para antes de tocar no disco e avisa.")
 	}
-	if k.Answer.WipeDisk0 {
+	switch {
+	case k.Answer.WipeDisk0:
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
-	} else {
+	case k.Own:
+		p("   A tela mostra os discos. O que você escolher é APAGADO INTEIRO: com a imagem de vocês, não dá para escolher só uma partição.")
+	default:
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
 	p("   Se nenhum disco aparecer, falta o driver do controlador dele. Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe);")
@@ -372,7 +330,7 @@ func (k Kit) files() ([]file, error) {
 		return nil, errors.New("o pacote precisa do instalador do agente")
 	}
 	const msi = "patchd-agente.msi"
-	ca := ""
+	wipes, ca := k.Answer.WipeDisk0, ""
 	if len(k.CA) > 0 {
 		ca = ` --cacert %1\patchd\ca.crt`
 	}
@@ -402,11 +360,22 @@ func (k Kit) files() ([]file, error) {
 			files = append(files, file{folder + "/ca.crt", k.CA})
 		}
 	}
-	var own []string
+	readme := append([]byte("\ufeff"), k.readme()...)
+	follow, choose := followSetup, ""
 	if k.Own {
-		own = []string{"{{JAFOI}}", alreadyOld, "{{ANTERIOR}}", strings.ReplaceAll(olderSetup, "{{FICHA}}", fmt.Sprint(k.Order)), "{{NOVO}}", whichSetup}
-	} else {
-		own = []string{"{{JAFOI}}", "", "{{ANTERIOR}}", "", "{{NOVO}}", ""}
+		follow = applyOwn
+		if !k.Answer.WipeDisk0 {
+			choose = strings.ReplaceAll(chooseDisk, "{{FICHA}}", fmt.Sprint(k.Order))
+		}
+		// A resposta da ficha vai para o disco pela mão do aplica.cmd; a da raiz só serve para o instalador chamar a conferência.
+		ficha := k.Answer
+		ficha.Applied, ficha.Check = true, ""
+		answer, err := ficha.XML()
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file{folder + "/resposta.xml", answer}, file{folder + "/aplica.cmd", []byte(fill(applyScript, "{{FICHA}}", fmt.Sprint(k.Order), "{{NOME}}", k.Answer.Computer, "{{INDICE}}", fmt.Sprint(k.Answer.Index)))})
+		k.Answer.Many, k.Answer.WipeDisk0, k.Answer.Edition, k.Answer.Index, k.Answer.Account, k.Answer.Password = true, false, "", 0, "", ""
 	}
 	switch {
 	case k.Serial != "":
@@ -418,24 +387,25 @@ func (k Kit) files() ([]file, error) {
 			limit = fmt.Sprintf("DateSerial(%d, %d, %d) + TimeSerial(%d, %d, 0)", u.Year(), u.Month(), u.Day(), u.Hour(), u.Minute())
 		}
 		wipe := "False"
-		if k.Answer.WipeDisk0 {
+		if wipes {
 			wipe = "True"
 		}
 		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
-		pairs = append(pairs, own...)
+		pairs = append(pairs, "{{SEGUE}}", follow, "{{DISCO}}", choose)
 		k.Answer.Check = checkOnStick("confere.cmd")
 		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
-	case k.Answer.WipeDisk0:
+	case wipes:
 		return nil, errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	case k.Own:
 		k.Answer.Check = checkOnStick("confere.cmd")
-		files = append(files, file{folder + "/confere.cmd", []byte(fill(onlySwitch, own...))}, file{folder + "/confere.vbs", utf16le(fill(onlyWhich, own...))})
+		pairs := []string{"{{SEGUE}}", follow, "{{DISCO}}", choose, "{{FICHA}}", fmt.Sprint(k.Order)}
+		files = append(files, file{folder + "/confere.cmd", []byte(fill(onlyDisk, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(onlyDiskVBS, pairs...))})
 	}
 	answer, err := k.Answer.XML()
 	if err != nil {
 		return nil, err
 	}
-	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", append([]byte("\ufeff"), k.readme()...)})
+	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", readme})
 	return files, nil
 }
 
