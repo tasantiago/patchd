@@ -98,7 +98,9 @@ Em máquina virtual, do pen drive ao computador registrado: a imagem capturada, 
 engano (a identidade dele saiu), um pen drive para vários e o disco escolhido na tela.
 
 A ordem de inicialização, num Windows 11 (pelo painel) e num Ubuntu: o disco primeiro, o pen drive primeiro, e uma vez só pelo pen drive e pela rede. Depois da vez única, o
-reinício seguinte voltou ao sistema.
+reinício seguinte voltou ao sistema. Cancelado no computador, também: a escolha saiu da placa.
+
+"Acertar o relógio" num computador com a hora errada passou só pelos testes do código. Na máquina virtual a correção rodou, mas o próprio Windows já tinha acertado a hora antes.
 
 A parada na BIOS, no Windows e no Linux: o pedido no painel, o aviso na tela, o computador parado na BIOS e a volta ao sistema. O cancelamento foi conferido com o comando de verdade
 em dois Windows do CI: o recado sai da placa.
