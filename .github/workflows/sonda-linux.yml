@@ -1,4 +1,4 @@
-# Temporário: colhe os fatos do instalador do Windows. Sai antes da PR. (prov 46)
+# Temporário: colhe os fatos do instalador do Windows. Sai antes da PR. (prov 47)
 name: sonda-linux
 on:
   push:
@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["prov/parar x"]
-        onde: [ubuntu-24.04]
+        alvo: ["testes"]
+        onde: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 170
     steps:
