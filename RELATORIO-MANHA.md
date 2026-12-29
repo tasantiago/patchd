@@ -37,6 +37,8 @@ No servidor:
 | O exemplo antigo da GPO pulava quem já tinha a credencial, mesmo sem o programa: o computador ficava sem agente para sempre | A linha nova confere os três: credencial, programa e serviço |
 | Credencial estragada impedia até o instalador de registrar o computador de novo | Ela sai do caminho com outro nome, sem ser apagada, e o registro acontece |
 | No Mac, reinstalar logo depois de desinstalar falhava com *Input/output error* | O agente espera o sistema terminar de descarregar o serviço |
+| Um agente que abria e caía em seguida podia ser visto de pé por um instante e contar como recuperado | Ele precisa continuar de pé por 10 segundos |
+| A parada pedida por alguém às vezes aparecia como queda do programa | O agente anota a parada antes de sair |
 | Desinstalar no instante em que o agente punha a recuperação podia deixá-la para trás, e ela o traria de volta | Ela é conferida de novo no fim da desinstalação |
 
 ## Como foi conferido
@@ -46,7 +48,7 @@ Nas máquinas do GitHub, o teste para o agente, desativa, apaga o serviço e o p
 | Sistema | Resultado |
 |---|---|
 | Windows Server 2025 | passou, no código de `aec02a7f`. A rodada com os consertos seguintes está em andamento |
-| Ubuntu 24.04 | em andamento. Na primeira rodada falhou por erro do próprio teste, já corrigido |
+| Ubuntu 24.04 | em andamento. As duas primeiras rodadas falharam: por erros do próprio teste, e por dois defeitos do programa, já corrigidos |
 | Mac com Intel | em andamento. Na primeira rodada falhou na reinstalação, já corrigida |
 | Mac com Apple Silicon | em andamento |
 
@@ -59,7 +61,7 @@ Aqui, no código do último commit que mexe no programa, contra PostgreSQL 16 de
 | Painel e todos os pacotes, menos o do banco | 3.546 | 0 | 22 |
 | Banco | 317 | 0 | 0 |
 
-- São 31 funções de teste novas. Dos pulados, o layout e a acessibilidade rodaram à parte, em 98 páginas cada, e passaram.
+- São 33 funções de teste novas. Dos pulados, o layout e a acessibilidade rodaram à parte, em 98 páginas cada, e passaram.
 - **Uma falha que não expliquei:** `TestRoboDeAprovacao`, do robô do Telegram, falhou uma vez na última conferência e passou em mais de 430 repetições. O robô recusou como já usado um código que devia
   valer. Não mexi nessa parte. Se alguém reclamar disso, o próximo código, em 30 segundos, resolve.
 - **Não foi testado:** o Apex One, a GPO num domínio de verdade (a linha dela rodou num Windows do GitHub, fora de um domínio) e, num computador inteiro, o agente travado e a versão ruim que volta para a anterior: esses dois só foram simulados.
@@ -94,4 +96,6 @@ proteção do `main`.
 | `4ca9661f` | test(recuperacao): o temporizador do Linux e o motivo que o systemd dá |
 | `45827d07` | fix(mac): reinstalar o agente espera o launchd terminar de descarregar o serviço |
 | `aace7eab` | test(recuperacao): o programa esvaziado conta como sumido, no Linux e no Mac |
+| `8a654c68` | docs: relatório e plano da recuperação do agente |
+| `46063207` | fix(recuperacao): o agente visto de pé por um instante não conta como recuperado, e a parada pedida fica sempre anotada |
 | (este) | docs: relatório, contexto e plano |
