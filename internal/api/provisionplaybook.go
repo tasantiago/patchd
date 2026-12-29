@@ -211,10 +211,10 @@ func init() {
 {{end}}</fieldset>{{if .Later}}</details>{{end}}{{end}}
 {{if .CanTick}}<p class="acoes"><button type="submit" class="sec">Gravar o roteiro</button></p></form>{{end}}</div>{{end}}`))
 
-	template.Must(pages.New("provisionamento-roteiro").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Os passos que só vocês conhecem, para ninguém esquecer nenhum: aparecem em cada ficha, e quem faz marca. O que ficar por fazer sai na conferência da entrega.{{with .Changed}} Alterado em {{.}}.{{end}}</p></div></header>
+	template.Must(pages.New("provisionamento-roteiro").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "roteiro")}}
-{{if .Admin}}<form class="formulario pv-ficha" method="post" action="/painel/provisionamento/roteiro"><div class="card"><h2>Os passos</h2><p class="muted">Um por linha. Comece com <code>Windows:</code> ou <code>Linux:</code> o que só vale para um deles.</p>
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Defina o que conferir em cada ficha. As pendências aparecem na entrega.{{with .Changed}} Alterado em {{.}}.{{end}}</p></div></header>
+{{if .Admin}}<form class="formulario pv-ficha" method="post" action="/painel/provisionamento/roteiro"><div class="card"><h2>Etapas da preparação</h2><p class="muted">Um por linha. Comece com <code>Windows:</code> ou <code>Linux:</code> o que só vale para um deles.</p>
 <div class="pv-campos dois"><div class="campo"><label for="ro-antes">Antes de formatar</label><textarea id="ro-antes" name="antes" rows="8" maxlength="7000" placeholder="Combinar o horário com a pessoa&#10;Conferir a cópia dos arquivos">{{.Before}}</textarea><small class="muted">Só é cobrado do computador que já está no parque: o novo não tem o que guardar.</small></div>
 <div class="campo"><label for="ro-depois">Depois que ele voltar</label><textarea id="ro-depois" name="depois" rows="8" maxlength="7000" placeholder="Windows: pôr no domínio&#10;Entrar com a pessoa e abrir o e-mail&#10;Instalar o certificado digital&#10;Configurar a impressora do andar">{{.After}}</textarea><small class="muted">O que ficar sem marcar aparece na conferência da entrega.</small></div></div></div>
 <div class="card"><h2>O termo de responsabilidade</h2><p class="muted">Sai no relatório de entrega, acima das assinaturas. Em branco, o relatório sai sem ele.</p>
@@ -223,5 +223,5 @@ func init() {
 {{else if or .B.Before .B.After .B.Terms}}<div class="card"><h2>Antes de formatar</h2>{{if .B.Before}}<ul>{{range .B.Before}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="muted">Nenhum passo.</p>{{end}}<h2>Depois que ele voltar</h2>{{if .B.After}}<ul>{{range .B.After}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="muted">Nenhum passo.</p>{{end}}</div>
 {{if .B.Terms}}<div class="card"><h2>O termo de responsabilidade</h2><p class="help-texto">{{.B.Terms}}</p></div>{{end}}
 {{else}}<p class="vazio"><strong>Ninguém escreveu o roteiro ainda</strong>Quem escreve é o administrador do painel.</p>{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }

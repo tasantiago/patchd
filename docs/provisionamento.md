@@ -12,11 +12,10 @@ Para começar a usar, leia primeiro [o passo a passo](provisionamento-passo-a-pa
 
 A página inicial responde a duas perguntas: **onde está cada computador** e **o que fazer com ele agora**.
 
-- **Preparar um computador**: escreva o tombo, a série ou o nome. O leitor de código de barras da bancada serve: ele escreve e continua sozinho.
-- **As quatro etapas**, com quantos há em cada uma: *falta autorizar*, *pode formatar*, *instalando*, *conferir e entregar*. Clique numa para ver só os dela. Com
-  mais de um computador, aparece ali o atalho para fazer vários de uma vez.
-- **Em andamento**: uma linha por computador, com o caminho dele em cinco traços, para onde vai e **um botão, o do próximo passo**, conforme o que a sua conta pode
-  fazer. O que pede atenção vem primeiro, em destaque.
+- Para **preparar um computador**, escreva o tombo, a série ou o nome na busca. Também é possível usar o leitor de código de barras da bancada.
+- Escolha uma das **quatro etapas** para filtrar a fila. As cores acompanham as colunas da **Bancada**. Use **Ver todos** para limpar o filtro.
+- A barra acima da lista reúne as ações disponíveis para sua conta. Ao filtrar, ficam apenas as ações da etapa selecionada.
+- **Em andamento** mostra o caminho de cada computador em cinco traços, o destino e o próximo passo. Os avisos aparecem primeiro.
 - **A ficha** de cada computador tem o caminho inteiro no alto, com quem fez e quando, e **um cartão só, com o que fazer agora**: ele começa dizendo de quem é a vez
   (a sua, a do técnico, a de quem autoriza, a de quem entrega, ou só esperar). O resumo e a história ficam ao lado; cancelar, desfazer a autorização e apontar o
   computador à mão ficam em *Se algo mudou*. Os passos do roteiro que são para depois da volta aparecem recolhidos até ele voltar.
@@ -25,7 +24,7 @@ A página inicial responde a duas perguntas: **onde está cada computador** e **
 ## 1. As imagens
 
 **Provisionamento › Imagens** é a lista do que vocês usam para instalar: a ISO do Windows, a do Ubuntu, a imagem pronta do
-Clonezilla. Quem cadastra é o administrador; todos veem.
+Clonezilla. Todos podem consultar as imagens. O administrador pode cadastrar uma imagem ou selecionar **Editar** no cartão dela.
 
 | Campo | Para quê |
 |---|---|
@@ -171,9 +170,9 @@ Um computador só é trocado por uma ficha aberta de cada vez.
 
 ### Vários de uma vez
 
-**Vários, por planilha** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
-na ordem que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
-mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
+Em **Preparar vários**, cole até 200 linhas com os títulos das colunas (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo, em qualquer ordem)
+ou escreva um computador por linha. Basta informar o tombo, a série ou o nome. O PatchD completa o que encontrar no parque e no patrimônio.
+Em **Dados em comum**, defina os valores compartilhados. Selecione **Conferir lista** para revisar os avisos antes de abrir as fichas válidas.
 
 **Autorizar vários**, do administrador, libera juntos os computadores **sem aviso nenhum** (os novos, em geral): marque, e escreva quantos marcou. O que tem
 algum aviso continua sendo autorizado um a um, na página dele, depois de lido.

@@ -283,16 +283,16 @@ func (a *api) provisionHistoryCSV(w http.ResponseWriter, r *http.Request) {
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-historico").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">As formatações das fichas, e também as que ninguém registrou: o patchd percebe quando o mesmo equipamento volta com outra instalação. <a href="/painel/provisionamento/resultados">Que imagem deu certo em que modelo</a></p></div></header>
+	template.Must(pages.New("provisionamento-historico").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "historico")}}
-<form class="busca" method="get" action="/painel/provisionamento/historico"><label class="sr" for="ph-q">Procurar</label><input type="search" id="ph-q" name="q" value="{{.H.Q}}" maxlength="120" placeholder="Tombo, série, nome, setor ou imagem">
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Consulte as formatações com ficha e as reinstalações identificadas pelo patchd sem ficha. <a href="/painel/provisionamento/resultados">Que imagem deu certo em que modelo</a></p></div></header>
+<div class="card pv-historico"><form class="busca" method="get" action="/painel/provisionamento/historico"><label class="sr" for="ph-q">Procurar</label><input type="search" id="ph-q" name="q" value="{{.H.Q}}" maxlength="120" placeholder="Tombo, série, nome, setor ou imagem">
 <label class="sr" for="ph-como">Quais</label><select id="ph-como" name="como"><option value="">Todas</option><option value="ficha"{{if eq .H.How "ficha"}} selected{{end}}>Com ficha</option><option value="fora"{{if eq .H.How "fora"}} selected{{end}}>Sem ficha</option></select>
-<label class="sr" for="ph-dias">Quando</label><select id="ph-dias" name="dias">{{$d := .H.Days}}{{range .Days}}<option value="{{.Days}}"{{if eq .Days $d}} selected{{end}}>{{.Label}}</option>{{end}}</select><button type="submit">Procurar</button></form>
+<label class="sr" for="ph-dias">Quando</label><select id="ph-dias" name="dias">{{$d := .H.Days}}{{range .Days}}<option value="{{.Days}}"{{if eq .Days $d}} selected{{end}}>{{.Label}}</option>{{end}}</select><button type="submit">Procurar</button></form></div>
 {{if .Again}}<p class="aviso atencao"><b>Formatados três vezes ou mais:</b> {{range $i, $x := .Again}}{{if $i}}, {{end}}<a href="{{$x.Href}}">{{$x.Name}}</a> ({{$x.N}}){{end}}. Formatar pode não estar resolvendo o problema deles.</p>{{end}}
 <div class="card"><div class="card-cab"><h2>{{.Total}} {{if eq .Total 1}}formatação{{else}}formatações{{end}}</h2><span class="muted">{{if .Outside}}{{.Outside}} sem ficha{{end}}</span>{{if .Rows}}<a class="btn sec" href="{{.CSV}}">Baixar planilha</a>{{end}}</div>
 {{if .Rows}}<ul class="pv-lista hi-lista">{{range .Rows}}<li class="pv-item"><div class="hi-quando"><span>{{.When}}</span>{{if .By}}<small class="muted">autorizada por {{.By}}</small>{{end}}</div><div class="pv-quem"><a href="{{.Href}}">{{.Name}}</a><small class="muted">{{if .Tombo}}tombo {{.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></div><div class="hi-que">{{if .Outside}}<span class="nivel-pill">sem ficha</span>{{else}}<span>{{.Image}}</span>{{end}}{{if .Before}}<small class="muted">antes {{.Before}}</small>{{end}}{{if .After}}<small class="muted">agora {{.After}}</small>{{end}}</div><div class="pv-para">{{if .Place}}<span>{{.Place}}</span>{{else}}<span class="muted">sem destino na ficha</span>{{end}}</div></li>{{end}}</ul>
 {{if .Shown}}<p class="muted">{{.Shown}}{{if .Prev}} · <a href="{{.Prev}}">Anteriores</a>{{end}}{{if .Next}} · <a href="{{.Next}}">Próximas</a>{{end}}</p>{{end}}
 {{else}}<p class="vazio"><strong>{{if .Filtered}}Nenhuma formatação com esse filtro{{else}}Nenhuma formatação conhecida{{end}}</strong>{{if not .Filtered}}Elas aparecem quando um equipamento do parque volta com o sistema reinstalado.{{end}}</p>{{end}}</div>
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }

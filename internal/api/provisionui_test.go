@@ -62,7 +62,23 @@ func TestProvisionamentoInicio(t *testing.T) {
 	if linha(b, "PC-1001") != "" || linha(b, "PC-1004") == "" || !strings.Contains(b, "Ver todos") || !strings.Contains(b, `<h2>Pode formatar <span class="muted">(2)`) {
 		t.Error("o filtro")
 	}
-	n.tem("etapa vazia", n.ver(sessaoAdmin, inicio+"?etapa=entregar"), "Nenhum computador nesta etapa")
+	// As ações em lote ficam na barra da fila, respeitando a etapa escolhida.
+	const autorizar = `href="/painel/provisionamento/autorizar"`
+	const pendrive = `href="/painel/provisionamento/pendrive"`
+	n.tem("formatação", b, pendrive)
+	if strings.Contains(b, autorizar) {
+		t.Error("ofereceu autorização na etapa de formatação")
+	}
+	b = n.ver(sessaoAdmin, inicio+"?etapa=autorizar")
+	n.tem("autorização", b, autorizar)
+	if strings.Contains(b, pendrive) {
+		t.Error("ofereceu pen drive na etapa de autorização")
+	}
+	b = n.ver(sessaoAdmin, inicio+"?etapa=entregar")
+	n.tem("etapa vazia", b, "Nenhum computador nesta etapa")
+	if strings.Contains(b, autorizar) || strings.Contains(b, pendrive) {
+		t.Error("ofereceu ações de outras etapas na entrega")
+	}
 	if linha(n.ver(sessaoAdmin, inicio+"?etapa=<x>"), "PC-1001") == "" {
 		t.Error("uma etapa inventada esconde os computadores")
 	}
@@ -261,11 +277,11 @@ func TestEntregaDizOQueFalta(t *testing.T) {
 	nova := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000003", uuidA, "ABC1200", "PC-041200")
 	n.inventario(nova, "Windows 11 Pro", "PC-041200", "ABC1200")
 	b := n.ver(sessaoN1, p+"/entrega")
-	n.tem("a tela", b, "Antes de entregar", "itens não estão conformes", `href="#roteiro">Marcar os passos</a>`, `/painel/maquinas/`+nova.id+`?aba=seguranca">Ver a segurança</a>`, `class="pv-conformes"`, "com o termo e o lugar das assinaturas", `name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="Rui Lima"`)
+	n.tem("a tela", b, `href="#registrar"`, `class="abas pv-abas"`, "Antes de entregar", "itens não estão conformes", `href="#roteiro">Marcar os passos</a>`, `/painel/maquinas/`+nova.id+`?aba=seguranca">Ver a segurança</a>`, `class="pv-conformes"`, "com o termo e o lugar das assinaturas", `name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="Rui Lima"`)
 	if i, j := strings.Index(b, "<b>Roteiro da casa</b>"), strings.Index(b, "<b>Nome na rede</b>"); i < 0 || j < 0 || i > j {
 		t.Error("o que falta não vem antes do que está conforme")
 	}
-	if b := n.ver(sessaoTeste, p+"/entrega"); strings.Contains(b, "Marcar os passos</a>") || strings.Contains(b, `id="registrar"`) {
+	if b := n.ver(sessaoTeste, p+"/entrega"); strings.Contains(b, "Marcar os passos</a>") || strings.Contains(b, `id="registrar"`) || strings.Contains(b, `href="#registrar"`) {
 		t.Error("a leitura vê o que não pode fazer")
 	}
 	// Recusada (sem o ciente), nada do que foi escrito se perde.
@@ -291,13 +307,13 @@ func TestImagensEmCartoes(t *testing.T) {
 	n.tem("a primeira", n.ver(sessaoAdmin, pag), `class="formulario pv-ficha im-form"`, `value="windows" required checked>`)
 	n.manda(sessaoAdmin, pag, imagemWindows())
 	b := n.ver(sessaoAdmin, pag)
-	if n.tem("a lista", b, "im-cartoes", `href="/painel/imagens?nova=1"`, "nenhuma ficha ainda"); strings.Contains(b, "im-form") {
+	if n.tem("a lista", b, "im-cartoes", `aria-label="Editar Windows 11 Pro 25H2"`, `href="/painel/imagens?nova=1"`, "nenhuma ficha ainda"); strings.Contains(b, "im-form") {
 		t.Error("o formulário aparece junto da lista")
 	}
 	if b := n.ver(sessaoAdmin, pag+"?nova=1"); !strings.Contains(b, "im-form") || strings.Contains(b, "im-cartoes") {
 		t.Error("cadastrar outra")
 	}
-	if b := n.ver(sessaoN1, pag+"?nova=1"); strings.Contains(b, "im-form") || strings.Contains(b, "nova=1") || !strings.Contains(b, "im-cartoes") {
+	if b := n.ver(sessaoN1, pag+"?nova=1"); strings.Contains(b, "im-form") || strings.Contains(b, "nova=1") || strings.Contains(b, `aria-label="Editar `) || !strings.Contains(b, "im-cartoes") {
 		t.Error("quem não é administrador vê o formulário, ou perde a lista")
 	}
 }

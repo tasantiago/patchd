@@ -615,9 +615,10 @@ func (a *api) deliverOrder(ctx context.Context, o provision.Order, x delivered) 
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-entrega").Parse(`{{template "topo" .}}<div class="visita folha-f entrega">
+	template.Must(pages.New("provisionamento-entrega").Parse(`{{template "topo" .}}<div class="pv-area visita folha-f entrega">
+<div class="so-tela">{{template "pv-abas" (abasProvisionamento "inicio")}}</div>
 <header class="pv-cab">{{template "pv-sistema" .Linux}}<div class="maq-id"><h1>Entrega de computador <span class="pv-de">{{.D.Name}}</span></h1>
-<p class="muted">Ficha nº {{.Row.ID}} · {{if .Delivered}}entregue em {{.When}} por {{.D.By}}, a {{.D.To}}{{else}}conferido em {{.When}}, ainda não entregue{{end}}</p></div><div class="maq-acoes so-tela"><a class="btn" href="{{.Row.Href}}">Ficha</a></div></header>
+<p class="muted">Ficha nº {{.Row.ID}} · {{if .Delivered}}entregue em {{.When}} por {{.D.By}}, a {{.D.To}}{{else}}conferido em {{.When}}, ainda não entregue{{end}}</p></div><div class="maq-acoes so-tela"><a class="btn" href="{{.Row.Href}}">Voltar à ficha</a>{{if and .Support (not .Delivered)}}<a class="btn" href="#registrar">Ir para o registro</a>{{end}}</div></header>
 <div class="so-tela">{{template "pv-trilha" .Trail}}</div>
 <div class="pv-duas"><div class="pv-principal-col">
 <div class="card{{if not .Delivered}} pv-agora{{if .Pending}} pv-atencao{{end}}{{end}}" id="conferencia">{{if not .Delivered}}<p class="pv-vez so-tela">{{if .Pending}}Antes de entregar{{else}}Pode entregar{{end}}</p>{{end}}<div class="pv-titulo"><h2>{{if .Pending}}{{.Pending}} {{if eq .Pending 1}}item não está conforme{{else}}itens não estão conformes{{end}}{{else}}Tudo conforme{{end}}</h2></div>
