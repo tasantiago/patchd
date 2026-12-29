@@ -73,5 +73,5 @@ conferidas no navegador, no computador e no celular, com nomes longos e acessibi
 Em máquina virtual, do pen drive ao computador registrado: a imagem capturada, a imagem que veio com o agente dentro por
 engano (a identidade dele saiu), um pen drive para vários e o disco escolhido na tela.
 
-A parada na BIOS: no Linux, até a tela, numa máquina virtual; no Windows, com o comando de verdade em dois computadores do CI, conferindo que o recado entra na placa e sai quando
-alguém cancela.
+A parada na BIOS, no Windows e no Linux: o pedido no painel, o aviso na tela, o computador parado na BIOS e a volta ao sistema. O cancelamento foi conferido com o comando de verdade
+em dois Windows do CI: o recado sai da placa.
