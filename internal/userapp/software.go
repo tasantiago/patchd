@@ -146,7 +146,6 @@ padding:1.25rem;background:#fff;border:1px solid var(--borda);border-radius:var(
 .aba-loja #sugerir{background:#f0f5ff}
 .aba-loja #sugerir p{max-width:72ch}
 .aba-loja #sugerir form{max-width:100%}
-.aba-espaco .espaco{height:1.45rem}.aba-espaco .confirma{margin-top:1rem;padding:1rem;background:#fff6e0;border-radius:10px}
 .aba-impressoras .lista form{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
 .aba-impressoras .lista>li>div{flex:1}
 @media(max-width:700px){

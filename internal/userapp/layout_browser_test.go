@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/myspace"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -44,6 +47,14 @@ func TestLayoutDaCentralNoNavegador(t *testing.T) {
 	a.Solve, a.Printers = &SolveTools{}, &impressorasFalsas{}
 	a.Space, _ = contaDeMentira(t)
 	report := a.Space.Scan(t.Context())
+	// Nomes compridos tanto nas cinco primeiras linhas quanto nas listas expandidas.
+	for i := range 6 {
+		dir := fmt.Sprintf("Projeto-%d-%s", i, longo)
+		rel := filepath.Join(dir, "Fotos & vídeos", longo+".zip")
+		size := int64(600-i*50) << 20
+		report.Places = append(report.Places, myspace.Place{Name: dir, Bytes: size})
+		report.Files = append(report.Files, myspace.File{Path: filepath.Join(a.Space.Home, rel), Rel: rel, Bytes: size, At: now})
+	}
 	a.space.report = &report
 	call := a.Call
 	a.Call = func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
@@ -76,8 +87,11 @@ func TestLayoutDaCentralNoNavegador(t *testing.T) {
 	}
 	paginas := map[string]string{}
 	for _, aba := range []string{"protecao", "atualizacoes", "loja", "loja&confirmar=exemplo", "loja&busca=nenhum", "pedidos", "reinicio",
-		"computador", "espaco", "impressoras", "resolver", "ajuda", "guias&guia=1", "sistemas"} {
+		"computador", "espaco", "espaco&confirmar=lixeira", "impressoras", "resolver", "ajuda", "guias&guia=1", "sistemas"} {
 		paginas[aba] = ler(a, "?aba="+aba)
+		if strings.HasPrefix(aba, "espaco") && strings.Contains(paginas[aba], a.Space.Home) {
+			t.Fatalf("%s: o caminho completo da conta aparece no HTML", aba)
+		}
 	}
 	catalogoLinux := lojaDeTeste(0)
 	catalogoLinux.Catalog.Dark = true
