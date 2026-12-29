@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,4 +157,36 @@ func TestBIOSLotePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	testarBIOSLote(t, NewPostgres(pool))
+}
+
+// Uma lista longa de nomes não pode rodar a expressão regular em cada configuração do parque: com 3.500 computadores, a página dos iguais levava um minuto e meio. Aqui, 400
+// computadores: a consulta certa leva uma fração de segundo, e a errada, mais de dez.
+func TestConfiguracoesDoParqueComMuitosNomes(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(t.Context(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	const nomes, pedidos = 150, 100
+	settings := make([]protocol.BIOSSetting, nomes)
+	var alt []string
+	for i := range settings {
+		settings[i] = protocol.BIOSSetting{Name: fmt.Sprintf("Configuracao numero %d da placa", i), Kind: protocol.BIOSKindEnum, Value: "Enable", Possible: []string{"Disable", "Enable"}}
+		if i < pedidos {
+			alt = append(alt, fmt.Sprintf("configuracaonumero%ddaplaca", i))
+		}
+	}
+	for m := range 400 {
+		id := fmt.Sprintf("muitos-%04d", m)
+		if _, err := st.SaveInventory(t.Context(), id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: protocol.OSInfo{Family: "windows", Hostname: id},
+			Hardware: &protocol.Hardware{Firmware: &protocol.Firmware{Interface: "hp", Settings: settings}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	got, err := st.BIOSFleetSettings(ctx, "^("+strings.Join(alt, "|")+")$", " -_/\\\t().,:")
+	if err != nil || len(got) != 400 || len(got["muitos-0000"].Settings) != pedidos || got["muitos-0399"].Settings[0].Name != settings[0].Name {
+		t.Fatalf("%d computadores, %d configurações, %v", len(got), len(got["muitos-0000"].Settings), err)
+	}
 }
