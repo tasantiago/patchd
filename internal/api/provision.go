@@ -50,6 +50,8 @@ type stageView struct {
 	Text, When         string
 	Bad, Quiet, Copied bool
 	Again              bool // ele está parado, à espera de alguém liberar
+	Failed             bool // o instalador parou com erro; o disco pode estar pela metade
+	Why                string
 }
 
 // provisionClass: a cor do estado.
@@ -862,6 +864,8 @@ type provisionView struct {
 	Path         []pathStep
 	Linux        bool
 	Again        bool   // o pen drive ia apagar de novo, ou outro disco, e espera alguém liberar
+	Failed       bool   // com Again: o instalador parou com erro depois de apagar
+	Touched      bool   // cancelada: o disco pode ter sido tocado
 	DiskSeen     string // com Again: o disco que ele encontrou, quando não é o esperado
 	DiskKnown    string // e os que se conheciam
 	ImageOld     bool   // a imagem já tem uma versão mais nova que a autorizada
@@ -960,9 +964,10 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	v.Authorized = (o.State == provision.Authorized || o.State == provision.Installing) && !v.Edit
 	if o.StageAt != nil && v.Authorized {
 		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted, Again: provision.Held(o.Stage),
-			Quiet: a.provisionQuiet(o), Copied: o.Stage == provision.StageCopied}
+			Quiet: a.provisionQuiet(o), Copied: o.Stage == provision.StageCopied, Failed: o.Stage == provision.StageFailed}
 	}
-	if v.Again = provision.Held(o.Stage) && o.MayFormat(a.now()); v.Again {
+	v.Failed = o.Stage == provision.StageFailed && o.WipeAt != nil
+	if v.Again = (provision.Held(o.Stage) || v.Failed) && o.MayFormat(a.now()); v.Again {
 		_, v.ConfirmLabel = confirmText(o)
 		if o.Stage == provision.StageDisk && o.DiskSeen != nil {
 			v.DiskSeen, v.DiskKnown = cmp.Or(o.DiskSeen.String(), "o pen drive não soube dizer"), diskNames(o.Disks)
@@ -993,6 +998,15 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.internalError(w, r, "ler a história da ficha", err)
 		return
+	}
+	if o.State == provision.Canceled {
+		v.Touched = provision.Touched(events)
+	}
+	for _, ev := range slices.Backward(events) {
+		if v.Stage != nil && v.Stage.Failed && ev.Kind == provision.EventStage+provision.StageFailed {
+			v.Stage.Why = ev.Detail
+			break
+		}
 	}
 	for _, ev := range events {
 		v.Events = append(v.Events, provisionEventRow{a.stamp(ev.At), provision.EventLabel(ev.Kind), ev.Detail, cmp.Or(ev.By, "patchd")})
@@ -1324,16 +1338,17 @@ func init() {
 <p class="muted">{{.Row.ImageName}}{{with .Row.Place}} · {{.}}{{end}}{{with .Row.Person}} · {{.}}{{end}}</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas?ficha={{.Row.ID}}">Etiqueta</a>{{end}}{{if and .Support .Open}}<a class="btn" href="{{.Row.Href}}/simular">Simular o pen drive</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
 {{template "pv-trilha" .Path}}
 <div class="pv-duas"><div class="pv-principal-col">
-{{if not .Open}}<div class="card pv-agora" id="encerrada"><p class="pv-vez">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}</p>{{with .Row.CloseNote}}<p>{{.}}</p>{{end}}{{if .Report}}<p class="acoes"><a class="btn pv-principal" href="{{.Report}}">Relatório de entrega</a></p>{{end}}</div>{{end}}
-{{if .Again}}<div class="card pv-agora pv-atencao" id="liberar"><p class="pv-vez">Alguém precisa ver</p><div class="pv-titulo"><h2>{{if .DiskSeen}}O disco não é o que se esperava{{else}}O pen drive ia apagar o computador outra vez{{end}}</h2></div>
+{{if not .Open}}<div class="card pv-agora" id="encerrada"><p class="pv-vez">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}</p>{{with .Row.CloseNote}}<p>{{.}}</p>{{end}}{{if eq .Row.State "cancelada"}}<p class="aviso {{if .Touched}}atencao{{else}}ok{{end}}" id="disco-cancelado">{{if .Touched}}A instalação já tinha começado: o disco pode ter ficado pela metade. Antes de usar o computador, confira se ele liga.{{else}}Nenhum sinal de que a instalação tenha começado: até onde o patchd sabe, o disco ficou como estava.{{end}}</p>{{end}}{{if .Report}}<p class="acoes"><a class="btn pv-principal" href="{{.Report}}">Relatório de entrega</a></p>{{end}}</div>{{end}}
+{{if .Again}}<div class="card pv-agora pv-atencao" id="liberar"><p class="pv-vez">Alguém precisa ver</p><div class="pv-titulo"><h2>{{if .DiskSeen}}O disco não é o que se esperava{{else if .Failed}}O instalador parou com erro{{else}}O pen drive ia apagar o computador outra vez{{end}}</h2></div>
 {{if .DiskSeen}}<p>O pen drive parou, e nada foi apagado. Ele encontrou: <b>{{.DiskSeen}}</b>.{{with .DiskKnown}} O patchd conhecia neste computador: <b>{{.}}</b>.{{end}}</p>
 <p>Se o disco foi trocado de propósito, e não há nada nele para guardar, libere. Se ninguém trocou, confira se é mesmo o computador desta ficha.</p>
+{{else if .Failed}}<p>O disco pode estar pela metade: o computador não liga até a instalação terminar. Resolva o que o instalador diz abaixo e libere: o mesmo pen drive começa de novo.</p>
 {{else}}<p>Ele parou, e o disco ficou como estava. Quase sempre é o pen drive esquecido no computador: <b>tire-o e ligue de novo</b>. Se a instalação foi interrompida, ou se é para refazer, libere.</p>{{end}}
 {{if .Support}}<form class="formulario separado" method="post" action="{{.Row.Href}}/liberar"><div class="campo"><label for="pv-libera">Para apagar {{if .DiskSeen}}este disco{{else}}e instalar de novo{{end}}, escreva o {{.ConfirmLabel}} do computador</label><input type="text" id="pv-libera" name="confirma" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="120" required></div>
 <p class="acoes"><button class="perigo" type="submit">Liberar para apagar {{if .DiskSeen}}este disco{{else}}outra vez{{end}}</button></p></form>{{end}}</div>{{end}}
-{{if .Authorized}}<div class="card pv-agora{{with .Stage}}{{if or .Bad .Quiet .Again}} pv-atencao{{end}}{{end}}" id="formatar"><p class="pv-vez">{{if .Stage}}{{if or .Stage.Bad .Stage.Again}}Alguém precisa ver{{else if .Stage.Quiet}}Alguém precisa ver{{else}}É só esperar{{end}}{{else}}É a vez do técnico{{end}}</p><div class="pv-titulo"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>
+{{if .Authorized}}<div class="card pv-agora{{with .Stage}}{{if or .Bad .Quiet .Again .Failed}} pv-atencao{{end}}{{end}}" id="formatar"><p class="pv-vez">{{if .Stage}}{{if or .Stage.Bad .Stage.Again .Stage.Failed}}Alguém precisa ver{{else if .Stage.Quiet}}Alguém precisa ver{{else}}É só esperar{{end}}{{else}}É a vez do técnico{{end}}</p><div class="pv-titulo"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>
 {{if .ImageRetired}}<p class="aviso atencao">A imagem saiu de uso depois da autorização. Se não é para instalá-la, desfaça a autorização e escolha outra.</p>{{else if .ImageOld}}<p class="aviso atencao" id="imagem-mudou">A imagem mudou depois da autorização. Esta ficha continua com a revisão {{.Row.ImageRevision}}; para usar a {{.Row.ImageLatest}}, desfaça a autorização e autorize de novo.</p>{{end}}
-{{with .Stage}}<p class="aviso {{if or .Bad .Quiet .Again}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Again}} Desta vez, nada foi apagado.{{else if .Bad}} Nada foi apagado: veja a história.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
+{{with .Stage}}<p class="aviso {{if or .Bad .Quiet .Again .Failed}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Failed}} O disco pode estar pela metade.{{with .Why}} O que ele escreveu: <span class="pv-caminho">{{.}}</span>{{end}}{{else if .Again}} Desta vez, nada foi apagado.{{else if .Bad}} Nada foi apagado: veja a história.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
 {{if and .Stage (not .Stage.Bad)}}<details class="pv-mais"><summary>Os passos e o pen drive, outra vez</summary>{{template "pv-formatar" .}}</details>{{else}}{{template "pv-formatar" .}}{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card{{if $.Open}} pv-agora{{end}}" id="volta">{{if $.Open}}<p class="pv-vez">É a vez de quem entrega</p>{{end}}<div class="pv-titulo"><h2>O computador voltou</h2><span class="muted">{{.When}}</span></div>
 {{if .Notes}}<ul class="pv-checks">{{range .Notes}}<li class="n-{{.Level}}">{{template "pv-nivel" .Level}}<span><b>{{.Label}}</b> {{.Text}}</span></li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>

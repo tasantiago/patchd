@@ -42,18 +42,49 @@ A=$(dirname "$0")
 CA=; [ -s "$A/ca.crt" ] && CA=$A/ca.crt
 S=$(echo "$2" | tr -cd 'A-Za-z0-9._ -' | tr ' ' '+') # o wget nao codifica o que envia
 W=nao; [ "$3" = apaga ] && W=sim
+M=; [ -n "$MOTIVO" ] && M=$(echo "$MOTIVO" | tr '\n\t' '; ' | tr -cd 'A-Za-z0-9._:/;, -' | cut -c1-400)
 P=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 mais() { echo "$1" | tr ' ' '+'; } # o wget nao codifica o que envia
 for i in 1 2 3; do
   if command -v curl >/dev/null 2>&1; then
-    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" --data-urlencode "apaga=$W" --data-urlencode "partida=$P" --data-urlencode "disco=$D_ID" --data-urlencode "modelo=$D_MODELO" --data-urlencode "tamanho=$D_BYTES" --data-urlencode "vazio=$D_VAZIO" '{{SINAL}}' 2>/dev/null)
+    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" --data-urlencode "apaga=$W" --data-urlencode "partida=$P" --data-urlencode "disco=$D_ID" --data-urlencode "modelo=$D_MODELO" --data-urlencode "tamanho=$D_BYTES" --data-urlencode "vazio=$D_VAZIO" --data-urlencode "motivo=$M" '{{SINAL}}' 2>/dev/null)
   else
-    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S&apaga=$W&partida=$P&disco=$(mais "$D_ID")&modelo=$(mais "$D_MODELO")&tamanho=$D_BYTES&vazio=$D_VAZIO" '{{SINAL}}' 2>/dev/null)
+    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S&apaga=$W&partida=$P&disco=$(mais "$D_ID")&modelo=$(mais "$D_MODELO")&tamanho=$D_BYTES&vazio=$D_VAZIO&motivo=$(mais "$M")" '{{SINAL}}' 2>/dev/null)
   fi
   [ -n "$R" ] && { echo "$R"; exit 0; }
   sleep 4
 done
 exit 0
+`
+
+// failScript roda quando o instalador para com erro: conta ao patchd as últimas linhas que ele escreveu sobre isso. O que fala de senha ou de token fica de fora.
+const failScript = `#!/bin/sh
+# O instalador parou com erro: conta ao patchd o que ele escreveu, sem nada que fale de senha.
+A=$(dirname "$0")
+MOTIVO=$1
+for f in /var/log/installer/curtin-install.log /var/log/installer/subiquity-server-debug.log /tmp/anaconda.log /tmp/packaging.log /tmp/storage.log /tmp/program.log /var/log/syslog; do
+  [ -s "$f" ] || continue
+  L=$(tail -n 400 "$f" 2>/dev/null | grep -i -e error -e fail -e fatal -e 'no space' -e 'not found' | grep -v -i -e passw -e senha -e token -e secret -e crypt -e authoriz -e '[$][0-9y]' -e patchd_ | tail -n 2 | cut -c1-180)
+  [ -n "$L" ] && MOTIVO="$MOTIVO
+$L"
+done
+export MOTIVO
+sh "$A/sinal.sh" falhou "$(cat /sys/class/dmi/id/product_serial 2>/dev/null)" >/dev/null
+exit 0
+`
+
+// watchScript é o do Debian, que não chama ninguém quando falha: o menu dele escreve no registro, e daqui se lê. Termina sozinho com o instalador.
+const watchScript = `#!/bin/sh
+# O instalador do Debian nao avisa quando um passo falha: o menu dele escreve no registro, e daqui se le.
+A=$(dirname "$0"); N=0
+while sleep 20; do
+  L=$(grep 'main-menu.*failed with error code' /var/log/syslog 2>/dev/null | tail -n 1)
+  [ -n "$L" ] || continue
+  # O passo que o proprio menu refaz e da certo nao interessa: so se conta o que continua sendo o ultimo dois minutos depois.
+  [ "$L" = "$ANTES" ] || { ANTES=$L; N=0; continue; }
+  N=$((N + 1)); [ $N = 6 ] || continue
+  [ -e /target/usr/lib/patchd-primeira-partida ] || sh "$A/falhou.sh" "passo${L##*Configuring}"
+done
 `
 
 // stopScript: ler a série e parar com um aviso, no sh de cada instalador.
@@ -146,11 +177,12 @@ const firstDir = "/usr/lib/patchd-primeira-partida"
 const agentScript = `#!/bin/sh
 # Deixa o agente pronto para se instalar na primeira partida do sistema novo. $1: onde ele esta montado; $2: o nome na rede.
 A=$(dirname "$0"); R=$1; D=` + firstDir + `
-[ -d "$R/etc/systemd/system" ] || { echo "patchd: nao achei o sistema novo em $R"; exit 1; }
-mkdir -p "$R$D" && chmod 0700 "$R$D" || exit 1
-cp "$A/agente.{{FORMATO}}" "$R$D/agente.{{FORMATO}}" && chmod 0600 "$R$D/agente.{{FORMATO}}" || exit 1
-cp "$A/primeira-partida.sh" "$R$D/instalar.sh" && chmod 0755 "$R$D/instalar.sh" || exit 1
-cp "$A/primeira-partida.service" "$R/etc/systemd/system/patchd-primeira-partida.service" && chmod 0644 "$R/etc/systemd/system/patchd-primeira-partida.service" || exit 1
+erro() { echo "patchd: $1"; sh "$A/falhou.sh" "agente: $1"; exit 1; }
+[ -d "$R/etc/systemd/system" ] || erro "nao achei o sistema novo em $R"
+mkdir -p "$R$D" && chmod 0700 "$R$D" || erro "nao deu para gravar no sistema novo"
+cp "$A/agente.{{FORMATO}}" "$R$D/agente.{{FORMATO}}" && chmod 0600 "$R$D/agente.{{FORMATO}}" || erro "nao deu para copiar o agente"
+cp "$A/primeira-partida.sh" "$R$D/instalar.sh" && chmod 0755 "$R$D/instalar.sh" || erro "nao deu para copiar a primeira partida"
+cp "$A/primeira-partida.service" "$R/etc/systemd/system/patchd-primeira-partida.service" && chmod 0644 "$R/etc/systemd/system/patchd-primeira-partida.service" || erro "nao deu para copiar a unidade da primeira partida"
 mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
 ln -sf /etc/systemd/system/patchd-primeira-partida.service "$R/etc/systemd/system/multi-user.target.wants/patchd-primeira-partida.service"
 [ -s "$R/etc/hostname" ] || echo "$2" > "$R/etc/hostname"
@@ -301,7 +333,7 @@ func (k Kit) files() ([]file, error) {
 	}
 	stop := strings.ReplaceAll(stopScript, "{{CONFIRA}}", fmt.Sprintf("confira a ficha %d", k.Order))
 	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
-	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)},
+	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)}, {folder + "/falhou.sh", failScript},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
 	if k.Signal != "" {
 		if !safeInShell(k.Signal) {
@@ -318,7 +350,7 @@ func (k Kit) files() ([]file, error) {
 	case Kickstart:
 		files = append(files, file{"ks.cfg", k.Answer.kickstart()})
 	case Debian:
-		files = append(files, file{"preseed.cfg", k.Answer.debian()}, file{"boot/grub/grub.cfg", k.Answer.debianMenu(k.Arch)})
+		files = append(files, file{folder + "/vigia.sh", watchScript}, file{"preseed.cfg", k.Answer.debian()}, file{"boot/grub/grub.cfg", k.Answer.debianMenu(k.Arch)})
 	}
 	return files, nil
 }

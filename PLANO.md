@@ -690,8 +690,8 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 
 - [x] MP4 O catálogo: produto, versão e instalador combinando; o que não foi provado aparece como experimental (A11, G06, T09)
 - [x] MP5 O contrato dos instaladores e a simulação: ver tudo o que vai no pen drive, sem gerar token nem senha (A08, A10, T01)
-- [~] MP6 A instalação que falha avisa, com o que o instalador escreveu (D04, D06, UBU03, RHL04)
-- [ ] MP7 Ler a mídia em vez de perguntar: `.wim` e ISO (A05, T11)
+- [x] MP6 A instalação que falha avisa, com o que o instalador escreveu (D04, D06, UBU03, RHL04)
+- [~] MP7 Ler a mídia em vez de perguntar: `.wim` e ISO (A05, T11)
 - [ ] MP8 De onde vêm os pacotes: o espelho da casa, sem desligar a assinatura (A13, RHL03, T14)
 - [ ] MP9 A API, com OpenAPI: plataformas, prévia, fichas e histórico
 

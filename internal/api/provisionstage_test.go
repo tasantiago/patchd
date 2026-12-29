@@ -279,3 +279,66 @@ func TestPenDriveComOutroDisco(t *testing.T) {
 		t.Errorf("liberou um disco, e outro passou: %q", s)
 	}
 }
+
+// O instalador que para com erro: a ficha, a bancada e o canal dizem, com o que ele escreveu e sem o que pareça senha; o pen drive de apagar é liberado dali, e
+// cancelar depois disso diz que o disco pode ter ficado pela metade.
+func TestInstaladorParouComErro(t *testing.T) {
+	ctx := context.Background()
+	defer api.SetTelegramResultsEvery(0)()
+	const canal = "@alertas_exemplo"
+	r := novoRoboNoCanal(t, canal)
+	n := navegador{t, r.h}
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := r.st.CreateProvisionToken(ctx, 1, hash, "ficha 1", time.Now().Add(48*time.Hour), 3); err != nil {
+		t.Fatal(err)
+	}
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"1"}, "ciente": {"sim"}})
+	manda := func(f url.Values) string {
+		t.Helper()
+		req := httptest.NewRequest("POST", provision.StagePath, strings.NewReader(f.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("sinal: %d", w.Code)
+		}
+		return strings.TrimSpace(w.Body.String())
+	}
+	comeca := url.Values{"etapa": {provision.StageStarted}, "serie": {"ABC1200"}, "apaga": {"sim"}, "partida": {"11111111-2222-4333-8444-555555555555"}}
+	if s := manda(comeca); s != provision.StageMay {
+		t.Fatalf("começar: %q", s)
+	}
+	r.diz(t, "/ajuda")
+	antes := len(r.todas())
+	manda(url.Values{"etapa": {provision.StageFailed}, "serie": {"ABC1200"}, "motivo": {"mkfs failed: No space left; <b>x</b>; password=Segredo1 ; $6$sal$resumo; patchd_enr_abc" + strings.Repeat(" e", 900)}})
+	r.diz(t, "/ajuda")
+	if novas, _ := doCanal(r.todas()[antes:], canal); len(novas) != 1 || !strings.Contains(tgTexto(novas), "O instalador parou com erro") {
+		t.Errorf("no canal: %s", tgTexto(novas))
+	}
+	b := n.ver(sessaoAdmin, p)
+	n.tem("a ficha", b, "O instalador parou com erro", "mkfs failed: No space left", "&lt;b&gt;x", "pela metade", "Liberar para apagar outra vez")
+	for _, segredo := range []string{"Segredo1", "resumo;", "patchd_enr_abc", "<b>x"} {
+		if strings.Contains(b, segredo) {
+			t.Errorf("a ficha mostra %q", segredo)
+		}
+	}
+	n.tem("a bancada", n.ver(sessaoAdmin, "/painel/provisionamento/bancada"), "o instalador parou com erro")
+	// O mesmo pen drive começa de novo depois de alguém liberar.
+	comeca.Set("partida", "99999999-2222-4333-8444-555555555555")
+	if s := manda(comeca); s != provision.StageMayOnce {
+		t.Errorf("sem liberar: %q", s)
+	}
+	n.manda(sessaoAdmin, p+"/liberar", url.Values{"confirma": {"41200"}})
+	if s := manda(comeca); s != provision.StageMay {
+		t.Errorf("liberada: %q", s)
+	}
+	n.manda(sessaoAdmin, p+"/cancelar", url.Values{"nota": {"não vai mais ser usado aqui"}})
+	n.tem("cancelada no meio", n.ver(sessaoAdmin, p), "A instalação já tinha começado")
+
+	q := n.fichaPronta(url.Values{"tombo": {"41201"}, "serie": {"ABC1201"}, "nome": {"PC-041201"}})
+	n.autoriza(sessaoAdmin, q, url.Values{"confirma": {"41201"}, "prazo": {"1"}, "ciente": {"sim"}})
+	n.manda(sessaoAdmin, q+"/cancelar", url.Values{"nota": {"não vai mais ser formatado"}})
+	n.tem("cancelada antes", n.ver(sessaoAdmin, q), "Nenhum sinal de que a instalação tenha começado")
+}

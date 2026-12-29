@@ -378,6 +378,8 @@ const (
 	StageAgain = "repetida"
 	// Idem, quando o disco não é o que se conhecia no computador, ou não é o que este pen drive já tinha apagado.
 	StageDisk = "outro-disco"
+	// O instalador parou com erro. O disco pode estar pela metade.
+	StageFailed = "falhou"
 
 	EventStage = "etapa:"
 )
@@ -406,7 +408,14 @@ func Held(stage string) bool { return stage == StageAgain || stage == StageDisk 
 
 // Troubled: o pen drive parou, e alguém precisa ver.
 func Troubled(stage string) bool {
-	return Held(stage) || stage == StageWrong || stage == StageHalted
+	return Held(stage) || stage == StageWrong || stage == StageHalted || stage == StageFailed
+}
+
+// Touched: pela história, o disco pode ter sido tocado. Falso: nenhum sinal chegou de que a instalação tenha começado.
+func Touched(events []Event) bool {
+	return slices.ContainsFunc(events, func(e Event) bool {
+		return e.Kind == EventStage+StageStarted || e.Kind == EventStage+StageCopied || e.Kind == EventStage+StageFailed || e.Kind == EventArrived
+	})
 }
 
 // signalAgain: o mesmo sinal só conta de novo depois deste tempo: a instalação refeita aparece, e a repetição, não.
@@ -438,7 +447,7 @@ func (o *Order) Take(s Signal, alive bool, at time.Time) (answer, stage string) 
 	if o.ClosedAt != nil || o.Stage == stage && o.StageAt != nil && (Held(stage) || at.Sub(*o.StageAt) < signalAgain) {
 		return answer, ""
 	}
-	if o.State == Authorized && o.MayFormat(at) && (stage == StageStarted || stage == StageCopied) {
+	if o.State == Authorized && o.MayFormat(at) && (stage == StageStarted || stage == StageCopied || stage == StageFailed) {
 		o.State = Installing
 	}
 	o.Stage, o.StageAt, o.UpdatedAt = stage, &at, at
@@ -446,7 +455,7 @@ func (o *Order) Take(s Signal, alive bool, at time.Time) (answer, stage string) 
 }
 
 // Stages: os sinais que valem.
-var Stages = []string{StageStarted, StageCopied, StageWrong, StageHalted}
+var Stages = []string{StageStarted, StageCopied, StageWrong, StageHalted, StageFailed}
 
 // Release dá ao pen drive mais uma permissão de apagar sem perguntar. Se ele parou por causa do disco, é aquele que fica liberado. false: não há o que liberar.
 func (o *Order) Release(at time.Time) bool {
@@ -462,7 +471,7 @@ func (o *Order) Release(at time.Time) bool {
 
 // NewStick: outro pen drive é outra permissão para apagar. Quem o baixou confirmou de novo de que computador é.
 func (o *Order) NewStick() {
-	if o.WipeAt, o.WipeBoot, o.DiskID, o.DiskSeen = nil, "", "", nil; Held(o.Stage) {
+	if o.WipeAt, o.WipeBoot, o.DiskID, o.DiskSeen = nil, "", "", nil; Held(o.Stage) || o.Stage == StageFailed {
 		o.Stage, o.StageAt = "", nil
 	}
 }
@@ -478,6 +487,8 @@ func StageLabel(stage string) string {
 		return "O pen drive foi ligado em outro computador"
 	case StageHalted:
 		return "O pen drive parou antes de tocar no disco"
+	case StageFailed:
+		return "O instalador parou com erro"
 	case StageAgain:
 		return "O pen drive ia apagar o computador outra vez, e parou"
 	case StageDisk:

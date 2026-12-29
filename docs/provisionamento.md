@@ -307,6 +307,25 @@ Antes de tocar no disco, o pen drive confere também **se a formatação ainda e
 O instalador do **Windows** ainda não tem rede nessa hora. Por isso, nele, a ficha só sabe da instalação quando o sistema já está no disco, e o computador errado
 aparece na tela dele, e não na ficha. No Windows 10 nem esse sinal costuma chegar: a ficha vai direto para *voltou*.
 
+### Quando o instalador para com erro
+
+No Linux, o pen drive conta ao servidor, com as últimas linhas que o instalador escreveu sobre o erro. A ficha, a bancada e o canal dizem *O instalador parou com erro*, e a
+ficha mostra o texto. O que fala de senha ou de token fica de fora, no pen drive e outra vez no servidor.
+
+| Instalador | Como ele percebe |
+|---|---|
+| Ubuntu | `error-commands`, que o próprio instalador chama |
+| Fedora, RHEL, Rocky, Alma | `%onerror`, idem |
+| Debian | Ele não chama ninguém: um vigia lê no registro que um passo falhou, e avisa se em uns dois minutos ele não se resolver |
+| Windows | Ainda não avisa. Depois de 3 horas sem sinal, a ficha pede para alguém olhar; na imagem da casa, o motivo fica em `patchd\dism.log`, no pen drive |
+
+Precisa de rede na hora da falha. **O disco pode estar pela metade.** Resolvido o motivo, o pen drive que apaga sem perguntar se libera na ficha; o outro é só ligar de novo.
+
+**Cancelar a ficha** diz a diferença: se nenhum sinal chegou, o disco ficou como estava, até onde o patchd sabe; se a instalação tinha começado, ele pode estar pela metade.
+
+*Conferido com o `sh` de verdade e com as ferramentas oficiais que leem as respostas (pykickstart, do RHEL 8 ao 10 e no Fedora 42, e o esquema do Ubuntu). Uma instalação que
+falha de propósito, numa máquina, ainda não.*
+
 ### Apagar sem perguntar vale uma vez
 
 O pen drive esquecido no computador é o caso comum: ele reinicia, liga de novo pelo pen drive, e apagaria o que acabou de ser instalado. Por isso a permissão

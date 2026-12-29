@@ -48,9 +48,9 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 |---|---|---|
 | C01 Operações destrutivas | [x] | Apagar sem perguntar vale uma vez (`Order.Take`); a repetição pede uma pessoa. No Windows, sem rede, quem guarda é o pen drive |
 | C02 a C06 Windows | [x] | Provado em máquina virtual em 29/12/2026 (`docs/provisionamento.md`, "A nossa") |
-| DEB01 a DEB03 | [~] | `internal/linuxmedia`; falta o instalador dizer que falhou |
-| UBU01 a UBU03 | [~] | Idem; falta `error-commands` |
-| RHL01 a RHL04 | [~] | Idem; falta `%onerror`, a origem dos pacotes e o SELinux na conferência |
+| DEB01 a DEB03 | [~] | `internal/linuxmedia`. O vigia do registro conta a falha. Falta a máquina virtual, que depende do CI |
+| UBU01 a UBU03 | [~] | Idem, com `error-commands`; a resposta passa no esquema oficial |
+| RHL01 a RHL04 | [~] | Idem, com `%onerror`; passa no pykickstart do RHEL 8 ao 10. Falta a origem dos pacotes e o SELinux na conferência |
 
 ## D · Primeiro boot
 
@@ -59,9 +59,9 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | D01 Retomada autenticada | [x] | O agente se registra com o token da ficha e troca por uma credencial própria |
 | D02 Aplicativos | [x] | Grupos da [Padronização](padronizacao.md) |
 | D03 Falhas e repetição | [x] | O pedido repetido na mesma partida vale; outra partida não apaga (C01) |
-| D04 Progresso e cancelamento | [~] | Aviso depois de 3 horas sem sinal. Falta separar *cancelada sem tocar no disco* de *interrompida* |
+| D04 Progresso e cancelamento | [x] | Aviso depois de 3 horas sem sinal. A ficha cancelada diz se a instalação tinha começado (`TestInstaladorParouComErro`) |
 | D05 Verificação final | [x] | O relatório de entrega; o que não se sabe aparece como *não conferido* |
-| D06 Eventos equivalentes | [~] | Falta o sinal de falha, com o que o instalador escreveu |
+| D06 Eventos equivalentes | [~] | Os três do Linux contam a falha, com o que escreveram (`TestInstaladorQueFalhaAvisa`). O instalador do Windows ainda não |
 
 ## E · Piloto, F · Rede, G · Expansão
 

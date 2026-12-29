@@ -165,6 +165,9 @@ func (a Answer) last(target string) string {
 	return "sh " + mounted + "/" + folder + "/agente.sh " + target + " " + name
 }
 
+// failed: o que roda quando o instalador para com erro.
+func (a Answer) failed() string { return "sh " + mounted + "/" + folder + "/falhou.sh" }
+
 // kickstartOwn: as linhas do ks.cfg que são de um computador só.
 func (a Answer) kickstartOwn() string {
 	s := fmt.Sprintf("network --hostname=%s\n", a.Computer)
@@ -236,6 +239,8 @@ func (a Answer) ubuntu() string {
 	}
 	p("  late-commands:")
 	p("    - %s", quoted(a.last("/target")))
+	p("  error-commands:")
+	p("    - %s", quoted(a.failed()))
 	return b.String()
 }
 
@@ -288,6 +293,10 @@ func (a Answer) kickstart() string {
 	p("%s", a.choose("/run/install/repo", "OEMDRV"))
 	p("%s", a.last("/mnt/sysroot"))
 	p("%%end")
+	p("")
+	p("%%onerror")
+	p("%s", a.failed())
+	p("%%end")
 	return b.String()
 }
 
@@ -332,6 +341,8 @@ func (a Answer) debian() string {
 	if a.WipeOnlyDisk {
 		early += `; debconf-set partman-auto/disk "$(cat /tmp/patchd-disco)"; debconf-set grub-installer/bootdev "$(cat /tmp/patchd-disco)"`
 	}
+	// Só depois da conferência, e solto de tudo: o debconf conversa pela entrada e pela saída, e quem as segura trava o instalador.
+	early += "; sh " + mounted + "/" + folder + "/vigia.sh </dev/null >/dev/null 2>&1 3>&- &"
 	p("d-i partman/early_command string %s", early)
 	if a.WipeOnlyDisk {
 		p("d-i partman-auto/method string regular")

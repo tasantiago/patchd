@@ -682,6 +682,17 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 		t.Error("liberou o que não tinha sido usado")
 	}
 	quer("liberada", pede(true, "outra", agora.Add(4*time.Hour)), provision.StageMay)
+	// O instalador que para com erro fica na história, e o que apagou pode ser liberado dali.
+	if _, _, _, err := st.StageProvisionOrder(ctx, h, provision.Signal{Stage: provision.StageFailed, Detail: "mkfs failed"}, agora.Add(4*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if o := ficha(); o.Stage != provision.StageFailed || o.State != provision.Installing || !provision.Troubled(o.Stage) {
+		t.Errorf("a falha: %s %s", o.Stage, o.State)
+	}
+	if ok, err := st.ReleaseProvisionWipe(ctx, id, "bia", agora.Add(4*time.Hour)); !ok || err != nil {
+		t.Errorf("liberar depois da falha: %v %v", ok, err)
+	}
+	quer("depois da falha", pede(true, "outra", agora.Add(4*time.Hour)), provision.StageMay)
 	quer("a de antes, depois de liberar", pede(true, partida, agora.Add(4*time.Hour)), provision.StageMayOnce)
 	// Depois de o computador voltar, o pen drive esquecido também não apaga, e o estado da ficha fica.
 	if ok, err := st.ArriveProvisionOrder(ctx, id, "nova", "", "", agora.Add(5*time.Hour)); !ok || err != nil {

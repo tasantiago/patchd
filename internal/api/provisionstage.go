@@ -21,6 +21,14 @@ const maxStageCalls = 600
 // bootID: o que o Linux dá a cada partida (/proc/sys/kernel/random/boot_id).
 var bootID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 
+// secretWords: o que pode parecer senha, resumo de senha ou token no que o instalador escreveu. O pen drive já tira; aqui é a segunda peneira.
+var secretWords = regexp.MustCompile(`(?i)patchd_\w+|\$[0-9a-z]{1,2}\$\S+|\b(password|passwd|senha|token|secret)\b\s*[=:]?\s*\S*`)
+
+// installerWords limpa o que o instalador escreveu ao falhar.
+func installerWords(s string) string {
+	return strings.Trim(provision.Line(secretWords.ReplaceAllString(s, "…")), " ;·")
+}
+
 // provisionStage: o sinal do pen drive de uma ficha (etapa, serie; do que apaga sem perguntar, também apaga=sim, a partida e o disco), com o token dela. A resposta diz se a
 // formatação ainda está autorizada: antes de tocar no disco, o pen drive pergunta, e para se ouvir que não. Sem resposta, o que apaga sem perguntar espera; o
 // outro segue, porque quem escolhe o disco está na frente dele.
@@ -44,6 +52,9 @@ func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 	detail := ""
 	if s := texto.Clip(provision.Line(r.PostFormValue("serie")), 80); s != "" && stage != provision.StageCopied {
 		detail = "série " + s
+	}
+	if stage == provision.StageFailed {
+		detail = strings.TrimPrefix(texto.Clip(installerWords(r.PostFormValue("motivo")), 400)+" · "+detail, " · ")
 	}
 	sig := provision.Signal{Stage: stage, Detail: detail, Wipe: r.PostFormValue("apaga") == "sim"}
 	if s := r.PostFormValue("partida"); bootID.MatchString(s) {
