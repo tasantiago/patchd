@@ -20,14 +20,8 @@ rm -f usb.img; truncate -s 100M usb.img; mkfs.vfat -F 32 -n PENDRIVE usb.img >/d
 CD="-drive file=win.iso,if=none,id=c,media=cdrom,readonly=on -device ide-cd,drive=c,bus=ide.1"; DISCO="ide-hd,drive=d,bus=ide.0"; USBOOT=" "
 liga ABC1200 041200 0; for i in 1 2 3 4; do sleep 40; foto livre$i; done; sleep 240; placa livre
 volta() { mon system_reset; for i in 1 2 3; do sleep 25; foto $1$i; done; sleep 200; }
-echo "##### o disco primeiro"; pede ordem -d primeiro=disco --data-urlencode "motivo=chamado 41"; ate "concluido|falhou|rejeitado"; job; placa ordenada; volta disco; placa reiniciada
-echo "##### a mao, o pen drive primeiro, e de volta"
 U=$(no usb); K=$(no disco); echo "FATO pen drive $U, disco $K, rede $(no rede)"
-L=$(sql "select string_agg((e->>'id')||':'||(e->>'kind'),' ') from machines m join inventory_reports i on i.id=m.current_inventory_id cross join lateral jsonb_array_elements(i.report->'hardware'->'firmware'->'boot'->'entries') e"); A=(); n=0; for r in $L; do p=$((n+1)); [ $r = "$U" ] && p=1; A+=(-d "e$n=$r" -d "p$n=$p"); n=$((n+1)); done
-pede ordem "${A[@]}" --data-urlencode "motivo=chamado 42"; ate "concluido|falhou|rejeitado"; job; mon system_reset; sleep 60; foto usbprimeiro
-mon "sendkey esc"; sleep 2; mon "sendkey c"; sleep 1; for t in e x i t ret; do mon "sendkey $t"; sleep 0.3; done; sleep 90; foto saiu; sleep 200; placa usbprimeiro
-pede ordem -d primeiro=disco --data-urlencode "motivo=chamado 43"; ate "concluido|falhou|rejeitado"; job; volta disco2; placa disco2
-echo "##### uma vez pelo pen drive, cancelada"; entra; sleep 60; pede parar -d tela=partida:$U -d aviso=5 -d ciente=1; ate "entregue|concluido|falhou|rejeitado" 60; sleep 30; job; foto aviso; mon "sendkey meta_l-r"; sleep 4; escreve "shutdown_-a"; sleep 1; mon "sendkey ret"; sleep 20; foto cancelou; ate "concluido|falhou|rejeitado" 120; job; sleep 30; volta cancelada; placa cancelada
-echo "##### uma vez pelo pen drive"; pede parar -d tela=partida:$U -d aviso=2 -d ciente=1; ate "entregue|concluido|falhou|rejeitado" 60; for i in $(seq 9); do sleep 25; foto umausb$i; done; job; volta depoisusb; job; placa depoisusb
-echo "##### uma vez pela rede"; W=$(no rede); pede parar -d tela=partida:$W -d aviso=2 -d ciente=1; ate "entregue|concluido|falhou|rejeitado" 60; for i in $(seq 14); do sleep 20; foto rede$i; done; sleep 200; job; placa rede
+pede ordem -d primeiro=disco --data-urlencode "motivo=chamado 41"; ate "concluido|falhou|rejeitado"; job; placa ordenada
+echo "##### uma vez pelo pen drive, cancelada"; entra; sleep 420; foto entrou; pede parar -d tela=partida:$U -d aviso=5 -d ciente=1; ate "entregue|concluido|falhou|rejeitado" 60; sleep 45; job; foto aviso
+mon "sendkey esc"; sleep 2; mon "sendkey meta_l-r"; sleep 5; foto executar; escreve "shutdown_-a"; sleep 1; mon "sendkey ret"; sleep 20; foto cancelou; ate "concluido|falhou|rejeitado|cancelado" 100; job; foto depoisdoprazo; volta cancelada; placa cancelada
 kill $(cat pid); grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; exit 0
