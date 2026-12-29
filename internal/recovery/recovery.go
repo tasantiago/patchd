@@ -76,6 +76,7 @@ var tries = []time.Duration{0, 15 * time.Minute, time.Hour, 6 * time.Hour}
 type Record struct {
 	Seen   time.Time                   `json:"seen"`             // a última olhada
 	Open   *protocol.RecoveryIncident  `json:"open,omitempty"`   // o problema de agora
+	Busy   time.Time                   `json:"busy,omitzero"`    // desde quando ele está iniciando ou parando, sem acabar
 	Last   time.Time                   `json:"last,omitzero"`    // a última tentativa
 	Recent int                         `json:"recent,omitempty"` // quantas, sem um dia de sossego no meio
 	Put    time.Time                   `json:"put,omitzero"`     // quando o executável foi posto de volta
@@ -94,6 +95,8 @@ type Keeper struct {
 	// Lock toma a trava da instalação; ok = false: há uma em andamento, e o serviço parado é dela.
 	Lock func() (unlock func(), ok bool, err error)
 	Log  func(msg string, args ...any)
+	// Quiet: até quando não tentar contar ao servidor, depois de uma vez que não deu. Quem cuida dele é quem chama.
+	Quiet time.Time
 }
 
 const (
@@ -132,15 +135,27 @@ func (k *Keeper) Step(ctx context.Context) ([]protocol.RecoveryIncident, error) 
 	if err != nil {
 		return nil, fmt.Errorf("olhar o serviço: %w", err)
 	}
+	// O computador dormiu, ou estava desligado: o tempo que passou não é do problema. Quem ainda não foi mexido recomeça a conta.
+	slept := gap > 3*max(k.Every, time.Minute) || gap < 0
+	switch {
+	case !s.Busy:
+		rec.Busy = time.Time{}
+	case rec.Busy.IsZero() || slept:
+		rec.Busy = now
+	}
 	problem := k.problem(s, now)
+	if stuck := s.Busy && now.Sub(rec.Busy) >= hangGrace; stuck && problem == "" { // preso em "parando": o Windows espera para sempre
+		problem = protocol.RecoveryHung
+		if rec.Open == nil {
+			rec.Open = &protocol.RecoveryIncident{Since: rec.Busy, Problem: problem}
+		}
+	}
 	if problem == "" {
 		if rec.Open != nil && !s.Busy {
 			rec.close(now)
 		}
 		return rec.news(), k.save(rec)
 	}
-	// O computador dormiu, ou estava desligado: o tempo que passou não é do problema. Quem ainda não foi mexido recomeça a conta.
-	slept := gap > 3*max(k.Every, time.Minute) || gap < 0
 	if rec.Open == nil || slept && rec.Open.Tries == 0 {
 		rec.Open = &protocol.RecoveryIncident{Since: now, Problem: problem}
 	}

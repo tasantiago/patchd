@@ -375,3 +375,45 @@ func TestPorQueParou(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Parando, e nunca para: o Windows espera para sempre, e só encerrar o processo resolve. O que demora menos que isso é com ele.
+func TestPresoEmParando(t *testing.T) {
+	b := novaBancada(t)
+	b.passa(5 * time.Minute)
+	b.s = Service{Program: true, Installed: true, Enabled: true, Busy: true}
+	b.passa(29 * time.Minute)
+	b.quer("ainda pode acabar")
+	b.agora = b.agora.Add(8 * time.Hour) // dormiu: a conta recomeça
+	b.passa(29 * time.Minute)
+	b.quer("depois de dormir")
+	b.s.Busy = false
+	b.s.Running = true
+	b.passa(2 * time.Minute)
+	b.quer("acabou sozinho")
+
+	b.s.Running, b.s.Busy = false, true
+	b.erro["encerrar"] = errors.New("acesso negado")
+	l := b.passa(33 * time.Minute)
+	b.quer("não deu para encerrar", "encerrar")
+	if len(l) != 1 || l[0].Problem != protocol.RecoveryHung || l[0].FixedAt != nil || !strings.Contains(l[0].Failure, "acesso negado") {
+		t.Fatalf("%+v", l)
+	}
+	delete(b.erro, "encerrar")
+	parou := b.k.Host
+	b.k.Host = &encerraEAnda{b}
+	l = b.passa(20 * time.Minute)
+	b.k.Host = parou
+	b.quer("na segunda", "encerrar", "iniciar")
+	if len(l) != 1 || !l[0].Ours || l[0].Tries != 2 || l[0].FixedAt == nil {
+		t.Fatalf("%+v", l)
+	}
+	b.passa(time.Hour)
+	b.quer("de pé")
+}
+
+type encerraEAnda struct{ *bancada }
+
+func (b *encerraEAnda) Kill(ctx context.Context) error {
+	b.s.Busy = false
+	return b.bancada.Kill(ctx)
+}

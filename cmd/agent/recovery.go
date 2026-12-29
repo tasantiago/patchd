@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,6 +35,7 @@ const (
 	recoveryMark  = "recuperacao-posta"
 	recoveryAgain = 24 * time.Hour
 	recoveryCheck = 6 * time.Hour
+	sendAgain     = 10 * time.Minute // sem o servidor, a recuperação não insiste a cada olhada
 )
 
 // recoveryArgs são as opções da recuperação: as do agente, que ela usa para criar o serviço de novo.
@@ -77,7 +79,15 @@ func recoveryStep(ctx context.Context, k *recovery.Keeper, cfg agentConfig, logg
 	if len(news) == 0 {
 		return nil
 	}
+	if now := k.Now(); now.Before(k.Quiet) && k.Quiet.Sub(now) <= sendAgain {
+		return nil
+	}
 	if err := sendRecovery(ctx, cfg, news, logger); err != nil {
+		k.Quiet = k.Now().Add(sendAgain)
+		if no := (*agent.RejectedError)(nil); errors.As(err, &no) && no.Status == http.StatusUnprocessableEntity { // o relógio daqui estava errado, por exemplo: mandar de novo não muda a resposta
+			logger.Warn("o servidor não aceita o que houve; fica só neste log", "ocorrencias", news, "erro", err)
+			return k.Told(news)
+		}
 		logger.Info("o servidor ainda não sabe; fica para a próxima", "ocorrencias", len(news), "erro", err)
 		return nil
 	}

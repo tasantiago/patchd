@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -237,5 +241,60 @@ func TestRecuperacaoSemCredencial(t *testing.T) {
 	}
 	if identityLost(dir) {
 		t.Error("inteira")
+	}
+}
+
+type semServico struct{ recovery.Host }
+
+func (semServico) Look(context.Context) (recovery.Service, error) {
+	return recovery.Service{Program: true, Installed: true, Blocked: true}, nil
+}
+func (semServico) Why(context.Context, time.Time) string { return "" }
+
+// Sem o servidor, a recuperação guarda e não insiste a cada olhada. O que ele recusa por estar errado não é mandado para sempre.
+func TestRecuperacaoContaAoServidor(t *testing.T) {
+	var responde, pedidos atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != protocol.RecoveryPath {
+			return
+		}
+		pedidos.Add(1)
+		w.WriteHeader(int(responde.Load()))
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	for _, c := range []struct {
+		primeira int
+	}{{http.StatusServiceUnavailable}, {http.StatusUnprocessableEntity}} {
+		dir := t.TempDir()
+		if err := credential.Save(dir, credential.Credential{MachineID: "m", Credential: "c", ServerURL: srv.URL}); err != nil {
+			t.Fatal(err)
+		}
+		agora := time.Now()
+		k := &recovery.Keeper{Host: semServico{}, Dir: dir, Every: time.Minute, Now: func() time.Time { return agora }, Sleep: func(context.Context, time.Duration) {},
+			Lock: func() (func(), bool, error) { return func() {}, true, nil }, Log: func(string, ...any) {}}
+		anda := func(minutos int) {
+			t.Helper()
+			for range minutos {
+				agora = agora.Add(time.Minute)
+				if err := recoveryStep(t.Context(), k, agentConfig{DataDir: dir}, slog.New(slog.DiscardHandler)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		pedidos.Store(0)
+		responde.Store(int32(c.primeira))
+		anda(13) // cinco de espera, e as outras olhadas
+		n := pedidos.Load()
+		responde.Store(http.StatusOK)
+		anda(6)
+		if n != 1 && c.primeira != http.StatusServiceUnavailable || pedidos.Load() == n && c.primeira == http.StatusServiceUnavailable {
+			t.Errorf("%d: %d pedidos, depois %d", c.primeira, n, pedidos.Load())
+		}
+		pedidos.Store(0)
+		anda(5)
+		if pedidos.Load() != 0 {
+			t.Errorf("%d: contou de novo o que o servidor já sabe", c.primeira)
+		}
 	}
 }

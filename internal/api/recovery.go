@@ -83,9 +83,21 @@ func recoveryWhy(r store.Recovery) string {
 	return strings.Trim(r.Why+"; "+r.Failure, "; ")
 }
 
+// recoverySub: a linha de baixo do número de computadores em que o agente parou.
+func recoverySub(needs int) string {
+	s := fmt.Sprintf("em %d dias; ", recoveryDays)
+	switch needs {
+	case 0:
+		return s + "nenhum precisa de alguém"
+	case 1:
+		return s + "1 precisa de alguém"
+	}
+	return s + fmt.Sprintf("%d precisam de alguém", needs)
+}
+
 // recoveryRows: uma linha por ocorrência, com as que precisam de alguém na frente.
-func (a *api) recoveryRows(list []store.Recovery, now time.Time) (rows []recoveryRow, needs, ours int) {
-	times, seen, counted := map[string]int{}, map[string]bool{}, map[string]bool{}
+func (a *api) recoveryRows(list []store.Recovery, now time.Time) (rows []recoveryRow, needs, stopped int) {
+	times, seen := map[string]int{}, map[string]bool{}
 	for _, r := range list {
 		if now.Sub(r.Since) <= alerts.RecoveryWindow {
 			times[r.MachineID]++
@@ -98,10 +110,6 @@ func (a *api) recoveryRows(list []store.Recovery, now time.Time) (rows []recover
 		x.State, x.Class = recoveryState(r)
 		x.Needs = !seen[r.MachineID] && (alerts.RecoveryStuck(r) || x.Times >= alerts.RecoveryOften)
 		seen[r.MachineID] = true
-		if r.FixedAt != nil && r.Ours && !counted[r.MachineID] {
-			ours++
-			counted[r.MachineID] = true
-		}
 		if x.Needs {
 			needs++
 			first = append(first, x)
@@ -109,7 +117,7 @@ func (a *api) recoveryRows(list []store.Recovery, now time.Time) (rows []recover
 			rest = append(rest, x)
 		}
 	}
-	return append(first, rest...), needs, ours
+	return append(first, rest...), needs, len(seen)
 }
 
 // recoveryNote: o aviso na página do computador e no robô. Vazio: nada a dizer.

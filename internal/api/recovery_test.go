@@ -85,7 +85,7 @@ func TestRecuperacaoDoAgente(t *testing.T) {
 
 	// Não voltou.
 	conta(http.StatusOK, protocol.RecoveryIncident{Since: agora.Add(-time.Hour), Problem: protocol.RecoveryNoProgram, Tries: 3, Failure: "acesso negado"})
-	if b := ver(semAgente); !strings.Contains(b, `<div class="card" id="recuperacao">`) || !strings.Contains(b, "Não voltou, com 3 tentativa(s)") || strings.Contains(b, "Voltou sozinho em 10") || !strings.Contains(b, `v-vermelho">2</span>`) {
+	if b := ver(semAgente); !strings.Contains(b, `<div class="card" id="recuperacao">`) || !strings.Contains(b, "Não voltou, com 3 tentativa(s)") || strings.Contains(b, "Voltou sozinho em 10") || !strings.Contains(b, `v-vermelho">1</span>`) {
 		t.Errorf("o que pede alguém:\n%s", b)
 	}
 	if b := ver(maq); !strings.Contains(b, "🩺 O agente parou há 1 h: o programa sumiu do computador (acesso negado). A recuperação tentou 3 vez(es) e ele não voltou.") {

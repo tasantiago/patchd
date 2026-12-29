@@ -480,13 +480,13 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 	if v.NCentral > 0 {
 		v.KPIs = append(v.KPIs, coverageKPI{Label: "Sem a Central", Value: fmt.Sprint(v.NCentral), Sub: "o arquivo sumiu; em geral foi o antivírus", Href: href(covCentral), Class: "v-vermelho", Active: v.See == covCentral})
 	}
-	recovered, needs, ours := a.recoveryRows(rep.Recovery, now)
+	recovered, needs, stopped := a.recoveryRows(rep.Recovery, now)
 	if v.RecoveryNeeds, v.RecoveryOff = needs, a.noRecovery(); len(recovered) > 0 || v.See == covRecovery {
 		class := "v-verde"
 		if needs > 0 {
 			class = "v-vermelho"
 		}
-		v.KPIs = append(v.KPIs, coverageKPI{Label: "Agente que parou", Value: fmt.Sprint(len(recovered)), Sub: fmt.Sprintf("vezes em %d dias: voltou sozinho em %d computador(es), e %d precisa(m) de alguém", recoveryDays, ours, needs),
+		v.KPIs = append(v.KPIs, coverageKPI{Label: "Agente que parou", Value: fmt.Sprint(stopped), Sub: recoverySub(needs),
 			Href: href(covRecovery), Class: class, Active: v.See == covRecovery})
 	}
 	if v.See == covRecovery || v.See == "" && needs > 0 {
@@ -766,21 +766,21 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <p><b>{{.Total}}</b> na lista: <b>{{.With}}</b> têm o agente, <a href="?ver=faltam#faltam"><b>{{.Without}}</b> não têm</a>{{if .Unused}} e <a href="?ver=fora-de-uso#fora-de-uso"><b>{{.Unused}}</b> parecem fora de uso</a>, sem ninguém entrar há mais de 90 dias{{end}}.{{if .Extra}} <a href="?ver=fora-da-lista#fora-da-lista"><b>{{.Extra}}</b> têm o agente e não estão nela</a>.{{end}}{{if .Offed}} <span class="muted">{{.Offed}} conta(s) desabilitada(s) ficaram de fora.</span>{{end}}{{with .Columns}} <span class="muted">Colunas usadas: {{.}}.</span>{{end}}</p>
 {{if .Wrong}}<p class="aviso atencao">Quase nenhum computador da lista está no patchd. Confira se a coluna usada é mesmo a do computador.</p>{{end}}
 {{if $.Admin}}<form class="inline" method="post" action="/painel/inventario/sem-agente/lista/apagar"><button class="perigo" type="submit">Apagar a lista</button></form>{{end}}</div>{{end}}
-{{if .Admin}}<details class="card recolhido"{{if or .Error .NoSources}} open{{end}}><summary>{{if .List}}Conferir com outra lista{{else}}Conferir com uma lista do AD, do ITSM ou do patrimônio{{end}}</summary>
+{{if .Admin}}<details class="card recolhido"{{if or .Error (and .NoSources (ne .See "recuperacao"))}} open{{end}}><summary>{{if .List}}Conferir com outra lista{{else}}Conferir com uma lista do AD, do ITSM ou do patrimônio{{end}}</summary>
 <form class="formulario" method="post" action="/painel/inventario/sem-agente/lista" enctype="multipart/form-data">
 <div class="campo"><label for="lista-texto">Cole os nomes, um por linha, ou as células copiadas do Excel, com o cabeçalho</label><textarea id="lista-texto" name="texto" rows="6" placeholder="EQ077001&#10;EQ077002"></textarea></div>
 <div class="campo"><label for="lista-arquivo">ou envie o CSV, até {{.MaxMB}} MB</label><input id="lista-arquivo" type="file" name="arquivo" accept=".csv,.txt,text/csv,text/plain"><small class="muted">Servem as colunas Nome (ou Computador, Hostname, Name), Serial e Tombo; o último logon, se vier, separa o que parece fora de uso. O resto do arquivo não é guardado.</small></div>
 <p class="acoes"><button type="submit">Conferir</button></p></form>
 <details><summary>Como tirar a lista do AD</summary><p class="muted">Num computador com as ferramentas do AD (RSAT), no PowerShell. Só lê:</p>
 <pre class="comando">Get-ADComputer -Filter 'Enabled -eq $true' -Properties OperatingSystem, LastLogonDate | Select-Object Name, OperatingSystem, LastLogonDate | Export-Csv computadores.csv -NoTypeInformation -Encoding UTF8</pre></details></details>{{end}}
-{{if .NoSources}}<p class="vazio"><strong>Nada a mostrar ainda.</strong> Ninguém viu um computador sem o agente. Para conferir de verdade, {{if .Admin}}cole acima a lista dos que existem, ou ligue os <a href="/painel/configuracao?aba=parametros">vizinhos na rede</a> e o Vision One{{else}}peça a quem administra que envie a lista dos que existem{{end}}.</p>{{end}}
+{{if and .NoSources (ne .See "recuperacao")}}<p class="vazio"><strong>Nada a mostrar ainda.</strong> Ninguém viu um computador sem o agente. Para conferir de verdade, {{if .Admin}}cole acima a lista dos que existem, ou ligue os <a href="/painel/configuracao?aba=parametros">vizinhos na rede</a> e o Vision One{{else}}peça a quem administra que envie a lista dos que existem{{end}}.</p>{{end}}
 <form id="filtros" class="busca" method="get" action="/painel/inventario/sem-agente">{{if .See}}<input type="hidden" name="ver" value="{{.See}}">{{end}}
 {{if eq .See "parados"}}<select name="sinal" aria-label="Atividade após o último contato"><option value="">Todos os sinais ({{.NStalled}})</option>
 {{range .Groups}}<option value="{{.Key}}"{{if eq $.Signal .Key}} selected{{end}}>{{.Label}} ({{index $.GroupCounts .Key}})</option>{{end}}</select>{{end}}
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, sistema, IP ou quem viu" aria-label="buscar"><button type="submit">Buscar</button>{{if or .Q .See}} <a class="btn" href="/painel/inventario/sem-agente">Limpar</a>{{end}} <button class="sec" type="submit" formaction="/painel/inventario/sem-agente.csv">CSV</button></form>
 {{if or (eq .See "recuperacao") .Recovery}}<div class="card" id="recuperacao"><div class="card-cab"><h2>Agente que parou</h2><span class="muted">{{.NRecovery}}{{if gt .NRecovery (len .Recovery)}} · Exibindo {{len .Recovery}}. O CSV inclui todos.{{end}}</span></div>
 {{if .RecoveryOff}}<p class="aviso atencao">A recuperação automática está desligada em Configuração › Parâmetros: o agente que parar fica parado.</p>{{end}}
-<p>Quando o agente é parado, desativado ou apagado, a recuperação do próprio computador o põe de volta em poucos minutos. Aparece com destaque onde ela não conseguiu, e onde ele para 3 vezes ou mais em 7 dias.</p>
+<p>Quando o agente é parado, desativado ou apagado, a recuperação do próprio computador o põe de volta em poucos minutos. Vêm primeiro os que ela não conseguiu e os que pararam 3 vezes ou mais em 7 dias.</p>
 <details><summary>O que fazer quando ele não volta</summary><ol>
 <li><b>O programa sumiu.</b> Em geral é o antivírus. Na console dele, veja a detecção e o SHA-256, e compare com o publicado. Se for igual, a exceção é da equipe de segurança; se for diferente, não é o nosso: isole o computador.</li>
 <li><b>Para a toda hora.</b> Veja o motivo na linha: uma ferramenta de limpeza, ou alguém com administrador local. Se é de propósito, use <code>patchd-agent service pause 8h</code> no computador, e ele fica parado até lá.</li>

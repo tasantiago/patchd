@@ -170,8 +170,11 @@ func TestResumoNoRobo(t *testing.T) {
 	if err := r.st.SaveHostState(ctx, maqWin, &protocol.MachineState{Neighbors: viu, Central: &protocol.CentralGone{Since: time.Now().Add(-2 * time.Hour)}}, "192.0.2.10"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.st.SaveRecoveries(ctx, maqWin, []protocol.RecoveryIncident{{Since: time.Now().Add(-time.Hour), Problem: protocol.RecoveryNoProgram, Tries: 2, Failure: "acesso negado"}}, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	summary := r.diz(t, "/resumo")
-	if f := faltando(tgHTML(summary), `href="https://patchd.exemplo.local:8443/painel/inventario/sem-agente?ver=parados&amp;sinal=rede#filtros">Visto na rede</a> · <b>1</b>`, `?ver=faltam#faltam`, `?ver=sem-central#sem-central`); len(f) != 0 {
+	if f := faltando(tgHTML(summary), `?ver=recuperacao#recuperacao`, `href="https://patchd.exemplo.local:8443/painel/inventario/sem-agente?ver=parados&amp;sinal=rede#filtros">Visto na rede</a> · <b>1</b>`, `?ver=faltam#faltam`, `?ver=sem-central#sem-central`); len(f) != 0 {
 		t.Errorf("atalhos ausentes %q em %s", f, tgHTML(summary))
 	}
 	if s := tgTexto(summary); !strings.Contains(s, "🔌 Agente sem contato · 1") || !strings.Contains(s, "🧩 1 sem o agente") || !strings.Contains(s, "🛡 1 sem a Central de software") || strings.Contains(s, "agente parado") {
@@ -180,7 +183,7 @@ func TestResumoNoRobo(t *testing.T) {
 	if s := tgTexto(r.diz(t, "/maquina 60ef97e4")); !strings.Contains(s, "🔌 Agente sem contato há pelo menos 24 h. ") || !strings.Contains(s, "o viu na rede há 1 h. Confira o serviço e a conexão") {
 		t.Errorf("a máquina parada:\n%s", s)
 	}
-	if s := tgTexto(r.diz(t, "/maquina 92fc3b93")); !strings.Contains(s, "🛡 O arquivo da Central sumiu há 2 h. Em geral foi o antivírus") {
+	if s := tgTexto(r.diz(t, "/maquina 92fc3b93")); !strings.Contains(s, "🩺 O agente parou há 1 h: o programa sumiu do computador (acesso negado).") || !strings.Contains(s, "🛡 O arquivo da Central sumiu há 2 h. Em geral foi o antivírus") {
 		t.Errorf("a Central que sumiu:\n%s", s)
 	}
 	achou := false

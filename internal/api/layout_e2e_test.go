@@ -128,6 +128,13 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		t.Fatalf("segundo computador: %d %s", r.Code, r.Body)
 	}
 	igualID := segundo.MachineID
+	voltou := agora.Add(-time.Hour)
+	for _, id := range []string{maq.MachineID, igualID} { // o agente que parou: um que voltou, e um que não
+		if err := st.SaveRecoveries(ctx, id, []protocol.RecoveryIncident{{Since: agora.Add(-2 * time.Hour), Problem: protocol.RecoveryStopped, Tries: 1, FixedAt: &voltou, Ours: true, Why: longo},
+			{Since: agora.Add(-time.Minute), Problem: protocol.RecoveryNoProgram, Tries: 99, Why: longo, Failure: longo}}, agora.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	src.fleet.Machines = append(src.fleet.Machines, protocol.ComplianceStatus{MachineID: igualID, Hostname: longo[:250], OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora})
 	igual := protocol.InventoryReport{SchemaVersion: 1, Hash: "h-igual", OS: protocol.OSInfo{Family: "windows", Hostname: longo[:250]}, Hardware: bios("Enable", "andamento")}
 	if _, err := st.SaveInventory(ctx, igualID, igual); err != nil {
@@ -183,7 +190,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	_, _ = st.TickProvisionSteps(ctx, 2, []string{longo[:199]}, nil, longo[:60], agora)
 	m := "/painel/maquinas/" + maq.MachineID
 	paginas := []string{"/painel/", m, m + "?aba=hardware", m + "?aba=bios", m + "?aba=desempenho", m + "?aba=software", m + "?aba=pendencias",
-		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados",
+		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados", "/painel/inventario/sem-agente", "/painel/inventario/sem-agente?ver=recuperacao",
 		"/painel/inventario/acesso-remoto", "/painel/buscar?q=PREDIOTESTE", "/painel/patch", "/painel/campanhas", "/painel/autoatendimento",
 		"/painel/shield", "/painel/alertas", "/painel/perguntas", "/painel/terminal", "/painel/aposentadas", "/painel/configuracao",
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",

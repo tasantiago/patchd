@@ -10,6 +10,7 @@ estava espalhado em várias telas, dos últimos 90 dias:
 | Tarefas | cada job e como terminou | jobs |
 | Reinícios | quando o computador iniciou | as buscas de atualização |
 | Segurança | proteção que caiu ou voltou; programa não autorizado que apareceu; marcado como [perdido ou roubado](desaparecidos.md); [isolado da rede](isolar.md) e a volta; [iscas](isca.md) mexidas; [pen drive](pen-drives.md) ligado pela primeira vez | [segurança dos dispositivos](seguranca-dispositivos.md) e a [lista](programas-nao-autorizados.md) |
+| O agente | parou, por quê, e se voltou sozinho | [recuperação do agente](recuperacao.md) |
 | BIOS | o que mudou, e se foi pelo patchd ou por fora | [mudanças na BIOS](bios-mudancas.md) |
 | Formatações | autorizada, voltou formatado, entregue, trocado | [provisionamento](provisionamento.md) |
 | Desempenho | alertas de CPU, memória e disco | [monitoramento](monitoramento.md) |
