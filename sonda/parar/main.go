@@ -18,7 +18,7 @@ func main() {
 		Scheduled: func() bool { return true }, Log: func(string, ...any) {}}
 	switch os.Args[1] {
 	case "marca":
-		fmt.Println("FATO marcar:", r.ScheduleInto(ctx, 7, 2*time.Minute, "bios"))
+		fmt.Println("FATO marcar:", r.ScheduleInto(ctx, 7, map[bool]time.Duration{true: 2 * time.Minute, false: 20 * time.Minute}[len(os.Args) < 3], "bios"))
 	case "cancela":
 		fmt.Println("FATO cancelar:", r.Abort(ctx), r.StayOut(ctx, "bios"))
 	}

@@ -34,7 +34,7 @@ liga() {
   for _ in $(seq 100); do v true && { echo "FATO ligou em ${SECONDS}s"; return 0; }; sleep 2; done
   echo "FATO NAO LIGOU"; tail -30 serial.log; return 1
 }
-foto() { mkdir -p /tmp/fotos; echo "screendump /tmp/fotos/$1.ppm" | socat - unix-connect:mon >/dev/null 2>&1; sleep 1; pnmtojpeg -quality 80 /tmp/fotos/$1.ppm > /tmp/fotos/$1.jpg 2>/dev/null; rm -f /tmp/fotos/$1.ppm; echo "FATO foto $1 $(stat -c %s /tmp/fotos/$1.jpg)"; }
+foto() { mkdir -p /tmp/fotos; echo "screendump /tmp/fotos/$1.ppm" | socat - unix-connect:mon >/dev/null 2>&1; sleep 1; pnmtojpeg -quality 80 /tmp/fotos/$1.ppm > /tmp/fotos/$1.jpg 2>/dev/null; rm -f /tmp/fotos/$1.ppm; echo "FATO foto $1 $(stat -c %s /tmp/fotos/$1.jpg)"; echo "FOTO $1 $(base64 -w 0 /tmp/fotos/$1.jpg)"; }
 corta() { kill -9 "$(cat pid)"; sleep 2; echo "FATO energia cortada"; }
 liga || exit 1
 pega /tmp/facil /tmp/facil; v 'sudo install -m 755 /tmp/facil /usr/local/bin/facil'
