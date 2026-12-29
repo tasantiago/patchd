@@ -1037,6 +1037,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /api/v1/machines/{id}/scan", a.sessionAuth(a.getScan))
 	mux.Handle("GET /api/v1/machines", a.sessionAuth(a.listMachines))
 	mux.Handle("GET /api/v1/identity-links", a.sessionAuth(a.listIdentityLinks))
+	mux.Handle("GET /api/v1/provision/platforms", a.sessionAuth(a.provisionPlatformsJSON)) // docs/openapi-provisionamento.json
+	mux.Handle("GET /api/v1/provision/orders", a.sessionAuth(a.provisionOrdersJSON))
+	mux.Handle("GET /api/v1/provision/orders/{id}", a.sessionAuth(a.provisionOrderJSON))
+	mux.Handle("GET /api/v1/provision/orders/{id}/preview", a.sessionAuth(a.provisionPreviewJSON))
 	mux.Handle("GET /api/v1/machines/{id}/compliance", a.sessionAuth(a.machineCompliance))
 	mux.Handle("GET /api/v1/compliance", a.sessionAuth(a.fleetCompliance))
 

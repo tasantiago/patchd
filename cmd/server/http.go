@@ -30,19 +30,20 @@ const (
 )
 
 // newHandler monta as rotas: /healthz (fora do log de acesso, chamado a cada 15 s pelo
-// Docker), a API em /api/ e o painel em /painel/ (a raiz leva ao painel).
+// Docker), /readyz (ready.go), a API em /api/ e o painel em /painel/ (a raiz leva ao painel).
 //
 // Pedidos de proxy (forma absoluta, "GET http://archive.ubuntu.com/..."; ou CONNECT) vão
 // para o cache de repositórios (Aula 6.6, parte 4b) quando ligado, e são recusados quando
 // não: sem essa separação, o ServeMux casaria só o caminho e um
 // "GET http://qualquer/api/..." cairia na API. Com o cache ligado, /repo/ (o Fedora e
 // /repo/stats, parte 4c) também é dele.
-func newHandler(apiHandler, repoCache http.Handler) http.Handler {
+func newHandler(apiHandler, repoCache http.Handler, ready http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
 	})
+	mux.HandleFunc("GET /readyz", ready)
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("/painel/", apiHandler)
 	mux.Handle("GET /{$}", http.RedirectHandler("/painel/", http.StatusFound))

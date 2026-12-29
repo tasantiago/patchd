@@ -23,6 +23,9 @@ type Postgres struct {
 // NewPostgres usa um pool já conectado e com as migrations aplicadas.
 func NewPostgres(pool *pgxpool.Pool) *Postgres { return &Postgres{pool: pool} }
 
+// Ping: o banco responde agora?
+func (p *Postgres) Ping(ctx context.Context) error { return p.pool.Ping(ctx) }
+
 // Connect abre o pool e espera o banco responder por até wait (o PostgreSQL pode estar
 // subindo junto com o servidor). Erro de configuração da URL não é repetido.
 func Connect(ctx context.Context, url string, wait time.Duration) (*pgxpool.Pool, error) {

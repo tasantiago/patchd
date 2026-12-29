@@ -693,11 +693,11 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 - [x] MP6 A instalação que falha avisa, com o que o instalador escreveu (D04, D06, UBU03, RHL04)
 - [x] MP7 Ler a mídia em vez de perguntar: `.wim` e ISO (A05, T11)
 - [x] MP8 De onde vêm os pacotes: o espelho da casa, sem desligar a assinatura (A13, RHL03, T14)
-- [~] MP9 A API, com OpenAPI: plataformas, prévia, fichas e histórico
+- [x] MP9 A API de consulta, com OpenAPI (plataformas, prévia e fichas), e o `/readyz`
 
 **P2 e P3**
 
-- [ ] MP10 Que imagem deu certo em que modelo, e a taxa de sucesso (E01, F06)
+- [~] MP10 Que imagem deu certo em que modelo, e a taxa de sucesso (E01, F06)
 - [ ] MP11 Conferir o que foi copiado para o pen drive (B05, T04)
 - [ ] MP12 O guia de recuperação por ponto de falha (F07)
 

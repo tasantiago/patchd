@@ -626,7 +626,11 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		startChannel(ctx, logger, pg, hub)
 		apiOpts = append(apiOpts, api.WithChannel(hub))
 	}
-	handler := newHandler(api.New(st, logger, apiOpts...), repo)
+	ping := func(context.Context) error { return nil } // sem banco, na memória
+	if pg, ok := st.(*store.Postgres); ok {
+		ping = pg.Ping
+	}
+	handler := newHandler(api.New(st, logger, apiOpts...), repo, readyHandler(ping, time.Now))
 	ls := []listener{{name: "API", addr: cfg.ListenAddr, handler: handler}}
 	if certs != nil {
 		ls[0].handler, ls[0].tls = withHSTS(handler), tlsConfig(certs)

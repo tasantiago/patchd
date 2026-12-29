@@ -15,7 +15,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 
 | Item | Estado | Onde está, ou o que falta |
 |---|---|---|
-| A01 Instalação reproduzível | [~] | `docker-compose.yml`, `deploy/`, migrações embutidas. O `/healthz` responde *ok* mesmo sem banco: falta a verificação que diz que o servidor está pronto |
+| A01 Instalação reproduzível | [x] | `docker-compose.yml`, `deploy/`, migrações embutidas. O `/readyz` responde 503 sem o banco (`TestReadyz`) |
 | A02 Identidade e permissões | [~] | Leitura, atendimento e administrador, conferidos na rota (`internal/api/testdata/rotas.txt`). Falta o limite por unidade |
 | A03 Cadastro de equipamento | [x] | O parque, com série e UUID; série repetida, ou que não bate com o tombo, vira aviso na autorização. O MAC não autoriza nada |
 | A04 Catálogo de conteúdo | [~] | Revisões que nunca são trocadas por cima (`TestPenDriveSaiDaRevisaoAutorizada`; o banco recusa alterar). O patchd guarda o que a mídia é, e não o arquivo dela |

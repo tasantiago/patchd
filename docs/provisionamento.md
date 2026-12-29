@@ -514,6 +514,20 @@ libera o computador para outra ficha.
 
 As fichas não entram na limpeza automática do banco: são a memória do que foi feito em cada equipamento.
 
+## Consultar por outro programa
+
+A API responde em JSON, com a sessão do painel, e só consulta: [openapi-provisionamento.json](openapi-provisionamento.json) descreve cada campo, e um teste compara o documento com
+as respostas de verdade.
+
+| Endereço | O que diz |
+|---|---|
+| `/api/v1/provision/platforms` | O que se sabe instalar, e as imagens de cada um, *provada* ou *experimental* |
+| `/api/v1/provision/orders` | As fichas abertas (`?todas=sim`, com as encerradas; `desde` e `limite`) |
+| `/api/v1/provision/orders/7` | A ficha, com a história |
+| `/api/v1/provision/orders/7/preview` | A simulação do pen drive |
+
+Não há endereço que autorize formatar: isso se faz no painel, depois de ver as conferências.
+
 ## Quem pode
 
 | | Leitura | Atendimento | Administrador |

@@ -35,7 +35,7 @@ func TestPedidosDeProxyNaoChegamNaAPI(t *testing.T) {
 		{"caminho desconhecido", nil, "GET", "/qualquer", 404, "not found"},
 	}
 	for _, c := range casos {
-		h := newHandler(api, c.repo)
+		h := newHandler(api, c.repo, http.NotFound)
 		req := httptest.NewRequest(c.method, c.alvo, nil)
 		if c.method == "CONNECT" {
 			req.URL.Path, req.URL.Host = "", c.alvo

@@ -1,0 +1,801 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "patchd: provisionamento",
+    "version": "1",
+    "description": "A consulta do provisionamento e o sinal do pen drive. Criar a ficha, autorizar a formatação e gerar o pen drive se fazem no painel, onde a pessoa vê as conferências antes de confirmar: não há rota de API que autorize apagar um disco."
+  },
+  "servers": [
+    {
+      "url": "https://patchd.exemplo.local:8443"
+    }
+  ],
+  "paths": {
+    "/api/v1/provision/platforms": {
+      "get": {
+        "summary": "O que se sabe instalar, com as imagens cadastradas",
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "As plataformas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Plataforma"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem a sessão do painel, ou vencida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provision/orders": {
+      "get": {
+        "summary": "As fichas",
+        "description": "Sem parâmetro, as abertas.",
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "todas",
+            "in": "query",
+            "description": "sim: também as encerradas",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sim"
+              ]
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Só as que mudaram desde então",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "As fichas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ficha"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem a sessão do painel, ou vencida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provision/orders/{id}": {
+      "get": {
+        "summary": "Uma ficha, com a história",
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaCompleta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não há ficha com este número",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem a sessão do painel, ou vencida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provision/orders/{id}/preview": {
+      "get": {
+        "summary": "Simular o pen drive",
+        "description": "Nada é gerado, a ficha não muda e nenhum disco é tocado.",
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "disco",
+            "in": "query",
+            "description": "apagar: o pen drive que apaga sem perguntar",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "apagar"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A simulação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Simulacao"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não há ficha com este número",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem a sessão do painel, ou vencida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provision/stage": {
+      "post": {
+        "summary": "O pen drive conta em que ponto está",
+        "description": "Usada pelos arquivos que o patchd põe no pen drive. Os números de `apaga` só contam com o token de uma ficha autorizada. O mesmo sinal repetido não duplica a história.",
+        "security": [
+          {
+            "pendrive": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "etapa"
+                ],
+                "properties": {
+                  "etapa": {
+                    "type": "string",
+                    "enum": [
+                      "comecou",
+                      "copiado",
+                      "outro-computador",
+                      "parou",
+                      "falhou"
+                    ]
+                  },
+                  "serie": {
+                    "type": "string",
+                    "description": "O número de série lido do computador"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "description": "Por que parou. O que parece segredo é retirado, e só os primeiros 400 caracteres ficam"
+                  },
+                  "apaga": {
+                    "type": "string",
+                    "enum": [
+                      "sim"
+                    ],
+                    "description": "O pen drive vai apagar sem perguntar"
+                  },
+                  "partida": {
+                    "type": "string",
+                    "description": "O boot_id do Linux: a permissão vale para esta partida"
+                  },
+                  "disco": {
+                    "type": "string",
+                    "description": "O identificador do disco"
+                  },
+                  "modelo": {
+                    "type": "string"
+                  },
+                  "tamanho": {
+                    "type": "string",
+                    "description": "Em bytes"
+                  },
+                  "vazio": {
+                    "type": "string",
+                    "enum": [
+                      "sim"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A resposta, em texto. Só `pode` deixa seguir.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pode",
+                    "nao",
+                    "repetida",
+                    "disco"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou trocado por um pen drive mais novo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Etapa desconhecida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Sinais demais do mesmo endereço",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "summary": "O servidor consegue trabalhar?",
+        "description": "Aberta. Responde no processo, e não nas portas do relé e de transição.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ok"
+          },
+          "503": {
+            "description": "O banco de dados não responde"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessao": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-patchd_sessao",
+        "description": "A sessão do painel"
+      },
+      "pendrive": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "O token de registro da ficha, que só existe no pen drive dela"
+      }
+    },
+    "schemas": {
+      "Erro": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Plataforma": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "produto",
+          "nome",
+          "instalador",
+          "sistema",
+          "gera_pendrive",
+          "imagens"
+        ],
+        "properties": {
+          "produto": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "instalador": {
+            "type": "string"
+          },
+          "sistema": {
+            "type": "string"
+          },
+          "gera_pendrive": {
+            "type": "boolean",
+            "description": "Falso: quem instala é outra ferramenta, e o patchd só acompanha"
+          },
+          "imagens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Imagem"
+            }
+          },
+          "desde": {
+            "type": "string",
+            "description": "A versão mais antiga"
+          }
+        }
+      },
+      "Imagem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nome",
+          "arquitetura",
+          "revisao",
+          "em_uso",
+          "estado",
+          "computadores_entregues"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "arquitetura": {
+            "type": "string"
+          },
+          "revisao": {
+            "type": "integer"
+          },
+          "em_uso": {
+            "type": "boolean"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "provada",
+              "experimental"
+            ],
+            "description": "Provada: ao menos um computador foi entregue com esta revisão"
+          },
+          "computadores_entregues": {
+            "type": "integer"
+          },
+          "versao": {
+            "type": "string"
+          },
+          "edicao": {
+            "type": "string"
+          }
+        }
+      },
+      "Ficha": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "estado",
+          "estado_nome",
+          "nome_na_rede",
+          "imagem_id",
+          "imagem",
+          "criada_em",
+          "alterada_em"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preparada",
+              "autorizada",
+              "instalando",
+              "instalada",
+              "entregue",
+              "cancelada"
+            ]
+          },
+          "estado_nome": {
+            "type": "string"
+          },
+          "nome_na_rede": {
+            "type": "string"
+          },
+          "imagem_id": {
+            "type": "integer"
+          },
+          "imagem": {
+            "type": "string"
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "alterada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tombo": {
+            "type": "string"
+          },
+          "serie": {
+            "type": "string"
+          },
+          "chamado": {
+            "type": "string"
+          },
+          "imagem_revisao": {
+            "type": "integer",
+            "description": "A revisão da imagem que foi autorizada. Não muda depois."
+          },
+          "autorizada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "autorizacao_vence_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etapa": {
+            "type": "string",
+            "enum": [
+              "comecou",
+              "copiado",
+              "outro-computador",
+              "parou",
+              "falhou",
+              "repetida",
+              "outro-disco"
+            ],
+            "description": "O último sinal do pen drive. repetida e outro-disco: parou, e alguém precisa liberar na ficha"
+          },
+          "etapa_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "instalada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "encerrada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "computador_antes": {
+            "type": "string"
+          },
+          "computador_depois": {
+            "type": "string"
+          }
+        }
+      },
+      "FichaCompleta": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "estado",
+          "estado_nome",
+          "nome_na_rede",
+          "imagem_id",
+          "imagem",
+          "criada_em",
+          "alterada_em",
+          "historia"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preparada",
+              "autorizada",
+              "instalando",
+              "instalada",
+              "entregue",
+              "cancelada"
+            ]
+          },
+          "estado_nome": {
+            "type": "string"
+          },
+          "nome_na_rede": {
+            "type": "string"
+          },
+          "imagem_id": {
+            "type": "integer"
+          },
+          "imagem": {
+            "type": "string"
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "alterada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "historia": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acontecimento"
+            }
+          },
+          "tombo": {
+            "type": "string"
+          },
+          "serie": {
+            "type": "string"
+          },
+          "chamado": {
+            "type": "string"
+          },
+          "imagem_revisao": {
+            "type": "integer",
+            "description": "A revisão da imagem que foi autorizada. Não muda depois."
+          },
+          "autorizada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "autorizacao_vence_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etapa": {
+            "type": "string",
+            "enum": [
+              "comecou",
+              "copiado",
+              "outro-computador",
+              "parou",
+              "falhou",
+              "repetida",
+              "outro-disco"
+            ],
+            "description": "O último sinal do pen drive. repetida e outro-disco: parou, e alguém precisa liberar na ficha"
+          },
+          "etapa_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "instalada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "encerrada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "computador_antes": {
+            "type": "string"
+          },
+          "computador_depois": {
+            "type": "string"
+          }
+        }
+      },
+      "Acontecimento": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "em",
+          "tipo"
+        ],
+        "properties": {
+          "em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "detalhe": {
+            "type": "string"
+          },
+          "por": {
+            "type": "string"
+          }
+        }
+      },
+      "Simulacao": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "imagem_revisao",
+          "apaga_sem_perguntar",
+          "comecaria_agora",
+          "motivo",
+          "passos",
+          "arquivos"
+        ],
+        "properties": {
+          "imagem_revisao": {
+            "type": "integer"
+          },
+          "apaga_sem_perguntar": {
+            "type": "boolean"
+          },
+          "comecaria_agora": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "passos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "o_que",
+                "detalhe"
+              ],
+              "properties": {
+                "o_que": {
+                  "type": "string"
+                },
+                "detalhe": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "arquivos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Os nomes; o conteúdo se vê no painel"
+          },
+          "problema": {
+            "type": "string",
+            "description": "Por que o pen drive não sai"
+          }
+        }
+      }
+    }
+  }
+}

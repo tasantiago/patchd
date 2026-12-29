@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -25,8 +26,13 @@ type previewStep struct{ What, Detail string }
 
 type previewView struct {
 	pageBase
-	Row      provisionRow
-	Image    provision.Image
+	Row   provisionRow
+	Image provision.Image
+	previewResult
+}
+
+// previewResult é o que a simulação diz, na tela e na API (provisionapi.go).
+type previewResult struct {
 	Revision int
 	Wipe     bool
 	CanWipe  bool
@@ -43,20 +49,25 @@ func (a *api) provisionPreviewPage(w http.ResponseWriter, r *http.Request, s pan
 	if !ok {
 		return
 	}
-	image, err := a.orderImage(r.Context(), o)
+	p, image, err := a.preview(r.Context(), o, r.URL.Query().Get("disco") == "apagar")
 	if err != nil {
 		a.internalError(w, r, "ler a imagem", err)
 		return
 	}
-	v := previewView{pageBase: a.baseFor(r.Context(), s, "Simulação: "+o.Hostname, "provisionamento"), Row: a.provisionRow(o), Image: image, Revision: cmp.Or(o.ImageRevision, o.ImageLatest),
-		CanWipe: o.Serial != ""}
-	v.Wipe = v.CanWipe && r.URL.Query().Get("disco") == "apagar"
+	a.render(w, r, http.StatusOK, "provisionamento-simular", previewView{a.baseFor(r.Context(), s, "Simulação: "+o.Hostname, "provisionamento"), a.provisionRow(o), image, p})
+}
+
+func (a *api) preview(ctx context.Context, o provision.Order, wipe bool) (v previewResult, image provision.Image, err error) {
+	if image, err = a.orderImage(ctx, o); err != nil {
+		return v, image, err
+	}
+	v = previewResult{Revision: cmp.Or(o.ImageRevision, o.ImageLatest), CanWipe: o.Serial != ""}
+	v.Wipe = v.CanWipe && wipe
 	in, ours := installers[image.Kind]
 	v.NowOK, v.Now = wouldStart(o, in, v.Wipe, a.now())
 	if !ours {
 		v.Problem = "Quem instala esta imagem é outra ferramenta: o patchd acompanha a ficha, e não gera pen drive para simular."
-		a.render(w, r, http.StatusOK, "provisionamento-simular", v)
-		return
+		return v, image, nil
 	}
 	password := ""
 	if image.Answer.Account != "" {
@@ -64,8 +75,9 @@ func (a *api) provisionPreviewPage(w http.ResponseWriter, r *http.Request, s pan
 	}
 	kit, problem := a.kitFor(o, image, v.Wipe, nil, previewToken, password)
 	if problem == "" {
-		if v.Files, err = kit.Preview(); err != nil {
-			problem = err.Error()
+		var bad error
+		if v.Files, bad = kit.Preview(); bad != nil {
+			problem = bad.Error()
 		}
 	}
 	if problem != "" {
@@ -74,7 +86,7 @@ func (a *api) provisionPreviewPage(w http.ResponseWriter, r *http.Request, s pan
 		v.Steps = previewSteps(o, image, in, v.Wipe)
 		slices.SortStableFunc(v.Files, func(x, y [2]string) int { return strings.Count(x[0], "/") - strings.Count(y[0], "/") }) // a resposta do instalador, que fica na raiz, antes
 	}
-	a.render(w, r, http.StatusOK, "provisionamento-simular", v)
+	return v, image, nil
 }
 
 // wouldStart pergunta à regra de verdade o que aconteceria com este pen drive agora. A ficha é uma cópia: nada é gasto.

@@ -126,7 +126,7 @@ func TestHTTPSEPortaDeTransicao(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "app "+r.URL.Path) })
-	full := newHandler(app, nil)
+	full := newHandler(app, nil, http.NotFound)
 	tlsAddr, httpAddr := portaLivre(t), portaLivre(t)
 	registro := &logSeguro{}
 	ctx, cancel := context.WithCancel(context.Background())

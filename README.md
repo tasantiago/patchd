@@ -294,7 +294,7 @@ curl --fail --show-error --cacert deploy/tls/ca.crt \
   "https://${PATCHD_FQDN}:8443/healthz"
 ```
 
-Espere HTTP 200 e os dois serviços saudáveis. Libere o acesso à porta HTTPS nas regras de rede da implantação. Considere as [regras de firewall e portas publicadas pelo Docker](https://docs.docker.com/engine/install/ubuntu/#firewall-limitations), inclusive ao usar UFW.
+Espere HTTP 200 e os dois serviços saudáveis. O `/healthz` diz que o processo está de pé, e é o que o contêiner usa para reiniciar; o `/readyz` diz também que o banco responde (503 quando não), e é o que serve a um balanceador ou a um monitor. Libere o acesso à porta HTTPS nas regras de rede da implantação. Considere as [regras de firewall e portas publicadas pelo Docker](https://docs.docker.com/engine/install/ubuntu/#firewall-limitations), inclusive ao usar UFW.
 
 | Porta | Uso neste roteiro |
 | --- | --- |

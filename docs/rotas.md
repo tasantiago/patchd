@@ -164,7 +164,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/visionone` |
 | GET | `/painel/{$}` |
 
-## Sessão (API) (7)
+## Sessão (API) (11)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 
@@ -177,6 +177,10 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 | GET | `/api/v1/machines/{id}/inventory` |
 | GET | `/api/v1/machines/{id}/scan` |
 | GET | `/api/v1/machines` |
+| GET | `/api/v1/provision/orders/{id}/preview` |
+| GET | `/api/v1/provision/orders/{id}` |
+| GET | `/api/v1/provision/orders` |
+| GET | `/api/v1/provision/platforms` |
 
 ## Sessão (ação na própria conta) (4)
 
