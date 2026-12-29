@@ -262,6 +262,8 @@ type CheckinResponse struct {
 	// PenDrives (docs/pen-drives.md): o agente anota os discos USB ligados. Ausente: não anota; o agente
 	// anterior ignora o campo.
 	PenDrives bool `json:"pen_drives,omitempty"`
+	// NoRecovery (docs/recuperacao.md): quem vigia o agente sai do computador, por decisão do servidor. Ausente: fica. O agente anterior ignora o campo.
+	NoRecovery bool `json:"no_recovery,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

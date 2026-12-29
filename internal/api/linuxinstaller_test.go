@@ -92,7 +92,7 @@ func TestInstaladorDoLinux(t *testing.T) {
 			t.Errorf("no script, faltou %q: %s", quer, instala)
 		}
 	}
-	if !strings.Contains(remove, "/usr/local/sbin/patchd-agent service uninstall") {
+	if !strings.Contains(remove, "for p in /usr/local/sbin/patchd-agent /usr/local/sbin/patchd-recovery;") || !strings.Contains(remove, `"$p" service uninstall`) { // sem o programa, a cópia guardada dele
 		t.Errorf("%s", remove)
 	}
 	for nome, quer := range map[string]string{"patchd-agent": "corpo linux", "registro.token": token, "ca.crt": caDeTeste} {

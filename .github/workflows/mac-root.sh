@@ -14,4 +14,4 @@ go test -c -o "$tmp/api.test" ./internal/api
 (cd internal/api && sudo -n --preserve-env=PATCHD_TEST_CORRECOES,PATCHD_TEST_AGENTE "$tmp/api.test" -test.run 'DeVerdade$' -test.v -test.timeout 10m)
 # A imagem preparada sem rede, que só se registra depois do activate, e o registro que espera o token ser renovado.
 go test -c -o "$tmp/agent.test" ./cmd/agent
-(cd cmd/agent && sudo -n --preserve-env=PATCHD_TEST_CORRECOES,PATCHD_TEST_AGENTE "$tmp/agent.test" -test.run '^Test(ImagemSemRede|RegistroQueEspera)DeVerdade$' -test.v -test.timeout 10m)
+(cd cmd/agent && sudo -n --preserve-env=PATCHD_TEST_CORRECOES,PATCHD_TEST_AGENTE "$tmp/agent.test" -test.run '^Test(ImagemSemRede|RegistroQueEspera|Recuperacao)DeVerdade$' -test.v -test.timeout 10m)

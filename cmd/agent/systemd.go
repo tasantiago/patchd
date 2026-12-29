@@ -2,6 +2,8 @@ package main
 
 import (
 	"strings"
+
+	"github.com/tasantiago/patchd/internal/recovery"
 )
 
 // systemdQuote prepara um argumento para o ExecStart do systemd: "%" vira "%%" e "$" vira
@@ -36,8 +38,8 @@ StartLimitIntervalSec=0
 Type=simple
 Environment=PATCHD_SERVICE_MANAGER=systemd
 ExecStart=` + strings.Join(cmd, " ") + `
-# Falha (saída com erro ou queda): novo início em 60 s.
-Restart=on-failure
+# O processo que acaba sem o systemctl pedir (queda, ou encerrado por alguém): novo início em 60 s.
+Restart=always
 RestartSec=60
 # Parada: SIGTERM; depois de 30 s, SIGKILL.
 TimeoutStopSec=30
@@ -57,4 +59,67 @@ ReadWritePaths=-/etc/apt/apt.conf.d -/etc/dnf
 [Install]
 WantedBy=multi-user.target
 `
+}
+
+// recoveryUnit e recoveryTimer: a recuperação do agente (docs/recuperacao.md). Fora das proteções da unidade do agente: ela escreve em /usr/local/sbin e /etc/systemd.
+func recoveryUnit(bin string, args []string) string {
+	cmd := []string{systemdQuote(bin)}
+	for _, a := range recoveryArgs(args) {
+		cmd = append(cmd, systemdQuote(a))
+	}
+	return `# Gerado pelo patchd-agent.
+[Unit]
+Description=patchd recovery (confere se o agente patchd está funcionando)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=` + strings.Join(cmd, " ") + `
+TimeoutStartSec=15min
+`
+}
+
+const recoveryTimer = `# Gerado pelo patchd-agent. Para uma pausa: patchd-agent service pause
+[Unit]
+Description=patchd recovery (de 5 em 5 minutos)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+`
+
+// showProperties lê a saída do "systemctl show".
+func showProperties(out string) map[string]string {
+	p := map[string]string{}
+	for l := range strings.Lines(out) {
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok {
+			p[k] = v
+		}
+	}
+	return p
+}
+
+// systemdService: "auto-restart" é a espera entre uma queda e o novo início, e não um serviço de pé.
+func systemdService(p map[string]string, program, unit bool) recovery.Service {
+	state := p["ActiveState"]
+	return recovery.Service{
+		Program: program, Installed: unit, Blocked: p["LoadState"] == "masked" || strings.HasPrefix(p["UnitFileState"], "masked"),
+		Enabled: strings.HasPrefix(p["UnitFileState"], "enabled"), Running: state == "active",
+		Busy: state != "active" && strings.HasSuffix(state, "ing") && p["SubState"] != "auto-restart",
+	}
+}
+
+func systemdWhy(result string) string {
+	switch result {
+	case "oom-kill":
+		return "faltou memória, e o Linux encerrou o processo"
+	case "signal":
+		return "o processo foi encerrado por um sinal"
+	case "core-dump":
+		return "o processo quebrou"
+	}
+	return ""
 }

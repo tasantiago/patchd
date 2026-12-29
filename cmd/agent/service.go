@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/tasantiago/patchd/internal/bait"
@@ -29,6 +30,8 @@ const serviceUsage = `uso: patchd-agent service <comando> [opções do agente]
 comandos:
   install     instala e inicia o serviço (exige administrador/root; a máquina já registrada)
   uninstall   para e remove o serviço (a pasta de dados e a credencial ficam)
+  pause       o agente que for parado fica parado: 2h, ou o tempo dado (30m, 8h, 3d)
+  resume      encerra a pausa
   run         o que o gerenciador de serviços executa; no terminal, roda em primeiro plano
 `
 
@@ -41,7 +44,28 @@ func runService(args []string, look config.Lookup, stdout, stderr io.Writer) int
 	switch args[0] {
 	case "install":
 		return serviceInstall(args[1:], look, stdout, stderr)
+	case "pause", "resume": // docs/recuperacao.md
+		return runPause(args, look, stdout, stderr)
+	case "recovery": // só o serviço de recuperação o chama
+		return runRecovery(args[1:], look, stderr)
+	case "recovery-on", "recovery-off": // o agente do Linux, por fora das proteções do serviço dele
+		do := removeRecoveryHere
+		if args[0] == "recovery-on" {
+			do = func() error { return installRecoveryHere(args[1:]) }
+		}
+		if err := do(); err != nil {
+			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
+			return exitRuntime
+		}
+		return exitOK
 	case "uninstall":
+		if !requireAdmin(stderr) {
+			return exitRuntime
+		}
+		if err := removeRecovery(); err != nil { // primeiro: senão ela poria o agente de volta
+			fmt.Fprintf(stderr, "patchd-agent: aviso: tirar a recuperação do agente: %v\n", err)
+		}
+		_ = os.Remove(filepath.Join(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), recoveryMark))
 		code := serviceUninstall(stdout, stderr)
 		undoIsolationOnRemoval(look, stdout, stderr) // sem o agente, ninguém soltaria a máquina
 		bait.RemoveAll(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), baitHomes)
@@ -104,7 +128,12 @@ func serviceRun(args []string, look config.Lookup, stderr io.Writer) int {
 		if asService {
 			firstTry = fromInstaller(logger, &cfg, &args, started)
 		}
+		var beat *heartbeat
+		if asService {
+			beat = newHeartbeat(ctx, cfg.DataDir, logger)
+		}
 		return runLoop(ctx, logger, loopOptions{
+			Beat:           beat,
 			DataDir:        cfg.DataDir,
 			ServerURL:      cfg.ServerURL,
 			OfflineCatalog: cfg.OfflineCatalog,

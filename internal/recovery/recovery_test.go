@@ -23,6 +23,7 @@ type bancada struct {
 	porque string
 	some   bool // o antivírus: o executável posto de volta some de novo
 	cai    bool // inicia e cai
+	versao string
 }
 
 func (b *bancada) Look(context.Context) (Service, error) { return b.s, b.erro["olhar"] }
@@ -35,7 +36,12 @@ func (b *bancada) faz(n string, f func()) error {
 	return nil
 }
 func (b *bancada) PutProgram(context.Context) error {
-	return b.faz("arquivo", func() { b.s.Program = !b.some })
+	return b.faz("arquivo", func() {
+		b.s.Program = !b.some
+		if b.versao != b.k.Mine {
+			b.versao, b.cai = b.k.Mine, false
+		}
+	})
 }
 func (b *bancada) Create(context.Context) error {
 	return b.faz("criar", func() { b.s.Installed, b.s.Enabled = true, true })
@@ -47,13 +53,15 @@ func (b *bancada) Kill(context.Context) error {
 func (b *bancada) Start(context.Context) error {
 	return b.faz("iniciar", func() { b.s.Running = !b.cai && b.s.Program })
 }
+func (b *bancada) Version(context.Context) string        { return b.versao }
 func (b *bancada) Why(context.Context, time.Time) string { return b.porque }
 
 var tudoBem = Service{Program: true, Installed: true, Enabled: true, Running: true}
 
 func novaBancada(t *testing.T) *bancada {
 	b := &bancada{t: t, s: tudoBem, agora: time.Date(2026, 12, 29, 12, 0, 0, 123456, time.UTC), erro: map[string]error{}, livre: true}
-	b.k = &Keeper{Host: b, Dir: t.TempDir(), Every: time.Minute, Now: func() time.Time { return b.agora },
+	b.versao = "v1"
+	b.k = &Keeper{Host: b, Mine: "v1", Dir: t.TempDir(), Every: time.Minute, Now: func() time.Time { return b.agora },
 		Sleep: func(_ context.Context, d time.Duration) { b.agora = b.agora.Add(d) },
 		Lock:  func() (func(), bool, error) { return func() {}, b.livre, nil }, Log: func(string, ...any) {}}
 	return b
@@ -189,10 +197,10 @@ func TestAntivirusTiraDeNovo(t *testing.T) {
 	}
 	// Sem outra cópia, também não insiste.
 	b = novaBancada(t)
-	b.s, b.erro["arquivo"] = Service{Installed: true, Enabled: true}, ErrNoCopy
+	b.s, b.erro["arquivo"] = Service{Installed: true, Enabled: true}, errors.New("disco cheio")
 	l = b.passa(23 * time.Hour)
 	b.quer("sem cópia", "arquivo")
-	if len(l) != 1 || !strings.Contains(l[0].Failure, "não há outra cópia") {
+	if len(l) != 1 || !strings.Contains(l[0].Failure, "disco cheio") {
 		t.Errorf("%+v", l)
 	}
 	// E, se o arquivo volta por fora, o serviço não espera um dia.
@@ -244,7 +252,7 @@ func TestNaoFicaDePe(t *testing.T) {
 func TestTravado(t *testing.T) {
 	b := novaBancada(t)
 	vivo := func(next time.Time) {
-		if err := WriteAlive(b.k.Dir, Alive{At: b.agora, Next: next, Version: "v1", PID: 7}); err != nil {
+		if err := WriteAlive(b.k.Dir, Alive{At: b.agora, Next: next, Version: "v1"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -298,5 +306,72 @@ func TestGuardaEContaDepois(t *testing.T) {
 	b.erro["olhar"] = errors.New("o gerenciador não respondeu")
 	if _, err = b.k.Step(t.Context()); err == nil {
 		t.Error("sem olhar, não dá para dizer que está tudo bem")
+	}
+}
+
+// A versão nova que não fica de pé: volta a anterior, e ela não é instalada de novo tão cedo.
+func TestVersaoNovaNaoFicaDePe(t *testing.T) {
+	b := novaBancada(t)
+	b.versao, b.cai, b.s.Running = "v2", true, false
+	l := b.passa(2 * time.Hour)
+	b.quer("não inicia", "iniciar", "iniciar", "encerrar", "arquivo", "iniciar")
+	fim := l[len(l)-1]
+	if fim.Problem != protocol.RecoveryUpdate || fim.FixedAt == nil || !strings.Contains(fim.Why, "v2 não ficou de pé; voltou a v1") || b.versao != "v1" {
+		t.Errorf("%+v", l)
+	}
+	if !Rejected(b.k.Dir, "v2", b.agora) || Rejected(b.k.Dir, "v3", b.agora) || Rejected(b.k.Dir, "v2", b.agora.Add(8*24*time.Hour)) {
+		t.Error("a versão que não ficou de pé")
+	}
+
+	// Inicia, cai um minuto depois e o sistema a inicia de novo: quem olha de vez em quando a vê rodando.
+	b = novaBancada(t)
+	b.versao = "v2"
+	for range maxShort {
+		if err := Started(b.k.Dir, "v2", b.agora); err != nil {
+			t.Fatal(err)
+		}
+		b.passa(2 * time.Minute)
+	}
+	b.quer("ainda não é caso para isso")
+	if err := Started(b.k.Dir, "v2", b.agora); err != nil {
+		t.Fatal(err)
+	}
+	if l = b.passa(6 * time.Minute); len(l) != 1 || l[0].Problem != protocol.RecoveryUpdate || b.versao != "v1" {
+		t.Errorf("%+v", l)
+	}
+	b.quer("cai sempre", "encerrar", "arquivo", "iniciar")
+
+	// A mesma versão da cópia, ou quem reinicia o computador: não há para onde voltar, nem por quê.
+	b = novaBancada(t)
+	for range 10 {
+		if err := errors.Join(Started(b.k.Dir, "v1", b.agora), Started(b.k.Dir, "v2", b.agora)); err != nil {
+			t.Fatal(err)
+		}
+		b.agora = b.agora.Add(time.Minute)
+	}
+	b.passa(time.Hour)
+	b.quer("versões que se alternam não contam")
+}
+
+func TestPorQueParou(t *testing.T) {
+	for stopped, quer := range map[bool]string{true: "pediu ao sistema para parar", false: "encerrado à força"} {
+		b := novaBancada(t)
+		if err := WriteAlive(b.k.Dir, Alive{At: b.agora, Version: "v1", Stopped: stopped}); err != nil {
+			t.Fatal(err)
+		}
+		b.s.Running, b.porque = false, "o Windows registrou"
+		if l := b.passa(7 * time.Minute); len(l) != 1 || !strings.Contains(l[0].Why, quer) || !strings.HasSuffix(l[0].Why, "; o Windows registrou") {
+			t.Errorf("%+v", l)
+		}
+	}
+	b := novaBancada(t)
+	b.s.Running = false
+	if err := SetOff(b.k.Dir, true); err != nil || !Off(b.k.Dir) {
+		t.Fatal(err)
+	}
+	b.passa(time.Hour)
+	b.quer("desligada pelo servidor")
+	if err := errors.Join(SetOff(b.k.Dir, false), SetOff(b.k.Dir, false)); err != nil || Off(b.k.Dir) {
+		t.Fatal(err)
 	}
 }

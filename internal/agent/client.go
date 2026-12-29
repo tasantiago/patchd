@@ -398,3 +398,10 @@ func newRequestID() string {
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+// SendRecovery conta o que quem vigia o agente viu neste computador (docs/recuperacao.md).
+func (c *Client) SendRecovery(ctx context.Context, r protocol.RecoveryReport) error {
+	var out protocol.SubmitResponse
+	_, err := c.post(ctx, protocol.RecoveryPath, r, &out)
+	return err
+}

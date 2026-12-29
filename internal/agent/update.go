@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/recovery"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/version"
 )
@@ -88,6 +89,10 @@ func (u *Updater) Offer(ctx context.Context, offered string) {
 		return
 	}
 
+	if recovery.Rejected(u.DataDir, offered, u.now()) {
+		u.Logger.Warn("atualização oferecida adiada: esta versão não ficou de pé neste computador, e a anterior voltou", "offered", offered)
+		return
+	}
 	path := filepath.Join(u.DataDir, updateDir, attemptFile)
 	var last updateAttempt
 	if data, err := os.ReadFile(path); err == nil {

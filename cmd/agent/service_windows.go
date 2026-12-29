@@ -30,6 +30,8 @@ func isServiceProcess() bool {
 	return err == nil && ok
 }
 
+const agentDisplay = "patchd agent"
+
 // installedBinary é onde o serviço roda: em Arquivos de Programas, onde só administradores
 // escrevem. Um serviço que roda como SYSTEM a partir de uma pasta em que um usuário comum
 // escreve é uma escalada de privilégio pronta: basta trocar o executável.
@@ -118,13 +120,7 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 		return exitRuntime
 	}
 
-	runArgs := append([]string{"service", "run"}, args...)
-	s, err := m.CreateService(serviceName, bin, mgr.Config{
-		DisplayName:      "patchd agent",
-		Description:      "Coleta inventário e atualizações faltantes e envia ao patchd-server.",
-		StartType:        mgr.StartAutomatic,
-		DelayedAutoStart: true, // começa depois dos serviços essenciais: não pesa no boot
-	}, runArgs...)
+	s, err := createAgentService(m, args)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: criar o serviço: %v\n", err)
 		return exitRuntime
@@ -142,6 +138,15 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 	fmt.Fprintf(stdout, "serviço %s instalado e iniciado\n  executável: %s\n  dados e log: %s\n",
 		serviceName, bin, filepath.Join(cfg.DataDir, "logs", "agent.log"))
 	return exitOK
+}
+
+func createAgentService(m *mgr.Mgr, args []string) (*mgr.Service, error) {
+	return m.CreateService(serviceName, installedBinary(), mgr.Config{
+		DisplayName:      agentDisplay,
+		Description:      "Coleta inventário e atualizações faltantes e envia ao patchd-server.",
+		StartType:        mgr.StartAutomatic,
+		DelayedAutoStart: true, // começa depois dos serviços essenciais: não pesa no boot
+	}, append([]string{"service", "run"}, args...)...)
 }
 
 // setRecovery diz ao Windows o que fazer quando o serviço cai: reinicia em 1 min, depois em 5, depois a cada 15; o contador zera em 1 dia.
@@ -197,7 +202,7 @@ func serviceUninstall(stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "patchd-agent: remover o serviço: %v\n", err)
 		return exitRuntime
 	}
-	waitServiceGone(m, 30*time.Second)
+	waitServiceGone(m, serviceName, 30*time.Second)
 
 	// O app do usuário (Aula 17.4) sai do logon; a cópia em uso sai no próximo reinício.
 	if err := removeUserApp(); err != nil {
@@ -223,10 +228,10 @@ func serviceUninstall(stdout, stderr io.Writer) int {
 }
 
 // waitServiceGone espera o SCM terminar de remover o serviço (até limit).
-func waitServiceGone(m *mgr.Mgr, limit time.Duration) {
+func waitServiceGone(m *mgr.Mgr, name string, limit time.Duration) {
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
-		s, err := m.OpenService(serviceName)
+		s, err := m.OpenService(name)
 		if err != nil {
 			return
 		}

@@ -131,6 +131,10 @@ type Agent struct {
 	// alguém, o agente não desliga.
 	Shutdown    func(ctx context.Context, jobID int64) error
 	LoggedUsers func(ctx context.Context) ([]protocol.LoggedUser, error)
+	// Alive guarda até quando o agente deve dar outro sinal de vida, e CheckedIn sabe que o servidor respondeu (docs/recuperacao.md). nil: ninguém vigia.
+	Alive     func(next time.Time)
+	CheckedIn func(noRecovery bool)
+	due       atomic.Pointer[time.Time]
 	// Query responde as perguntas ao parque (internal/sensor). nil: o agente recusa.
 	Query func(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswer
 	// Diagnose faz o diagnóstico da máquina para o atendimento (internal/diag,
@@ -296,6 +300,10 @@ func (a *Agent) waitTurn(ctx context.Context, d time.Duration) (woke bool, err e
 func (a *Agent) Run(ctx context.Context) error {
 	a.defaults()
 	wait := initialDelay(a.rand, a.every(), a.restoreState())
+	a.expect(wait + aliveSlack)
+	if a.Alive != nil {
+		safego.Loop(ctx, a.Logger, "sinal de vida", a.aliveLoop)
+	}
 	a.Logger.Info("laço de check-in iniciado", "first_checkin_in", wait.Round(time.Second).String(),
 		"interval", a.every().String(), "scan_every", a.ScanEvery.String())
 
@@ -309,6 +317,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	failures := 0
 	var last time.Time
 	for {
+		a.expect(wait + aliveSlack)
 		woke, err := a.waitTurn(ctx, wait)
 		if err != nil {
 			return nil
@@ -324,6 +333,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		} else {
 			a.wakeReason.Store("")
 		}
+		a.expect(longCheckin)
 		out := a.CheckIn(ctx)
 		last = a.now()
 		if ctx.Err() != nil {
@@ -508,6 +518,9 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		a.Logger.Info("relé para fora da rede", "rele", state.Relay)
 	}
 	a.perfSent(len(perf), resp.Monitor)
+	if a.CheckedIn != nil {
+		a.CheckedIn(resp.NoRecovery)
+	}
 	if a.applyServerInterval(resp.CheckinMinutes, &state) {
 		a.saveStateOrLog(state)
 	}

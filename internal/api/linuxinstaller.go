@@ -106,7 +106,9 @@ const linuxPackageScript = "#!/bin/sh\nexec " + linuxInstallerDir + "/instalar.s
 const linuxRemoveScript = `#!/bin/sh
 # Tira o agente da TI quando o pacote sai do computador.
 case "$1" in remove | 0) ;; *) exit 0 ;; esac
-if [ -x ` + installedAgent + ` ]; then ` + installedAgent + ` service uninstall; fi
+for p in ` + installedAgent + ` /usr/local/sbin/patchd-recovery; do
+	if [ -x "$p" ]; then "$p" service uninstall; break; fi
+done
 exit 0
 `
 

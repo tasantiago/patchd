@@ -123,7 +123,11 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	if l := guardados(); len(l) != len(antesGuardados) {
 		t.Errorf("o Windows guardou uma cópia do instalador: %q", l)
 	}
-	if sobra, _ := filepath.Glob(filepath.Join(filepath.Dir(instalado), "*", "*")); len(sobra) > 0 || strings.Contains(diario()+doWindows(), token) {
+	sobra, _ := filepath.Glob(filepath.Join(filepath.Dir(instalado), "*", "*"))
+	sobra = slices.DeleteFunc(sobra, func(p string) bool {
+		return p == filepath.Join(filepath.Dir(instalado), "recuperacao", "patchd-agent.exe")
+	}) // docs/recuperacao.md: a cópia guardada
+	if len(sobra) > 0 || strings.Contains(diario()+doWindows(), token) {
 		t.Errorf("o token ficou no computador: %q", sobra)
 	}
 	// O serviço volta sozinho quando cai.

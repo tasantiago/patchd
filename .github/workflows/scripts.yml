@@ -75,7 +75,7 @@ jobs:
           go test -v -run '^TestParadaNaBIOSDeVerdade$' ./cmd/agent
           go run ./cmd/winres -version v0.90.0 -name "Agente patchd" -out cmd/agent # como no scripts/build.sh: o Windows Installer olha a versão do arquivo
           go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$RUNNER_TEMP/agente.exe" ./cmd/agent
-          PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -p 1 -run '^(TestInstaladorDoWindows|TestImagemSemRede|TestRegistroQueEspera)DeVerdade$' -timeout 10m ./cmd/agent ./internal/api
+          PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -p 1 -run '^(TestInstaladorDoWindows|TestImagemSemRede|TestRegistroQueEspera|TestRecuperacao)DeVerdade$' -timeout 20m ./cmd/agent ./internal/api
       - name: O instalador do agente e a imagem sem rede neste Linux
         if: runner.os == 'Linux'
         env:
@@ -84,7 +84,7 @@ jobs:
           go build -o "$RUNNER_TEMP/agente" ./cmd/agent
           go test -c -o "$RUNNER_TEMP/agente.test" ./cmd/agent
           go test -c -o "$RUNNER_TEMP/api.test" ./internal/api
-          (cd cmd/agent && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/agente.test" -test.run '^Test(ImagemSemRede|RegistroQueEspera)DeVerdade$' -test.v -test.timeout 10m)
+          (cd cmd/agent && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/agente.test" -test.run '^Test(ImagemSemRede|RegistroQueEspera|Recuperacao)DeVerdade$' -test.v -test.timeout 10m)
           (cd internal/api && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/api.test" -test.run '^TestInstaladorDoLinuxDeVerdade$' -test.v -test.timeout 10m)
       - name: Testar o sensor neste sistema
         run: go test -race -timeout 10m ./internal/sensor

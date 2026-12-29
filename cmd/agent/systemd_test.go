@@ -30,7 +30,7 @@ func TestSystemdUnit(t *testing.T) {
 	for _, quer := range []string{
 		`ExecStart=/usr/local/sbin/patchd-agent service run -checkin-interval 2m -data-dir "/srv/dados com espaço"`,
 		"Environment=PATCHD_SERVICE_MANAGER=systemd",
-		"Restart=on-failure",
+		"Restart=always",
 		"WantedBy=multi-user.target",
 		// Com ProtectSystem=full, o /etc é só leitura: sem isto, o agente não grava a
 		// configuração do cache de repositórios.
@@ -67,7 +67,7 @@ func TestLaunchdPlistEXMLValidoComEscape(t *testing.T) {
 	if strings.Join(doc.Dict.Strings, "|") != strings.Join(quer, "|") {
 		t.Errorf("ProgramArguments = %q", doc.Dict.Strings)
 	}
-	for _, trecho := range []string{"a&lt;b&amp;c", "<key>PATCHD_SERVICE_MANAGER</key>", "<key>SuccessfulExit</key>\n\t\t<false/>",
+	for _, trecho := range []string{"a&lt;b&amp;c", "<key>PATCHD_SERVICE_MANAGER</key>", "<key>KeepAlive</key>\n\t<true/>",
 		"/Library/Application Support/patchd/logs/stderr.log"} {
 		if !strings.Contains(p, trecho) {
 			t.Errorf("o plist deveria conter %q", trecho)

@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -32,18 +33,16 @@ type Service struct {
 // Host é o sistema em que o agente roda.
 type Host interface {
 	Look(ctx context.Context) (Service, error)
-	// PutProgram devolve o executável ao lugar. ErrNoCopy: não há de onde.
+	// PutProgram põe no lugar a cópia guardada, que é da última versão que falou com o servidor.
 	PutProgram(ctx context.Context) error
-	Create(ctx context.Context) error // o serviço, com as opções que ele tinha
+	Version(ctx context.Context) string // a do executável que está no lugar; vazio: ele não diz
+	Create(ctx context.Context) error   // o serviço, com as opções que ele tinha
 	Enable(ctx context.Context) error
 	Start(ctx context.Context) error
 	Kill(ctx context.Context) error // o que travou; quem o inicia de novo é o Start
 	// Why: o que o sistema sabe sobre o que houve desde since, em poucas palavras. Vazio: nada.
 	Why(ctx context.Context, since time.Time) string
 }
-
-// ErrNoCopy: o executável sumiu, e não há outra cópia no computador.
-var ErrNoCopy = errors.New("não há outra cópia do agente neste computador")
 
 // Os tempos.
 const (
@@ -57,6 +56,13 @@ const (
 	forget = 24 * time.Hour
 	// settle: quanto esperar o serviço dizer que está de pé.
 	settle = time.Minute
+	// swapAfter: depois de tantas tentativas de iniciar o que está no lugar, vai a cópia guardada. É como se desfaz uma versão nova que não fica de pé.
+	swapAfter = 2
+	// shortRun e maxShort: a versão que cai logo depois de iniciar, tantas vezes seguidas, sem nunca falar com o servidor.
+	shortRun = 10 * time.Minute
+	maxShort = 4
+	// rejectFor: por quanto tempo a versão desfeita não é instalada de novo.
+	rejectFor = 7 * 24 * time.Hour
 	// MaxPause: quem precisa de mais tempo desinstala.
 	MaxPause = 30 * 24 * time.Hour
 	// maxClosed: quantos problemas resolvidos ficam guardados, à espera de o servidor saber.
@@ -80,6 +86,7 @@ type Record struct {
 // Keeper olha e conserta.
 type Keeper struct {
 	Host  Host
+	Mine  string // a versão da cópia guardada, que é a deste processo
 	Dir   string // a pasta de dados do agente
 	Every time.Duration
 	Now   func() time.Time
@@ -92,6 +99,8 @@ type Keeper struct {
 const (
 	recordFile = "recuperacao.json"
 	pauseFile  = "recuperacao-pausa.json"
+	offFile    = "recuperacao-desligada.json"
+	rejectFile = "recuperacao-versao.json"
 	aliveFile  = "vivo.json"
 )
 
@@ -105,7 +114,7 @@ func (k *Keeper) Step(ctx context.Context) ([]protocol.RecoveryIncident, error) 
 			rec.Open = nil
 		}
 	}
-	if _, on := Paused(k.Dir, now); on {
+	if _, on := Paused(k.Dir, now); on || Off(k.Dir) {
 		idle()
 		return rec.news(), k.save(rec)
 	}
@@ -161,13 +170,17 @@ func (k *Keeper) problem(s Service, now time.Time) string {
 	case !s.Running:
 		return protocol.RecoveryStopped
 	}
-	if a, ok := ReadAlive(k.Dir); ok && !a.Next.IsZero() && now.After(a.Next.Add(Grace)) {
+	switch a, ok := ReadAlive(k.Dir); {
+	case !ok:
+	case a.Short >= maxShort && k.Mine != "" && a.Version != k.Mine:
+		return protocol.RecoveryUpdate
+	case !a.Next.IsZero() && now.After(a.Next.Add(Grace)):
 		return protocol.RecoveryHung
 	}
 	return ""
 }
 
-var order = []string{protocol.RecoveryHung, protocol.RecoveryStopped, protocol.RecoveryDisabled, protocol.RecoveryNoService, protocol.RecoveryNoProgram, protocol.RecoveryBlocked}
+var order = []string{protocol.RecoveryHung, protocol.RecoveryUpdate, protocol.RecoveryStopped, protocol.RecoveryDisabled, protocol.RecoveryNoService, protocol.RecoveryNoProgram, protocol.RecoveryBlocked}
 
 func worse(a, b string) bool { return rank(a) > rank(b) }
 
@@ -206,7 +219,7 @@ func (r *Record) wait(problem string, now time.Time) time.Duration {
 // repair faz o que falta, na ordem, e confere.
 func (k *Keeper) repair(ctx context.Context, rec *Record, s Service, problem string, now time.Time) {
 	in := rec.Open
-	if why := k.Host.Why(ctx, in.Since.Add(-Grace)); why != "" {
+	if why := k.why(ctx, problem, in.Since); why != "" {
 		in.Why = texto.Clip(why, protocol.MaxStateText)
 	}
 	if problem == protocol.RecoveryBlocked {
@@ -219,8 +232,22 @@ func (k *Keeper) repair(ctx context.Context, rec *Record, s Service, problem str
 	rec.Last, rec.Recent = now, rec.Recent+1
 	k.Log("o agente não está funcionando; pondo de volta", "problema", problem, "desde", in.Since, "tentativa", in.Tries, "motivo", in.Why)
 	err := func() error {
+		swap := problem == protocol.RecoveryUpdate || in.Tries > swapAfter && in.Tries%swapAfter == 1
+		if s.Program && swap {
+			if v := k.Host.Version(ctx); v != "" && v != k.Mine && k.Mine != "" {
+				in.Problem, in.Why = protocol.RecoveryUpdate, fmt.Sprintf("a versão %s não ficou de pé; voltou a %s", v, k.Mine)
+				if err := reject(k.Dir, v, now); err != nil {
+					return err
+				}
+			}
+			if err := k.Host.Kill(ctx); err != nil {
+				return fmt.Errorf("encerrar o agente: %w", err)
+			}
+		}
 		if !s.Program {
 			rec.Put = now
+		}
+		if !s.Program || swap {
 			if err := k.Host.PutProgram(ctx); err != nil {
 				return fmt.Errorf("pôr o executável de volta: %w", err)
 			}
@@ -253,6 +280,22 @@ func (k *Keeper) repair(ctx context.Context, rec *Record, s Service, problem str
 	k.Log("o agente voltou", "problema", problem, "parado", k.Now().Sub(in.Since).Round(time.Minute).String())
 	in.Ours = true
 	rec.close(k.Now().UTC().Truncate(time.Second))
+}
+
+// why: o que o próprio agente anotou ao sair, e o que o sistema registrou.
+func (k *Keeper) why(ctx context.Context, problem string, since time.Time) string {
+	var l []string
+	if a, ok := ReadAlive(k.Dir); ok && rank(problem) >= rank(protocol.RecoveryStopped) {
+		if a.Stopped {
+			l = append(l, "alguém, ou outro programa, pediu ao sistema para parar o serviço")
+		} else {
+			l = append(l, "o processo terminou sem ninguém pedir a parada: foi encerrado à força, ou caiu")
+		}
+	}
+	if w := k.Host.Why(ctx, since.Add(-Grace)); w != "" {
+		l = append(l, w)
+	}
+	return strings.Join(l, "; ")
 }
 
 // up espera o serviço de pé, e de pé dez segundos depois: o que cai logo não voltou.
@@ -332,7 +375,47 @@ type Alive struct {
 	At      time.Time `json:"at"`
 	Next    time.Time `json:"next,omitzero"` // até quando ele deve dar outro; zero: não se sabe
 	Version string    `json:"version"`
-	PID     int       `json:"pid"`
+	Short   int       `json:"short,omitempty"`   // partidas seguidas desta versão que duraram pouco, sem falar com o servidor
+	Stopped bool      `json:"stopped,omitempty"` // saiu porque o sistema pediu, e não porque caiu
+}
+
+// Started é o sinal de vida de quem acaba de iniciar.
+func Started(dir, version string, now time.Time) error {
+	old, ok := ReadAlive(dir)
+	a := Alive{At: now, Version: version}
+	if ok && old.Version == version && !old.Stopped && now.Sub(old.At) < shortRun {
+		a.Short = old.Short + 1
+	}
+	return WriteAlive(dir, a)
+}
+
+// SetOff liga e desliga a recuperação neste computador, como o servidor pediu.
+func SetOff(dir string, off bool) error {
+	if off {
+		return writeJSON(filepath.Join(dir, offFile), struct{}{})
+	}
+	return remove(filepath.Join(dir, offFile))
+}
+
+// Off diz se o servidor a desligou.
+func Off(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, offFile))
+	return err == nil
+}
+
+type rejected struct {
+	Version string    `json:"version"`
+	At      time.Time `json:"at"`
+}
+
+func reject(dir, version string, now time.Time) error {
+	return writeJSON(filepath.Join(dir, rejectFile), rejected{version, now})
+}
+
+// Rejected: a versão não ficou de pé neste computador há pouco, e a anterior voltou.
+func Rejected(dir, version string, now time.Time) bool {
+	var r rejected
+	return readJSON(filepath.Join(dir, rejectFile), &r) == nil && r.Version == version && now.Sub(r.At).Abs() < rejectFor
 }
 
 // WriteAlive grava o sinal de vida.
@@ -355,8 +438,10 @@ func Pause(dir string, until time.Time) error {
 }
 
 // Resume encerra a pausa.
-func Resume(dir string) error {
-	if err := os.Remove(filepath.Join(dir, pauseFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+func Resume(dir string) error { return remove(filepath.Join(dir, pauseFile)) }
+
+func remove(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
@@ -379,12 +464,13 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(b, v)
 }
 
+// writeJSON troca o arquivo de uma vez, sem esperar o disco: isto é gravado a cada olhada, e perder o último numa queda de energia só recomeça a conta.
 func writeJSON(path string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
 	if err != nil {
 		return err
 	}

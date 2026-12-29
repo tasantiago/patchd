@@ -53,7 +53,8 @@ type loopOptions struct {
 	OfflineCatalog string
 	CAFile         string // Aula 9.2: CA do servidor; vazio = as do sistema
 	Interval       time.Duration
-	AllowContainer bool // PATCHD_ALLOW_CONTAINER=1: só para desenvolvimento
+	AllowContainer bool       // PATCHD_ALLOW_CONTAINER=1: só para desenvolvimento
+	Beat           *heartbeat // só como serviço: o sinal de vida (docs/recuperacao.md)
 	// AutoUpdate: só como serviço (Aula 5.4). ServiceArgs são as opções do "service run",
 	// repassadas ao install da versão nova para o serviço continuar com as mesmas opções.
 	AutoUpdate  bool
@@ -388,6 +389,12 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 				logger.Info("cache de repositórios: configuração atualizada", "result", res.Summary())
 			}
 		}
+	}
+	if opts.Beat != nil { // docs/recuperacao.md
+		guard := newRecoveryGuard(opts.DataDir, opts.ServiceArgs, logger)
+		guard.Started()
+		ag.Alive = opts.Beat.Next
+		ag.CheckedIn = func(off bool) { opts.Beat.Good(); guard.CheckedIn(off) }
 	}
 	if opts.AutoUpdate {
 		ag.Update = newUpdater(logger, client, opts, info.Version)
