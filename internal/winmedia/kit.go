@@ -171,7 +171,7 @@ End If
 
 ' Um relogio parado no passado nao conta; um dia de folga, pelo fuso e pelo acerto.
 limite = {{LIMITE}}
-If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & "." & vbCrLf & "Peça outra na ficha e baixe os arquivos de novo."
+If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & ", e o relógio deste computador marca " & FormatDateTime(Now(), 2) & "." & vbCrLf & "Se ele está certo, peça outra na ficha e baixe os arquivos de novo; se não, acerte a data na BIOS."
 
 ' O computador que da a partida pelo pen drive primeiro volta para ca no meio da instalacao: sem perguntar, ela recomecaria do zero.
 If feito Then

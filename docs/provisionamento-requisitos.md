@@ -34,7 +34,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | Item | Estado | Onde está, ou o que falta |
 |---|---|---|
 | B01 Mídias de inicialização | [x] | A mídia é a oficial, assinada; o patchd não troca kernel nem initrd |
-| B02 Diagnóstico local | [~] | O pen drive diz por que parou. Falta mostrar rede, relógio e servidor |
+| B02 Diagnóstico local | [x] | O pen drive diz por que parou. No Linux, quando o servidor não responde, diz se falta endereço de rede, se o relógio está errado, ou por onde ele sai e que servidor procura (`TestDizPorQueOServidorNaoResponde`). No Windows não há rede nessa hora; ele diz o que o relógio marca |
 | B03 Vínculo da sessão | [x] | Token da ficha, por pen drive; o novo derruba o anterior |
 | B04 Inspeção do destino | [x] | Bloqueia mais de um disco, removível, nenhum disco e disco que não é o conhecido com algo dentro; diz modelo, tamanho e identificador. *Disco não vazio* não bloqueia sozinho: formatar computador em uso é o caso comum, e quem autoriza é a pessoa |
 | B05 Verificação dos arquivos | [~] | O pen drive confere os arquivos do pacote antes do disco: pelo conteúdo no Linux (`TestPenDriveInteiro`), pelo tamanho no Windows (`TestPenDriveInteiroNoWindows`). O espelho também. A ISO é a pessoa que confere, pelo SHA-256 |

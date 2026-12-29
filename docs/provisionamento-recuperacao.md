@@ -11,8 +11,8 @@ como apagado. Se não diz, o pen drive parou antes; no Windows, que não tem red
 |---|---|---|
 | *Este não é o computador da ficha* | Como estava | Tire o pen drive. Confira a etiqueta; se a ficha está com a série errada, corrija-a e gere outro pen drive |
 | *O pen drive não está como saiu do painel*, ou *não está inteiro* | Como estava | Copie os arquivos de novo. Se repetir, troque o pen drive |
-| *A autorização venceu*, ou *não está mais autorizada* | Como estava | Autorize de novo na ficha e gere outro pen drive |
-| *O servidor do patchd não responde* | Como estava | Confira o cabo de rede. Ele pergunta de novo sozinho |
+| *A autorização venceu*, ou *não está mais autorizada* | Como estava | Se a data que a tela mostra está errada, acerte-a na BIOS. Se está certa, autorize de novo na ficha e gere outro pen drive |
+| *O servidor do patchd não responde* | Como estava | Faça o que a tela diz: ela separa a falta de endereço de rede, o relógio errado e o servidor que não se alcança. Ele pergunta de novo sozinho |
 | *O espelho dos pacotes não respondeu* | Como estava | Abra o endereço dele noutro computador da mesma rede. Fora do ar por muito tempo: tire o espelho da imagem, autorize de novo e gere outro pen drive |
 | *Não enxerga nenhum disco interno* | Como estava | Na BIOS, mude VMD, RST ou RAID para AHCI (ou NVMe). No Windows, ou [leve o driver](provisionamento.md#4-o-pen-drive-de-instalação) |
 | *Este computador tem 2 discos internos* | Como estava | Gere o pen drive com o disco escolhido na tela |

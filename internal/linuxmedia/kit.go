@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -33,6 +34,14 @@ type Kit struct {
 }
 
 const folder = "patchd"
+
+// server é o nome do servidor, para a pessoa saber o que experimentar abrir.
+func (k *Kit) server() string {
+	if u, err := url.Parse(k.Signal); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "o servidor"
+}
 
 // signalScript conta ao servidor em que ponto a instalação está, e escreve a resposta: sinal.sh <etapa> <série> [apaga]. Sem rede, ele desiste calado. Com
 // "apaga", ele diz também em que partida o computador está, e qual é o disco: a permissão para apagar sem perguntar é gasta nela, e é daquele disco.
@@ -122,6 +131,18 @@ if [ -n "$CERTA" ] && [ "$SERIE" != "$CERTA" ]; then
   sh "$A/sinal.sh" outro-computador "$SERIE" >/dev/null
   para "ESTE NAO E O COMPUTADOR DA FICHA {{FICHA}}." "A ficha e do {{NOME}}, de serie $CERTA. Este computador diz: ${SERIE:-nada}."
 fi
+# rede: por que o servidor pode nao estar respondendo, com o que da para ver daqui.
+rede() {
+  IP=$(ip addr 2>/dev/null | sed -n 's/^ *inet \([0-9.]*\).*/\1/p' | grep -v -e '^127\.' -e '^169\.254\.' | head -n 1)
+  VIA=$(ip route 2>/dev/null | sed -n 's/^default via \([^ ]*\).*/\1/p' | head -n 1)
+  if [ -z "$IP" ] && command -v ip >/dev/null 2>&1; then
+    echo "Este computador nao recebeu endereco de rede: confira o cabo e a tomada."
+  elif [ "$(date +%s)" -lt {{FEITO}} ] 2>/dev/null; then
+    echo "O relogio deste computador marca $(date +%d/%m/%Y), e por isso o certificado do servidor e recusado. Acerte a data na BIOS."
+  else
+    echo "Este computador tem o endereco ${IP:-?}, e sai por ${VIA:-nenhum roteador}. Veja se {{SERVIDOR}} abre desta rede."
+  fi
+}
 # Pergunta ao servidor. Quem escolhe o disco na tela segue mesmo sem resposta; quem apaga sem perguntar so segue ouvindo que pode, e a permissao vale uma vez.
 comeca() {
   ANTES=; TELA=$(cat /sys/class/tty/tty0/active 2>/dev/null)
@@ -133,16 +154,16 @@ comeca() {
     repetida) set -- "$1" "ESTE PEN DRIVE JA APAGOU ESTE COMPUTADOR UMA VEZ." "Se a instalacao terminou, tire o pen drive e ligue de novo. Para apagar e instalar outra vez, libere na ficha {{FICHA}}." ;;
     disco) set -- "$1" "O DISCO NAO E O QUE SE ESPERAVA NESTE COMPUTADOR." "Este e: ${D_MODELO:-sem modelo}, $((D_BYTES / 1000000000)) GB. Confira o computador; se o disco foi trocado, libere na ficha {{FICHA}}." ;;
     *) [ "$1" = apaga ] || exit 0
-       set -- "$1" "O SERVIDOR DO PATCHD NAO RESPONDE." "Sem ele, o disco nao e apagado sem perguntar. Confira o cabo de rede. Para instalar sem rede, baixe os arquivos com o disco escolhido na tela." ;;
+       set -- "$1" "O SERVIDOR DO PATCHD NAO RESPONDE." "$(rede) Para instalar sem rede, baixe os arquivos com o disco escolhido na tela." ;;
     esac
-    [ "$ANTES" = "$2" ] && ! command -v debconf-loadtemplate >/dev/null 2>&1 || mostra "$2" "$3" "Nada foi apagado agora. Ele pergunta de novo sozinho, e segue quando puder."
-    ANTES=$2
+    [ "$ANTES" = "$2 $3" ] && ! command -v debconf-loadtemplate >/dev/null 2>&1 || mostra "$2" "$3" "Nada foi apagado agora. Ele pergunta de novo sozinho, e segue quando puder."
+    ANTES="$2 $3"
     sleep 10
   done
 }
 # O prazo, pelo relogio do computador, com um dia de folga: vale tambem quando nao ha rede para perguntar.
 if [ "$(date +%s)" -gt {{LIMITE}} ] 2>/dev/null; then
-  para "A AUTORIZACAO PARA FORMATAR VENCEU." "Peca outra na ficha {{FICHA}} e baixe os arquivos de novo."
+  para "A AUTORIZACAO PARA FORMATAR VENCEU." "O relogio deste computador marca $(date +%d/%m/%Y). Se ele esta certo, peca outra autorizacao na ficha {{FICHA}} e baixe os arquivos de novo; se nao, acerte a data na BIOS."
 fi
 [ "$1" = um-disco ] || comeca
 # Um disco interno so: com dois, quem escolhe e uma pessoa.
@@ -336,7 +357,7 @@ func (k Kit) files() ([]file, error) {
 		install = "dnf -y --disablerepo='*' install ./agente.rpm"
 	}
 	stop := strings.ReplaceAll(stopScript, "{{CONFIRA}}", fmt.Sprintf("confira a ficha %d", k.Order))
-	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit), "{{ESPELHO}}", k.Answer.mirror()).Replace
+	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{SERVIDOR}}", k.server(), "{{FEITO}}", fmt.Sprint(k.At.Add(-24*time.Hour).Unix()), "{{LIMITE}}", fmt.Sprint(limit), "{{ESPELHO}}", k.Answer.mirror()).Replace
 	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/" + wholeScript, fill(checkWhole)}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)}, {folder + "/falhou.sh", failScript},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
 	if k.Signal != "" {

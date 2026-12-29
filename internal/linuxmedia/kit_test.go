@@ -357,3 +357,45 @@ func TestApagarEsperaOServidor(t *testing.T) {
 		t.Errorf("sem servidor: %v", err)
 	}
 }
+
+// O servidor que não responde: o aviso diz o que dá para ver dali, e muda quando a causa muda.
+func TestDizPorQueOServidorNaoResponde(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("o script é do Linux")
+	}
+	const endereco, rota = "2: eth0: <UP>\n    link/ether 00:00:5e:00:53:01\n    inet 192.0.2.77/24 brd 192.0.2.255 scope global eth0\n", "default via 192.0.2.1 dev eth0\n192.0.2.0/24 dev eth0 scope link\n"
+	const lo = "1: lo: <LOOPBACK>\n    inet 127.0.0.1/8 scope host lo\n"
+	k := kit(Ubuntu)
+	k.Answer.WipeOnlyDisk = true
+	script := pacote(t, k)["patchd/confere.sh"]
+	for nome, c := range map[string]struct {
+		addr, route, data string
+		diz               string
+	}{
+		"sem endereço":     {lo, "", "", "nao recebeu endereco de rede"},
+		"só o automático":  {lo + "    inet 169.254.10.2/16 scope link eth0\n", "", "", "nao recebeu endereco de rede"},
+		"relógio atrasado": {lo + endereco, rota, "2015-01-01", "marca 01/01/2015, e por isso o certificado do servidor e recusado"},
+		"não alcança":      {lo + endereco, rota, "", "tem o endereco 192.0.2.77, e sai por 192.0.2.1. Veja se patchd.exemplo.local abre desta rede."},
+		"sem roteador":     {lo + endereco, "192.0.2.0/24 dev eth0 scope link\n", "", "sai por nenhum roteador"},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			raiz := t.TempDir()
+			m := map[string]string{"sys/class/dmi/id/product_serial": "ABC 1200\n", "sys/class/tty/tty0/active": "tty1\n", "tmp/x": "", "n": "0", "addr": c.addr, "route": c.route,
+				"sys/block/sda/removable": "0\n", "sys/block/sda/size": "1000\n", "dev/sda": "x",
+				"bin/sleep": "#!/bin/sh\nexit 0\n", "bin/chvt": "#!/bin/sh\n", "bin/ip": "#!/bin/sh\ncat " + raiz + "/$1\n",
+				// Pergunta três vezes sem resposta, e então pode: o aviso igual não se repete.
+				"sinal.sh": "#!/bin/sh\nN=$(cat " + raiz + "/n); N=$((N + 1)); echo $N > " + raiz + "/n\n[ $N -gt 3 ] && echo pode\nexit 0\n"}
+			if c.data != "" {
+				m["bin/date"] = "#!/bin/sh\nexec /bin/date -d '" + c.data + " 12:00' \"$@\"\n"
+			}
+			m["confere.sh"] = strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela", "DISCO=/dev/$n", "DISCO="+raiz+"/dev/$n", "${DISCO#/dev/}", "${DISCO##*/}").Replace(script)
+			escreve(t, raiz, m)
+			cmd := exec.Command("sh", filepath.Join(raiz, "confere.sh"), "um-disco")
+			cmd.Env = append(os.Environ(), "PATH="+raiz+"/bin:"+os.Getenv("PATH"))
+			o, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(o), c.diz) || strings.Count(string(o), "NAO RESPONDE") != 1 {
+				t.Errorf("%v\n%s", err, o)
+			}
+		})
+	}
+}
