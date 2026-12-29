@@ -726,7 +726,7 @@ Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de n
 
 - [x] ROT1 A senha que sumiu da BIOS aparecia como em dia (defeito); e trocar em lote a da guarda pela idade
 - [x] ROT2 A troca automática: por prazo e depois de vista, com limite por dia, um computador de cada marca antes dos outros, e o freio
-- [ ] ROT3 A página *Rotação das senhas*: idade, próximas, paradas e por quê, da BIOS e do administrador local, com planilha
+- [x] ROT3 A página *Rotação das senhas*: idade, próximas, paradas e por quê, da BIOS e do administrador local, com planilha
 - [ ] ROT4 A cópia de emergência: baixar pelo painel, saber quando ficou velha, e provar que a chave do cofre abre
 - [ ] ROT5 Trocar a própria chave de guarda, sem perder nenhuma senha
 - [ ] ROT6 O padrão da casa mantido sozinho: quem saiu dele volta, com o mesmo freio

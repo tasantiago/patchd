@@ -992,6 +992,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                  // docs/bios-config.md, seção 9
 	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction))) // idem
 	mux.Handle("GET /painel/bios/rotacao", a.adminAction(a.biosRotatePage))              // docs/bios-rotacao.md
+	mux.Handle("GET /painel/bios/rotacao.csv", a.adminAction(a.biosAgesCSV))
 	mux.Handle("POST /painel/bios/rotacao/continuar", a.sameOrigin(a.adminAction(a.biosResumeAction)))
 	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                   // docs/bios-senha.md, seção 12
 	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                  // idem

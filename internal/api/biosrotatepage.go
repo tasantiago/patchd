@@ -32,8 +32,17 @@ type biosTurnRow struct {
 	at                                       time.Time
 }
 
+// biosAgeRow: uma faixa de idade, com quantos computadores em cada guarda.
+type biosAgeRow struct {
+	Label       string
+	BIOS, Local int
+	Class       string
+}
+
 type biosRotateView struct {
 	pageBase
+	Ages                 []biosAgeRow
+	LocalDays            int    // a troca da senha do administrador local, em dias; 0: só a pedido
 	Ready                string // por que o servidor não grava senhas; vazio: grava
 	On                   bool
 	Rules                []string
@@ -89,6 +98,15 @@ func (a *api) biosRotatePage(w http.ResponseWriter, r *http.Request, s panel.Ses
 			v.Holds = append(v.Holds, biosHoldRow{h.Scope, biosHoldScope(h.Scope), h.Reason, a.stamp(h.HeldAt)})
 		}
 	}
+	guard, err := a.guardedPasswords(r.Context(), rot)
+	if a.canceled(r, err) {
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "ler as senhas do administrador local", err)
+		return
+	}
+	v.Ages, v.LocalDays = biosAges(guard, rot.Plans, now), a.localAdminDays()
 	// A vez de cada um, como a próxima passada faria.
 	for _, d := range rot.Due {
 		row := biosDueRow{ID: d.plan.row.MachineID, Name: cmp.Or(d.plan.row.Hostname, short(d.plan.row.MachineID)), Model: d.Model, Why: d.Why, Wait: d.Wait}
@@ -184,6 +202,10 @@ func init() {
 {{end}}<div class="card" id="regra"><div class="card-cab"><h2>Troca automática da senha da BIOS</h2><span class="nivel-pill {{if .Holds}}erro{{else if .On}}ok{{end}}">{{if not .On}}desligada{{else if .Holds}}parada{{else}}ligada{{end}}</span></div>
 {{if .On}}<p>Troca {{range $i, $r := .Rules}}{{if $i}}; {{end}}{{$r}}{{end}}. Até <b>{{.Limit}}</b> por dia; hoje ainda cabem <b>{{.Left}}</b>.</p>{{else}}<p>Hoje a senha só muda quando alguém pede, num computador ou em <a href="/painel/bios/lote">lote</a>.</p>{{end}}
 <p class="muted">Um computador de cada modelo vai antes dos outros. Se ele falhar, o modelo para; três falhas param tudo, e o aviso vai para o canal. <a href="/painel/configuracao?aba=parametros">Mudar em Parâmetros › Senha da BIOS</a></p></div>
+<div class="card" id="idades"><div class="card-cab"><h2>Há quanto tempo valem</h2><a href="/painel/bios/rotacao.csv">planilha</a></div>
+<div class="tabela"><table><thead><tr><th>Idade da senha</th><th>BIOS</th><th>Administrador local</th></tr></thead><tbody>
+{{range .Ages}}<tr><td>{{.Label}}</td><td>{{if and .BIOS .Class}}<span class="{{.Class}}">{{.BIOS}}</span>{{else}}{{.BIOS}}{{end}}</td><td>{{if lt .Local 0}}—{{else if and .Local .Class}}<span class="{{.Class}}">{{.Local}}</span>{{else}}{{.Local}}{{end}}</td></tr>{{end}}</tbody></table></div>
+<p class="muted">A do administrador local do Windows, do Mac e do Linux troca {{if .LocalDays}}a cada {{.LocalDays}} dias, e um dia depois de vista{{else}}um dia depois de vista; o prazo está desligado{{end}}.</p></div>
 <div class="card" id="proximas"><div class="card-cab"><h2>Na hora de trocar</h2>{{if .Next}}<span class="muted">{{.Waiting}} esperando</span>{{end}}</div>
 {{if .Next}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Por que</th><th>O que falta</th></tr></thead><tbody>
 {{range .Next}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a><br><small class="muted">{{.Model}}</small></td><td>{{.Why}}{{if .Since}}<br><small class="muted">desde {{.Since}}</small>{{end}}</td><td>{{if .Wait}}{{.Wait}}{{else}}<span class="nivel-ok">vai na próxima passada, em até 10 minutos</span>{{end}}</td></tr>{{end}}</tbody></table></div>

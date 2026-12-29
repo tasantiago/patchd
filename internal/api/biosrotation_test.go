@@ -242,3 +242,56 @@ func TestRevelacaoAvisaDaTroca(t *testing.T) {
 		t.Error("há uma troca a caminho")
 	}
 }
+
+// As idades contam as duas guardas, e a planilha diz de quem é cada uma sem mostrar nenhuma.
+func TestIdadesDasSenhas(t *testing.T) {
+	ctx := context.Background()
+	p := novoParqueBIOS(t, api.WithSettings(parametrosFixos{api.BIOSRotateKey: "180", api.LocalAdminKey: "30"}))
+	velha := p.computador("60ef97e4-0001", "hp", "abcd2345efgh", time.Now().AddDate(0, 0, -400))
+	p.computador("7aa604f7-0002", "hp", "wxyz6789mnpq", time.Now().AddDate(0, 0, -100))
+	p.inventario("7aa604f7-0002", "hp", false) // alguém a tirou
+	if err := p.st.MarkBIOSRevealed(ctx, velha.ID, "ana.souza", time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"60ef97e4-0001"} {
+		l, ok, err := p.st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: id, Account: "suporte", Escrow: []byte("envelope"), EscrowKeyID: "x", CreatedAt: time.Now().AddDate(0, 0, -100), CreatedBy: "automático"})
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		_, _ = p.st.AttachLocalAdminJob(ctx, l, 7000+l)
+		if ok, err := p.st.SettleLocalAdmin(ctx, l, 7000+l, store.BIOSActive, "teste", time.Now().AddDate(0, 0, -100)); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	s := pagina(p.h, "GET", "/painel/bios/rotacao", sessaoAdmin, nil).Body.String()
+	for _, q := range []string{
+		`<tr><td>de 90 a 179 dias</td><td>0</td><td>1</td></tr>`,
+		`<tr><td>um ano ou mais</td><td><span class="nivel-atencao">1</span></td><td>0</td></tr>`,
+		`<tr><td>vista por alguém, e ainda vale</td><td><span class="nivel-atencao">1</span></td><td>0</td></tr>`,
+		`<tr><td>a BIOS está sem senha</td><td><span class="nivel-erro">1</span></td><td>—</td></tr>`,
+		"troca a cada 30 dias",
+	} {
+		if !strings.Contains(s, q) {
+			t.Errorf("falta %s", q)
+		}
+	}
+	r := pagina(p.h, "GET", "/painel/bios/rotacao.csv", sessaoAdmin, nil)
+	csv := r.Body.String()
+	if r.Code != http.StatusOK || strings.Count(strings.TrimSpace(csv), "\n") != 3 {
+		t.Fatalf("%d\n%s", r.Code, csv)
+	}
+	for _, q := range []string{"a BIOS está sem senha", "ana.souza", "administrador local", "passou do prazo", "suporte"} {
+		if !strings.Contains(csv, q) != (q == "passou do prazo") { // vista há uma hora: ainda não está na hora
+			t.Errorf("planilha, %q:\n%s", q, csv)
+		}
+	}
+	if strings.Contains(csv, "abcd2345efgh") || strings.Contains(csv, "envelope") {
+		t.Fatal("a planilha mostrou o que não devia")
+	}
+	if ev, _ := p.st.AuditEvents(ctx, store.AuditFilter{Action: "exportar.csv"}); len(ev) != 1 || ev[0].Username != "thyago" {
+		t.Errorf("trilha: %+v", ev)
+	}
+	if c := pagina(p.h, "GET", "/painel/bios/rotacao.csv", sessaoTeste, nil).Code; c != http.StatusForbidden {
+		t.Error("só administrador:", c)
+	}
+}

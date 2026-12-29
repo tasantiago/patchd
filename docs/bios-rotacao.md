@@ -45,6 +45,12 @@ O aviso vai para o canal e para o e-mail (tipo **seguranca**) e para o SIEM (`bi
 escreve o que encontrou e clica em **Continuar** (`bios.auto.continuar` na auditoria). A troca recomeça por um computador de cada modelo. O computador que falhou não
 é tentado de novo: a senha da guarda não é a que está nele, e alguém a acerta na aba BIOS.
 
+## A idade de cada uma
+
+*Há quanto tempo valem* conta as senhas que estão na guarda, da BIOS e do [administrador local](admin-local.md), por idade: quantas têm mais de um ano, quantas
+alguém viu e continuam valendo, quantas ficaram incertas, e quantos computadores estão com a BIOS sem senha. A **planilha** diz de qual computador é cada uma,
+desde quando vale, quem a viu e se está na hora de trocar; nunca a senha. A exportação entra na auditoria.
+
 ## Sem ligar o automático
 
 Em **Senha › em lote**, marque *Já com a senha da guarda* e escolha a idade: 90, 180 ou 365 dias. É a mesma troca, na hora que você quiser, com a conferência antes.
