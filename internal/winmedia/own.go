@@ -51,7 +51,8 @@ set RECEITA=%SystemDrive%\patchd-disco.txt
 >> %RECEITA% echo set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac
 >> %RECEITA% echo gpt attributes=0x8000000000000001
 set ONDE=preparar o disco
-diskpart /s %RECEITA% || goto falhou
+rem O que ele escreve so interessa se falhar: na tela, empurraria o aviso para fora.
+diskpart /s %RECEITA% > %RECEITA%.log 2>&1 || (type %RECEITA%.log & goto falhou)
 set ONDE=copiar a imagem
 dism /English /Apply-Image /ImageFile:%IMG% %PARTES% /Index:{{INDICE}} /ApplyDir:W:\ || goto falhou
 set ONDE=gravar as respostas da ficha
