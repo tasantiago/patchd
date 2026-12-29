@@ -8,11 +8,12 @@ Quem faz é o administrador do painel.
 
 1. **Tenha o agente publicado.** O pen drive leva o agente da versão que está em Configuração › Agente. Sem ela, a ficha diz por que não gera o pacote.
 2. **Cadastre a imagem**, em Provisionamento › **Imagens** › *Cadastrar uma imagem*:
-   - escolha o instalador: Windows, Ubuntu, Fedora e RHEL, ou Debian;
+   - escolha o instalador (Windows, Ubuntu, Fedora e RHEL, ou Debian) e o sistema: se um não serve para o outro, o patchd diz;
    - no Windows, diga se é *a da Microsoft, como veio* ou *a nossa, já personalizada (.wim)*;
    - escreva a conta local de administrador (por exemplo, `suporte`). A senha é sorteada para cada computador;
    - se vocês ativam por KMS ou pelo Active Directory, marque *Ativação por volume*;
-   - se os computadores entram num domínio, escreva o nome dele.
+   - se os computadores entram num domínio, escreva o nome dele;
+   - em *O que a mídia diz*, cole a saída do comando que aparece ali: o patchd confere a edição e o número da imagem.
 3. **Escreva o roteiro da casa**, na aba do mesmo nome: os passos que só vocês conhecem, e o termo que a pessoa assina. É opcional.
 4. **Faça o pen drive de instalação** com a ferramenta da Microsoft (Media Creation Tool). Ele serve para todos os computadores daquela imagem.
 
@@ -49,6 +50,8 @@ Na ficha, leia as conferências: alguém usando agora, arquivos que só existem 
 formatação**. Vale por alguns dias. Também dá pelo Telegram, com o código do autenticador.
 
 ### 3. Fazer o pen drive (técnico)
+
+Quer ver antes o que ele faria? **Simular o pen drive**, no alto da ficha, mostra os passos e não gera nada.
 
 1. Na ficha, em *Baixe os arquivos da ficha*, escolha o disco: *o técnico escolhe na tela*, ou *apagar o disco interno inteiro, sem perguntar*. Este último vale **uma vez**; no Linux, o
    computador precisa estar na rede.
@@ -94,11 +97,12 @@ O relatório fica guardado como estava naquela hora.
 
 | O que aparece | O que fazer |
 |---|---|
-| *A instalação parou. Nada foi apagado* | O computador não é o da ficha. Confira a série na etiqueta |
+| *A instalação parou. Nada foi apagado* | A tela diz o motivo: não é o computador da ficha (confira a série na etiqueta), o prazo venceu, ou um arquivo não foi copiado inteiro (copie de novo) |
 | Nenhum disco na tela do instalador | Falta o driver. Na configuração da placa, mude VMD, RST ou RAID para AHCI |
 | O instalador pede a chave do produto | Marque *Ativação por volume* na imagem, ou escolha *Não tenho a chave do produto* |
 | O Windows voltou, e a ficha não percebeu | Na ficha, em *Se algo mudou*, diga o nome dele |
 | O pen drive fica pronto, mas o prazo venceu | Autorize outra vez e baixe de novo |
-| Precisa refazer | O mesmo pen drive serve até 3 vezes. Ele pergunta antes de instalar por cima |
+| Precisa refazer | O mesmo pen drive serve até 3 vezes. Ele pergunta antes de instalar por cima; no Linux, com *apagar sem perguntar*, quem libera é a ficha |
+| Parou no meio, faltou energia, ou o instalador deu erro | Veja em [Quando a instalação não termina](provisionamento-recuperacao.md) |
 
 **Guarde o pen drive como uma senha**: ele tem a senha da conta local e o token do computador. Terminou, apague o `autounattend.xml` e a pasta `patchd`.

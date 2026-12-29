@@ -27,7 +27,7 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo), MP5 (contrato dos instaladores e simulação), MP6 (a instalação que falha avisa), MP7 (ler a mídia), MP8 (o espelho dos pacotes) e MP9 (API de consulta e `/readyz`). Também MP10 (resultados por modelo), MP11 (o pen drive confere os próprios arquivos) e MP12 (guia de recuperação). MP13 e MP14 são defeitos achados na caça a bugs. MP99 terminou: a matriz T01 a T14 está em `docs/provisionamento-requisitos.md`, com o que cada teste prova.
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo), MP5 (contrato dos instaladores e simulação), MP6 (a instalação que falha avisa), MP7 (ler a mídia), MP8 (o espelho dos pacotes) e MP9 (API de consulta e `/readyz`). Também MP10 (resultados por modelo), MP11 (o pen drive confere os próprios arquivos) e MP12 (guia de recuperação). MP13, MP14, MP16 e MP17 são defeitos achados na caça a bugs; MP15 é o diagnóstico de rede no pen drive. MP99 terminou: a matriz T01 a T14 está em `docs/provisionamento-requisitos.md`, com o que cada teste prova.
 
 **Falta, e depende de gente:** enviar o `main` numa branch para o CI rodar (inclusive os testes que só existem no Windows), ensaiar na bancada e atualizar o servidor.
 

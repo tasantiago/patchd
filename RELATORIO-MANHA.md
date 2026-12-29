@@ -7,13 +7,13 @@ Documento de requisitos: *Servidor de provisionamento multiplataforma 2.0*. Atua
 | | |
 |---|---|
 | Início da execução | 29/12/2026, 12:06 UTC (08:06 no horário do servidor) |
-| Última atualização | 29/12/2026, 13:37 UTC |
-| Tempo de execução observado | 1 h 31 min |
-| Tarefas concluídas | 14 (MP1 a MP14), mais a matriz de testes |
-| Bugs corrigidos | 6 |
-| Funcionalidades implementadas | 11 |
-| Testes adicionados | 29 funções de teste, além de casos novos nas que existiam |
-| Commits realizados | 17, locais, no `main` |
+| Última atualização | 29/12/2026, 13:46 UTC |
+| Tempo de execução observado | 1 h 40 min |
+| Tarefas concluídas | 17 (MP1 a MP17), mais a matriz de testes |
+| Bugs corrigidos | 8 (os dois da entrega estão num commit só) |
+| Funcionalidades implementadas | 12 |
+| Testes adicionados | 31 funções de teste, além de casos novos nas que existiam |
+| Commits realizados | 20, locais, no `main` |
 | Tarefas bloqueadas | 1: os ensaios em máquina virtual e em equipamento |
 | Estado geral | Conferência inteira sem falha. Nada foi enviado ao GitHub nem instalado em servidor |
 
@@ -118,6 +118,15 @@ Documento de requisitos: *Servidor de provisionamento multiplataforma 2.0*. Atua
 - **Como validar:** Leitura; seguir uma vez num computador interrompido
 - **Commit:** `83f578eb`
 
+### O pen drive do Linux diz por que o servidor não responde
+
+- **Descrição e objetivo:** *Não responde* não ajudava quem está na bancada.
+- **O que foi implementado:** A tela separa três casos: não recebeu endereço de rede; o relógio está errado (e o certificado é recusado); tem rede, e não alcança o servidor.
+- **Arquivos:** `internal/linuxmedia/kit.go`
+- **Como utilizar:** Aparece sozinho, no *apagar sem perguntar*.
+- **Como validar:** `TestDizPorQueOServidorNaoResponde`
+- **Commit:** `925e6298`
+
 ## 3. Bugs corrigidos
 
 ### O pen drive de uma autorização vencida voltava a valer
@@ -168,6 +177,14 @@ Documento de requisitos: *Servidor de provisionamento multiplataforma 2.0*. Atua
 - **Testes:** `TestExplicaAConexaoQueCaiu` falhou antes e passou depois
 - **Commit:** `41e39464`
 
+### A entrega dizia "conforme" sem ter conferido
+
+- **Problema:** O computador que não informava nenhuma defesa saía como *0 conferências em ordem*. E, no Linux, qualquer distribuição passava como o sistema certo.
+- **Causa:** Só se contavam as defesas fora do lugar, e o sistema era comparado só por família.
+- **Solução:** O que o agente não soube dizer aparece como *não conferido*. A distribuição e a versão principal são comparadas com as da imagem.
+- **Testes:** `TestProvisionamentoEntregaLinux` (falhou antes, no caso das defesas, e passou depois), `TestSistemaQueVoltou`
+- **Commit:** `49ae33c2`
+
 ## 4. Melhorias realizadas
 
 - **Performance:** a página de resultados foi medida com 5.000 fichas: 39 ms.
@@ -183,7 +200,7 @@ Contagem da última conferência, no código do último commit de correção. O 
 
 | Categoria | Total | Sucesso | Falha | Não executados |
 |---|---|---|---|---|
-| Unitários e de scripts (todos os pacotes, menos os dois abaixo), e do painel (`internal/api`) | 2.856 | 2.839 | 0 | 17 |
+| Unitários e de scripts (todos os pacotes, menos os dois abaixo), e do painel (`internal/api`) | 2.858 | 2.841 | 0 | 17 |
 | Integração (`internal/store`, com PostgreSQL 16) | 290 | 290 | 0 | 0 |
 | Regressão | é a soma das duas linhas acima | | 0 | |
 | Interface (layout com nomes longos e acessibilidade, no Chromium) | 2 | 2 | 0 | 0 |
@@ -213,7 +230,10 @@ Contagem da última conferência, no código do último commit de correção. O 
 | `83f578eb` | docs | O que fazer em cada ponto em que a instalação pode parar | idem |
 | `11f05ff9` | fix | O pen drive ligado sem autorização não aparece como instalação começada | conferência inteira |
 | `069151e3` | fix | Autorizar de novo derruba o pen drive da autorização vencida | conferência inteira |
-| (este) | docs | Relatório, contexto e matriz | sem código |
+| `aa83c2be` | docs | Relatório, contexto e matriz de testes | sem código |
+| `925e6298` | feat | O pen drive do Linux diz por que o servidor não responde | conferência inteira |
+| `49ae33c2` | fix | A entrega não diz conforme do que não conferiu, nem aceita outra distribuição | conferência inteira |
+| (este) | docs | Relatório final e passo a passo | sem código |
 
 ## 7. Decisões técnicas
 
@@ -251,7 +271,7 @@ As que valem para quem continuar estão no `CONTEXTO.md`. As três que mais muda
 
 | | |
 |---|---|
-| Branch | `main`, 17 commits à frente do GitHub |
+| Branch | `main`, 20 commits à frente do GitHub |
 | Último commit | o deste relatório |
 | Estado do Git | limpo |
 | Build e testes | passam |
