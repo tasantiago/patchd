@@ -717,3 +717,18 @@ Uma ISO que liga, conecta no servidor e segue a sequência escolhida no painel (
 - [x] ISO1 Versão mínima: código na tela, sequência e disco no painel, imagem da casa pela rede, drivers do modelo, agente
 - [ ] ISO2 Ensaio, que depende de vocês: montar no ADK, instalar numa máquina virtual e num computador de cada modelo
 - [ ] ISO3 Depois do ensaio: Linux pela ISO, e vários computadores de uma vez
+
+## Fase 28: rotação das senhas e controle da BIOS (29/12/2026)
+
+Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de necessário nessa ideia"*. Valem as regras da Fase 26: commits locais no `main`, sem push; na dúvida, o caminho mais seguro, anotado; três tentativas e pula.
+
+**O que orienta.** (1) A senha do administrador local já troca sozinha por prazo e depois de vista; a da BIOS, não. (2) Uma senha errada na BIOS trava a placa: nada automático tenta duas vezes, e a troca automática para sozinha quando começa a dar errado. (3) Quanto mais a senha gira, mais a cópia de emergência envelhece: as duas andam juntas. (4) Tudo o que muda a BIOS sem uma pessoa pedir vem **desligado**.
+
+- [x] ROT1 A senha que sumiu da BIOS aparecia como em dia (defeito); e trocar em lote a da guarda pela idade
+- [ ] ROT2 A troca automática: por prazo e depois de vista, com limite por dia, um computador de cada marca antes dos outros, e o freio
+- [ ] ROT3 A página *Rotação das senhas*: idade, próximas, paradas e por quê, da BIOS e do administrador local, com planilha
+- [ ] ROT4 A cópia de emergência: baixar pelo painel, saber quando ficou velha, e provar que a chave do cofre abre
+- [ ] ROT5 Trocar a própria chave de guarda, sem perder nenhuma senha
+- [ ] ROT6 O padrão da casa mantido sozinho: quem saiu dele volta, com o mesmo freio
+- [ ] ROT7 Desfazer uma mudança da BIOS
+- [ ] ROT99 Caça a bugs, testes que faltam, documentos e relatório

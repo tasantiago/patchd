@@ -309,7 +309,7 @@ func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		switch p.lote.Situation {
 		case loteGuard:
 			pw[stdOK]++
-		case loteDefine, loteMarker, loteDefault:
+		case loteDefine, loteLost, loteMarker, loteDefault:
 			pw[stdFix]++
 		case loteRunning:
 			pw[stdReboot]++

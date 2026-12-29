@@ -422,7 +422,8 @@ atual, a caixa e os avisos do estado, e as senhas da guarda):
 | com senha, sem marcador | sim | troca, com a padrão do fabricante (seção 10) ou a digitada no lote |
 | gravação a caminho | não | o job espera o check-in (até 24 h) |
 | com a senha da guarda, **já vista por alguém** | sim | sorteia outra e troca; a atual sai da guarda |
-| já com a senha da guarda | não | nada a fazer |
+| **tinha a da guarda, e hoje está sem senha** | sim | define outra: alguém a tirou na tela da BIOS, ou a placa foi trocada |
+| já com a senha da guarda | se marcada | troca por outra as que têm a idade escolhida (qualquer uma, 90, 180 ou 365 dias) |
 | senha incerta | não | alguém confere na BIOS (seção 8) |
 | precisa de uma pessoa | não | a tela da máquina decide (por exemplo, a BIOS recusou a senha do marcador) |
 | fora do alcance | não | sem interface de fabricante, Sure Admin ligado, agente sem a caixa... |
@@ -465,8 +466,7 @@ com a caixa "incluir as que falharam" marcada, e então:
 quando, e um lote troca todas de uma vez: a que foi vista deixa de valer. O cartão **Senha** de cada computador lembra a mesma coisa. Se a BIOS recusar a troca, a
 máquina sai desta lista: a senha da guarda não é a que está nela, e alguém confere na tela da máquina.
 
-**O que o lote não faz:** não troca a senha da guarda que ninguém viu, não resolve
-senha incerta e não revela nada. Uma máquina desligada não grava: o job expira em 24 h sem
+**O que o lote não faz:** não resolve senha incerta e não revela nada. Uma máquina desligada não grava: o job expira em 24 h sem
 entrega, a senha volta a pendente e a máquina reaparece na contagem para o próximo lote.
 
 **A ordem recomendada:** 1 máquina de cada situação, conferida na frente dela (entrar na BIOS

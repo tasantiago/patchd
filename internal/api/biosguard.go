@@ -64,6 +64,7 @@ type biosCard struct {
 	Legacy      bool   // o Registro da máquina tem a senha que o .bat deixou: em branco, o agente usa essa (seção 11)
 	Uncertain   bool   // há uma senha incerta: nada é gravado até alguém conferir
 	Seen        bool   // a senha em uso já foi revelada: convém trocar
+	Gone        int64  // a senha ativa que não está mais na BIOS: o inventário a mostra sem nenhuma
 }
 
 type biosRow struct {
@@ -121,6 +122,20 @@ func (a *api) biosView(r *http.Request, id string, admin bool) (*biosCard, error
 		c.Seen = c.Seen || admin && b.State == store.BIOSActive && b.Reveals > 0
 		row.CanResolve = admin && b.State == store.BIOSUncertain
 		c.Rows = append(c.Rows, row)
+		if b.State == store.BIOSActive {
+			c.Gone = b.ID
+		}
+	}
+	if c.Gone != 0 {
+		inv, found, err := a.store.LatestInventory(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		if !found || inv.Hardware == nil || inv.Hardware.Firmware == nil || inv.Hardware.Firmware.AdminPassword == nil || *inv.Hardware.Firmware.AdminPassword {
+			c.Gone = 0
+		} else {
+			c.Seen = false
+		}
 	}
 	c.CanPrepare = c.On && admin && c.Pending == 0
 	// Aula 21.5: a gravação da pendente (só admin, guarda e jobs ligados, nada incerto).

@@ -39,20 +39,22 @@ const (
 	loteDefault   = "padrao"    // com senha, sem marcador: a padrão do fabricante ou a digitada no lote
 	loteSeen      = "vista"     // a senha da guarda vale, e alguém já a revelou: trocar (só nesta tela; ver lot)
 	loteGuard     = "guarda"    // a senha da guarda já vale
+	loteLost      = "sumiu"     // a guarda tem uma senha ativa, e a BIOS está sem nenhuma: definir outra
 	loteRunning   = "andamento" // um job de gravação está a caminho
 	loteUncertain = "incerta"   // há uma senha incerta: alguém confere na BIOS
 	lotePerson    = "pessoa"    // precisa de uma decisão (a tela da máquina)
 	loteBlocked   = "bloqueada" // o patchd não grava nesta máquina (ou ainda não sabe)
 )
 
-var loteSelectable = []string{loteDefine, loteMarker, loteDefault, loteSeen}
+var loteSelectable = []string{loteDefine, loteLost, loteMarker, loteDefault, loteSeen, loteGuard}
 
 var loteLabel = map[string]struct{ name, does string }{
 	loteDefine:    {"Sem senha na BIOS", "define a senha da guarda"},
+	loteLost:      {"Tinha a da guarda, e hoje está sem senha", "define outra; alguém a tirou na tela da BIOS, ou a placa foi trocada"},
 	loteMarker:    {"Com a senha que o .bat deixou no Registro", "troca pela da guarda; o agente lê a atual na própria máquina e a apaga do Registro"},
 	loteDefault:   {"Com senha, sem marcador", "troca pela da guarda, usando como atual a padrão do fabricante ou a digitada no lote"},
 	loteSeen:      {"Com a senha da guarda, já vista por alguém", "troca por outra: a que foi revelada deixa de valer"},
-	loteGuard:     {"Já com a senha da guarda", "nada a fazer"},
+	loteGuard:     {"Já com a senha da guarda", "nada a fazer; marcada, troca por outra as que têm a idade escolhida abaixo"},
 	loteRunning:   {"Gravação a caminho", "o job espera o check-in da máquina (até 24 h)"},
 	loteUncertain: {"Senha incerta", "alguém confere na BIOS qual vale, na tela da máquina"},
 	lotePerson:    {"Precisa de uma pessoa", "a tela da máquina decide"},
@@ -72,6 +74,9 @@ const (
 )
 
 var loteSizes = []int{1, 10, 50, 200, loteMax}
+
+// loteAges: a idade mínima, em dias, da senha da guarda que um lote troca (0: qualquer uma).
+var loteAges = []int{0, 90, 180, 365}
 
 // lotePlan: uma máquina, classificada.
 type lotePlan struct {
@@ -129,6 +134,8 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 		return set(loteUncertain, "há uma senha incerta: confira na BIOS qual vale")
 	case pending != nil && pending.JobID != 0:
 		return set(loteRunning, fmt.Sprintf("job %d", pending.JobID))
+	case active != nil && row.AdminPassword != nil && !*row.AdminPassword:
+		// A BIOS está sem senha: a da guarda não abre mais nada. Segue como as sem senha, abaixo.
 	case active != nil && active.EscrowKeyID == escrowID:
 		p.active = active
 		return set(loteGuard, fmt.Sprintf("guarda #%d", active.ID))
@@ -145,6 +152,8 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 		p.pending = pending
 	}
 	switch {
+	case active != nil:
+		return set(loteLost, fmt.Sprintf("a da guarda #%d não está mais na BIOS", active.ID))
 	case !*p.facts.Firmware.AdminPassword:
 		return set(loteDefine, "")
 	case p.facts.legacyOK() && p.Failed:
@@ -160,10 +169,15 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 // lot é a situação para a troca da senha: a de Situation, menos quem já está com a da guarda e teve a senha revelada, que ganha outra. Se a última troca falhou, a BIOS
 // recusou a senha que a guarda tem: repetir em lote é errar de novo, e fica para uma pessoa.
 func (p lotePlan) lot() string {
-	if p.Situation == loteGuard && p.active != nil && p.active.Reveals > 0 && !p.Failed && p.facts.blocker() == "" && *p.facts.Firmware.AdminPassword {
+	if p.swappable() && p.active.Reveals > 0 {
 		return loteSeen
 	}
 	return p.Situation
+}
+
+// swappable: a senha da guarda vale, a última troca não falhou, e a BIOS aceita outra.
+func (p lotePlan) swappable() bool {
+	return p.Situation == loteGuard && p.active != nil && !p.Failed && p.facts.blocker() == "" && *p.facts.Firmware.AdminPassword
 }
 
 // loteFilter: o que o admin escolheu.
@@ -172,6 +186,7 @@ type loteFilter struct {
 	Failed   bool     // incluir as que falharam na última tentativa
 	Building string   // vazio: todos os prédios
 	Limit    int
+	Age      int // das que já estão com a da guarda, só as gravadas há pelo menos tantos dias
 }
 
 func parseLoteFilter(q url.Values) loteFilter {
@@ -185,6 +200,9 @@ func parseLoteFilter(q url.Values) loteFilter {
 	f.Building = loteBuilding(q)
 	if n, err := strconv.Atoi(q.Get("limite")); err == nil && slices.Contains(loteSizes, n) {
 		f.Limit = n
+	}
+	if n, err := strconv.Atoi(q.Get("idade")); err == nil && slices.Contains(loteAges, n) {
+		f.Age = n
 	}
 	return f
 }
@@ -221,17 +239,22 @@ func (f loteFilter) values() url.Values {
 	if f.Building != "" {
 		v.Set("predio", f.Building)
 	}
+	if f.Age > 0 {
+		v.Set("idade", strconv.Itoa(f.Age))
+	}
 	return v
 }
 
 // pick escolhe as máquinas do lote, na ordem do nome, até o limite. Uma máquina cuja última
 // tentativa falhou só entra a pedido, abaixo do teto de falhas; as sem senha tentam de novo
 // como estão, e as com senha exigem a senha digitada (outra padrão), conferida em runBIOSLote.
-func (f loteFilter) pick(plans []lotePlan) []lotePlan {
+func (f loteFilter) pick(plans []lotePlan, now time.Time) []lotePlan {
 	var out []lotePlan
 	for _, p := range plans {
 		switch {
 		case !slices.Contains(f.Sits, p.lot()), f.Building != "" && p.building != f.Building:
+			continue
+		case p.lot() == loteGuard && (!p.swappable() || now.Sub(p.active.UpdatedAt) < time.Duration(f.Age)*24*time.Hour):
 			continue
 		case p.Failed && (!f.Failed || p.Failures >= loteMaxFailures):
 			continue
@@ -333,6 +356,7 @@ type loteView struct {
 	Failed      bool
 	Buildings   []loteOption
 	Sizes       []loteOption
+	Ages        []loteOption
 	// A prévia do lote escolhido.
 	Chosen     bool
 	Preview    []loteRow
@@ -364,7 +388,12 @@ func (a *api) loteRow(p lotePlan, typed bool) loteRow {
 		if at := p.active.LastRevealedAt; at != nil {
 			r.Detail = "revelada em " + a.stamp(*at) + " por " + p.active.LastRevealedBy
 		}
-	case loteDefine:
+	case loteGuard:
+		r.Current = "a da guarda"
+		if p.active != nil {
+			r.Detail = strings.TrimSpace(r.Detail + ", desde " + a.stamp(p.active.UpdatedAt))
+		}
+	case loteDefine, loteLost:
 		r.Current = "nenhuma (a BIOS está sem senha)"
 	case loteMarker:
 		r.Current = "a do Registro, lida pelo agente"
@@ -415,7 +444,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 			v.FailedCount++
 		}
 	}
-	for _, k := range []string{loteDefine, loteMarker, loteDefault, loteSeen, loteRunning, loteGuard, loteUncertain, lotePerson, loteBlocked} {
+	for _, k := range []string{loteDefine, loteLost, loteMarker, loteDefault, loteSeen, loteGuard, loteRunning, loteUncertain, lotePerson, loteBlocked} {
 		l := loteLabel[k]
 		v.Counts = append(v.Counts, loteCount{Key: k, Name: l.name, Does: l.does, N: count[k], Selectable: slices.Contains(loteSelectable, k),
 			Checked: slices.Contains(f.Sits, k), Href: loteBase + "?ver=" + k})
@@ -427,6 +456,13 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 			label = "1 máquina (o piloto)"
 		}
 		v.Sizes = append(v.Sizes, loteOption{Value: strconv.Itoa(n), Label: label, Selected: f.Limit == n})
+	}
+	for _, n := range loteAges {
+		label := "de qualquer idade"
+		if n > 0 {
+			label = fmt.Sprintf("com %d dias ou mais", n)
+		}
+		v.Ages = append(v.Ages, loteOption{Value: strconv.Itoa(n), Label: label, Selected: f.Age == n})
 	}
 	var withDefault []string
 	for _, vd := range jobs.BIOSVendors {
@@ -450,7 +486,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		}
 	}
 	if len(f.Sits) > 0 {
-		chosen := f.pick(plans)
+		chosen := f.pick(plans, a.now())
 		v.Chosen, v.Selected, v.Digest = true, len(chosen), loteDigest(chosen)
 		for k, vals := range f.values() {
 			for _, val := range vals {
@@ -517,7 +553,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		a.internalError(w, r, "ler a frota para a senha da BIOS em lote", err)
 		return
 	}
-	chosen := f.pick(plans)
+	chosen := f.pick(plans, a.now())
 	switch {
 	case len(chosen) == 0:
 		back("erro", "vazio")
@@ -562,15 +598,19 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 	for _, k := range loteSelectable {
 		if per[k] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", per[k], map[string]string{loteDefine: "sem senha", loteMarker: "com a senha do .bat no Registro",
-				loteDefault: "com senha padrão", loteSeen: "com a da guarda já vista"}[k]))
+				loteDefault: "com senha padrão", loteSeen: "com a da guarda já vista", loteGuard: "com a da guarda", loteLost: "que perderam a da guarda"}[k]))
 		}
 	}
 	origin := ""
+	if per[loteGuard] > 0 && f.Age > 0 {
+		origin = fmt.Sprintf(" há %d dias ou mais", f.Age)
+	}
 	if per[loteDefault] > 0 {
-		origin = "; senha atual das com padrão: a cadastrada do fabricante"
+		current := "; senha atual das com padrão: a cadastrada do fabricante"
 		if typed != "" {
-			origin = "; senha atual das com padrão: digitada pelo admin"
+			current = "; senha atual das com padrão: digitada pelo admin"
 		}
+		origin += current
 	}
 	group := loteBuildingText(f.Building)
 	ev := store.AuditEvent{At: a.now(), Username: s.Username, Source: s.Source, Action: "bios.senha.lote", Target: "parque",
@@ -613,13 +653,16 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		var cur biosCurrent
 		source := "definição (a BIOS estava sem senha)"
 		switch p.lot() {
-		case loteSeen:
+		case loteSeen, loteGuard:
 			pw, err := biospw.Open(a.escrow.priv, id, p.active.Escrow)
 			if err != nil {
 				skip("a senha em uso não abriu com a chave de guarda", err)
 				continue
 			}
-			cur.pw, source = []byte(pw), fmt.Sprintf("troca (senha atual: guarda #%d, já vista por alguém)", p.active.ID)
+			cur.pw, source = []byte(pw), fmt.Sprintf("troca (senha atual: guarda #%d)", p.active.ID)
+			if p.active.Reveals > 0 {
+				source = fmt.Sprintf("troca (senha atual: guarda #%d, já vista por alguém)", p.active.ID)
+			}
 		case loteMarker:
 			cur.from, source = jobs.BIOSCurrentMarker, "troca (senha atual: a que o .bat deixou no Registro da máquina, lida pelo agente)"
 		case loteDefault:
