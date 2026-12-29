@@ -51,6 +51,7 @@ a.btn.pv-principal{background:var(--azul);color:#fff;border-color:var(--azul)}a.
 .pv-checks{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.6rem}.pv-checks li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere}.pv-checks b{display:block}
 .pv-nivel{color:#16692f}.pv-nivel .ic{width:1.35rem;height:1.35rem;display:block}.pv-checks .n-atencao .pv-nivel{color:#b06a00}.pv-checks .n-grave .pv-nivel{color:#a12424}
 .pv-agora .acoes{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0 .4rem}.pv-agora>:last-child{margin-bottom:0}.pv-agora button.perigo{background:#b42323;border-color:#b42323;color:#fff}.pv-agora button.perigo:hover{background:#971c1c}
+.pv-iso td,.pv-iso code{overflow-wrap:anywhere;white-space:normal}.pv-iso td:last-child{white-space:nowrap;overflow-wrap:normal}
 #dominio pre{margin:.7rem 0 .9rem;max-width:none;overflow-x:auto}#dominio>p{margin:0 0 .7rem}
 form.pv-pen{gap:0}.pv-passo-corpo{display:grid;gap:.9rem;margin-top:.9rem}.pv-passo-corpo>*{margin:0;min-width:0}.pv-passo-corpo .acoes{margin:.2rem 0 0}.pv-passo-corpo p.muted{font-size:.85rem}
 form.pv-pen:has(input[name=disco][value=escolher]:checked) .so-apagar{display:none}.pv-caminho{overflow-wrap:anywhere;font-weight:600}

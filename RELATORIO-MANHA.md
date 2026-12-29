@@ -254,7 +254,7 @@ As que valem para quem continuar estão no `CONTEXTO.md`. As três que mais muda
 
 ## 9. Como testar as novidades
 
-1. **Num servidor de teste**, atualize e confira se as migrações 0163 a 0169 passaram. `GET /readyz` deve dizer 200.
+1. **Num servidor de teste**, atualize e confira se as migrações 0163 a 0170 passaram. `GET /readyz` deve dizer 200.
 2. *Imagens*: abra uma, cole a saída do `dism` e grave. Troque a edição por uma que não existe: precisa recusar.
 3. Crie uma ficha e use *Simular o pen drive*.
 4. Autorize, gere o pen drive e **instale num computador que possa ser apagado**. Depois ligue pelo pen drive de novo: precisa parar e pedir para liberar.
@@ -286,3 +286,14 @@ As que valem para quem continuar estão no `CONTEXTO.md`. As três que mais muda
 - **Não instale isto no servidor de produção antes de um teste na bancada.** Nenhuma instalação de verdade foi feita com estas mudanças.
 - **Os commits só existem aqui e no arquivo entregue na conversa.** Este ambiente é temporário: guarde o arquivo.
 - As fichas autorizadas antes da atualização continuam valendo, com a imagem de agora.
+
+## 13. Depois da entrega: instalar pela ISO, como no Ivanti
+
+Pedido do mesmo dia: uma ISO que liga, conecta no servidor e segue a sequência escolhida. **Versão mínima pronta no código, e nunca ligada num computador.**
+
+- **O que foi implementado:** *Provisionamento › ISO*. O computador mostra um código; o técnico o escreve no painel, escolhe a sequência, a pasta de imagens e o disco. A instalação segue sozinha: imagem `.wim` pela rede,
+  drivers do modelo, nome, conta, domínio e agente. Quem pode autorizar faz na hora; quem não pode precisa da ficha autorizada.
+- **Arquivos:** `internal/winmedia/iso.go` e `network.go`, `internal/api/provisioniso.go` e `provisionisoui.go`, `internal/provision/sequence.go`, `internal/store/provisioniso.go`, migração 0170
+- **Como validar:** `TestISONaHora`, `TestISOSemPoderAutorizar`, `TestISOAjustes`, `TestISOQueNaoDa` e `TestISOProgramaDeVerdade` (este roda o script da ISO no PowerShell, com `PATCHD_TEST_PWSH`; as ferramentas de disco são de mentira)
+- **O que depende de vocês:** montar a ISO com o ADK, ensaiar numa máquina virtual e num computador de cada modelo, criar a conta que só lê a pasta de imagens, e passar o pacote no antivírus. O passo a passo:
+  [docs/provisionamento-iso.md](docs/provisionamento-iso.md).

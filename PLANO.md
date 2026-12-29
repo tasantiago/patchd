@@ -709,3 +709,11 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 - [x] MP16 Na entrega, o computador que não informa nenhuma defesa aparecia como conforme (defeito; RHL04)
 - [x] MP17 Na entrega, outra distribuição do Linux passava como o sistema certo (defeito)
 - [x] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório
+
+## Fase 27: instalar pela ISO, como no Ivanti (pedido de 29/12/2026)
+
+Uma ISO que liga, conecta no servidor e segue a sequência escolhida no painel ([docs/provisionamento-iso.md](docs/provisionamento-iso.md)). Decidido no pedido: quem já pode autorizar escolhe e formata na hora; as imagens já estão numa pasta de rede em cada prédio.
+
+- [x] ISO1 Versão mínima: código na tela, sequência e disco no painel, imagem da casa pela rede, drivers do modelo, agente
+- [ ] ISO2 Ensaio, que depende de vocês: montar no ADK, instalar numa máquina virtual e num computador de cada modelo
+- [ ] ISO3 Depois do ensaio: Linux pela ISO, e vários computadores de uma vez

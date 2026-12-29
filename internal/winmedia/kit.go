@@ -241,8 +241,7 @@ copy /y %1\patchd\no-fim.cmd "%D%\patchd.cmd" >nul
 echo.>> "%D%\SetupComplete.cmd"
 echo if exist "%%~dp0patchd.cmd" call "%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"
 echo %date% %time% agente guardado para o fim da instalacao >> %1\patchd\instalacao.txt
-{{DOMINIO}}exit /b 0
-`
+{{DOMINIO}}{{FIM}}`
 
 // joinStep põe o computador no domínio com o arquivo do djoin, que sai do pen drive depois de usado: refazer a instalação pede outro.
 const joinStep = `rem Entra no dominio {{NOMEDOMINIO}} com o arquivo que o djoin gravou para este computador. Vale na proxima partida.
@@ -391,7 +390,6 @@ func utf16le(s string) []byte {
 	return out
 }
 
-// files são os arquivos do pacote.
 // vbsText: o nome do disco veio do computador, e vai para dentro de um texto do VBScript.
 func vbsText(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -402,15 +400,9 @@ func vbsText(s string) string {
 	}, s)
 }
 
-func (k Kit) files() ([]file, error) {
-	if len(k.Agent) == 0 {
-		return nil, errors.New("o pacote precisa do instalador do agente")
-	}
+// agentFiles: o agente, os dois passos que o põem e o arquivo do domínio. end: como o primeiro passo termina.
+func (k Kit) agentFiles(ca, end string) ([]file, error) {
 	const msi = "patchd-agente.msi"
-	wipes, ca := k.Answer.WipeDisk0, ""
-	if len(k.CA) > 0 {
-		ca = ` --cacert %1\patchd\ca.crt`
-	}
 	join, rotate := "", ""
 	if len(k.Join) > 0 {
 		if err := errors.Join(CheckDomain(k.Domain, ""), CheckJoinFile(k.Join, k.Answer.Computer, k.Domain)); err != nil {
@@ -422,10 +414,26 @@ func (k Kit) files() ([]file, error) {
 		named := strings.NewReplacer("{{NOMEDOMINIO}}", k.Domain)
 		join, rotate = named.Replace(joinStep), named.Replace(rotateStep)
 	}
-	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{DOMINIO}}", join, "{{MSI}}", msi, "{{CA}}", ca))},
+	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{DOMINIO}}", join, "{{FIM}}", end, "{{MSI}}", msi, "{{CA}}", ca))},
 		{folder + "/no-fim.cmd", []byte(fill(lastScript, "{{DOMINIO}}", rotate, "{{MSI}}", msi))}}
 	if len(k.Join) > 0 {
 		files = append(files, file{folder + "/dominio.txt", k.Join})
+	}
+	return files, nil
+}
+
+// files são os arquivos do pacote.
+func (k Kit) files() ([]file, error) {
+	if len(k.Agent) == 0 {
+		return nil, errors.New("o pacote precisa do instalador do agente")
+	}
+	wipes, ca := k.Answer.WipeDisk0, ""
+	if len(k.CA) > 0 {
+		ca = ` --cacert %1\patchd\ca.crt`
+	}
+	files, err := k.agentFiles(ca, "exit /b 0\n")
+	if err != nil {
+		return nil, err
 	}
 	k.Answer.Setup, k.Answer.First = onStick("agente.cmd"), firstLogon
 	if k.Signal != "" {

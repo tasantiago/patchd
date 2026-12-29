@@ -226,6 +226,8 @@ pessoa certa saiba, antes, e para que fique escrito.
 
 ## 4. O pen drive de instalação
 
+Para instalar a imagem de vocês escolhendo a sequência no painel, com uma ISO só e a imagem vindo da rede, veja [Instalar pela ISO](provisionamento-iso.md).
+
 Com a formatação autorizada, a ficha mostra os passos na ordem: conferir o equipamento, **Baixar os arquivos (.zip)**, pôr no pen drive e ligar o computador por ele. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
 ao lado da mídia oficial, para o instalador não perguntar nada e o computador voltar já com o agente.
 
@@ -564,8 +566,12 @@ Não há endereço que autorize formatar: isso se faz no painel, depois de ver a
 | Liberar o pen drive para apagar outra vez, com a formatação autorizada | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
+| [Instalar pela ISO](provisionamento-iso.md) com a formatação já autorizada | não | sim | sim |
+| Instalar pela ISO na hora, sem autorização antes | não | só com o parâmetro ligado | sim |
+| Cadastrar as sequências e as pastas da ISO | não | não | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
 `provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.liberar`, `provisionamento.roteiro`,
-`provisionamento.passos`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
+`provisionamento.passos`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`,
+`provisionamento.iso`, `provisionamento.iso-sequencia`, `provisionamento.iso-pasta`.

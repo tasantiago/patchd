@@ -89,13 +89,13 @@ func TestProvisionamentoInicio(t *testing.T) {
 func TestAbasDoProvisionamento(t *testing.T) {
 	h, _, _ := ambientePaginas(t)
 	n := navegador{t, h}
-	for p, aba := range map[string]string{"": "Computadores", "/nova": "Computadores", "/lote": "Computadores", "/autorizar": "Computadores", "/pendrive": "Computadores", "/bancada": "Bancada", "/historico": "Histórico", "/roteiro": "Roteiro da casa"} {
+	for p, aba := range map[string]string{"": "Computadores", "/nova": "Computadores", "/lote": "Computadores", "/autorizar": "Computadores", "/pendrive": "Computadores", "/bancada": "Bancada", "/historico": "Histórico", "/roteiro": "Roteiro da casa", "/iso": "ISO", "/iso/ajustes": "ISO"} {
 		b := n.ver(sessaoAdmin, "/painel/provisionamento"+p)
 		_, b, ok := strings.Cut(b, `<nav class="abas pv-abas"`)
 		b, _, _ = strings.Cut(b, "</nav>")
 		_, on, _ := strings.Cut(b, `aria-current="page">`)
 		on, _, _ = strings.Cut(on, "</a>")
-		if !ok || !strings.HasSuffix(on, aba) || strings.Count(b, "<a ") != 5 {
+		if !ok || !strings.HasSuffix(on, aba) || strings.Count(b, "<a ") != 6 {
 			t.Errorf("%s: %s", p, on)
 		}
 	}

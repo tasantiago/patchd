@@ -643,6 +643,8 @@ type memProvision struct {
 	orders    []provision.Order      // idem
 	events    []provision.Event
 	book      provision.Playbook
+	sequences []provision.Sequence // ID = posição + 1
+	shares    []provision.Share    // idem
 }
 
 func (m *Memory) ProvisionPlaybook(_ context.Context) (provision.Playbook, error) {

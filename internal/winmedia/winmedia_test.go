@@ -354,6 +354,9 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 			tudo[nome+arq] = d
 		}
 	}
+	for nome, d := range pacoteISO(t, Boot{Server: "https://patchd.exemplo"}) {
+		tudo["iso/"+nome] = d
+	}
 	for nome, d := range tudo {
 		p := filepath.Join(dir, "windows", filepath.FromSlash(nome))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

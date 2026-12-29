@@ -50,6 +50,10 @@ O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso est
   do Windows, onde ainda não há antivírus; o `.vbs` só lê o número de série, os discos e o relógio. Quem pode estranhá-los é o antivírus do computador em que o pen
   drive é feito: se acontecer, extraia o `.zip` direto no pen drive, e avise o projeto do nome da detecção. Para entrar no
   domínio ele chama o `djoin.exe` e, na primeira partida, o `nltest.exe`: os dois são do próprio Windows, e nenhuma senha de pessoa passa por eles.
+- **A ISO de instalação** ([provisionamento-iso.md](provisionamento-iso.md)) é montada por vocês, com o ADK da Microsoft. Dentro dela roda um script do PowerShell, às claras e sem assinatura, que fala com
+  o servidor (`Invoke-RestMethod`), busca os arquivos da ficha e chama o `diskpart`, o DISM e o `bcdboot`. Ele só existe dentro da ISO, onde não há antivírus, e **nunca é instalado num
+  computador**. Mas um script que fala com a rede e prepara um disco se parece com o que um antivírus procura, e o computador em que o `.zip` é extraído e a ISO é montada pode acusar. Passe o pacote no de vocês
+  antes. Se acusar, monte numa máquina virtual separada e avise o projeto do nome da detecção. Não foi passado no Trend Micro.
 
 ## O que o projeto não faz
 

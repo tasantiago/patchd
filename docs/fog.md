@@ -32,7 +32,8 @@ formatação, muitos computadores de uma vez.
 
 ## Instalar sem pen drive: o estudo
 
-É a parte mais atraente do FOG, e a que mais estudei. Há três caminhos, e **nenhum entrou**.
+É a parte mais atraente do FOG, e a que mais estudei. Há três caminhos. No estudo, nenhum entrou; **o terceiro entrou em 29/12/2026**, de outro jeito, a
+pedido: [Instalar pela ISO](provisionamento-iso.md).
 
 **1. Partida pela rede (PXE), como o FOG.** O computador pede um endereço, a rede diz onde está o iniciador (opções 66 e 67 do DHCP), ele baixa o ambiente de instalação e segue.
 
@@ -50,7 +51,10 @@ formatação, muitos computadores de uma vez.
 
 - Resolve o problema de quem é o computador, e não depende da infra.
 - Mas pede um programa que baixa e executa coisas dentro do pen drive. No computador de quem o grava, o antivírus vê exatamente isso.
-- O ganho é pequeno: o [pen drive para vários](provisionamento.md) já leva todas as fichas da bancada, e cada computador acha a sua.
+- O ganho parecia pequeno: o [pen drive para vários](provisionamento.md) já leva todas as fichas da bancada, e cada computador acha a sua.
+
+O que mudou: o código aparece **na tela do computador**, e é escrito no painel. O programa só recebe dados, e não outro programa para executar. E quem monta a ISO são vocês, com
+as ferramentas da Microsoft. O ganho é não preparar pen drive por computador, e escolher na hora.
 
 **O que eu faria se um dia fizer falta**: o primeiro caminho, com a infra. Uma rede só para a bancada, isolada, onde só entra computador para formatar, e o servidor de imagens que
 vocês escolherem (o próprio FOG, ou o WDS). O patchd continua com a ficha, a autorização, a BIOS, a entrega e o histórico. O pacote da ficha serve igual: o `autounattend.xml` e

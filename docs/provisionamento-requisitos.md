@@ -20,7 +20,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | A03 Cadastro de equipamento | [x] | O parque, com série e UUID; série repetida, ou que não bate com o tombo, vira aviso na autorização. O MAC não autoriza nada |
 | A04 Catálogo de conteúdo | [~] | Revisões que nunca são trocadas por cima (`TestPenDriveSaiDaRevisaoAutorizada`; o banco recusa alterar). O patchd guarda o que a mídia é, e não o arquivo dela |
 | A05 Inspeção das mídias | [x] | `internal/provision/media.go` lê o que a mídia diz, colado no cadastro; número que não existe, ou outra arquitetura, não se grava (`TestCadastroContraAMidia`). O patchd não abre a ISO: ela não passa por ele |
-| A06 Modelo de tarefas | [-] | As etapas são as de cada instalador, fixas e testadas. Um editor de etapas livres abriria a porta para rodar qualquer coisa |
+| A06 Modelo de tarefas | [~] | *Sequências* da ISO: imagem, arquivo, drivers e programas do setor, com os passos em ordem fixa ([provisionamento-iso.md](provisionamento-iso.md)). Sem editor de etapas livres, que abriria a porta para rodar qualquer coisa |
 | A07 Execução por alvo | [x] | Uma ficha aberta por computador, com trava no banco; a autorização congela a revisão da imagem (`testarRevisoes`) |
 | A08 Console e simulação | [x] | *Simular o pen drive*, na ficha: os passos, os arquivos e se pararia, sem token nem senha de verdade (`TestSimulacaoDoPenDrive`) |
 | A09 Auditoria e eventos | [x] | Trilha encadeada por hash, história da ficha, sinal repetido não duplica |
@@ -33,9 +33,9 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 
 | Item | Estado | Onde está, ou o que falta |
 |---|---|---|
-| B01 Mídias de inicialização | [x] | A mídia é a oficial, assinada; o patchd não troca kernel nem initrd |
+| B01 Mídias de inicialização | [~] | A mídia é a oficial, assinada; o patchd não troca kernel nem initrd. A ISO do Windows é montada por vocês com o ADK, e **nunca foi montada nem ligada aqui** |
 | B02 Diagnóstico local | [x] | O pen drive diz por que parou. No Linux, quando o servidor não responde, diz se falta endereço de rede, se o relógio está errado, ou por onde ele sai e que servidor procura (`TestDizPorQueOServidorNaoResponde`). No Windows não há rede nessa hora; ele diz o que o relógio marca |
-| B03 Vínculo da sessão | [x] | Token da ficha, por pen drive; o novo derruba o anterior |
+| B03 Vínculo da sessão | [x] | Token da ficha, por pen drive; o novo derruba o anterior. Na ISO, o código na tela e a chave que só o computador tem (`TestISONaHora`) |
 | B04 Inspeção do destino | [x] | Bloqueia mais de um disco, removível, nenhum disco e disco que não é o conhecido com algo dentro; diz modelo, tamanho e identificador. *Disco não vazio* não bloqueia sozinho: formatar computador em uso é o caso comum, e quem autoriza é a pessoa |
 | B05 Verificação dos arquivos | [~] | O pen drive confere os arquivos do pacote antes do disco: pelo conteúdo no Linux (`TestPenDriveInteiro`), pelo tamanho no Windows (`TestPenDriveInteiroNoWindows`). O espelho também. A ISO é a pessoa que confere, pelo SHA-256 |
 | B06 Autorização de escrita | [x] | Vale uma vez, para um disco, gasta antes de ele ser tocado; sem resposta do servidor não apaga sozinho. No Windows, sem rede nessa hora, valem o prazo e o registro no pen drive |
@@ -68,7 +68,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | Item | Estado | Onde está, ou o que falta |
 |---|---|---|
 | E01 Matriz de compatibilidade | [~] | *Resultados por modelo*, e o aviso na autorização (`TestResultadosPorModelo`). Falta a homologação em computadores de verdade |
-| E02 Drivers por hardware | [~] | `$WinPEDriver$`, à mão |
+| E02 Drivers por hardware | [~] | No pen drive, `$WinPEDriver$`, à mão. Na ISO, a pasta `drivers\Fabricante\Modelo` da rede, sozinho; o DISM dela não foi provado num computador |
 | E03, E04 | [x] | Sem perguntas; domínio pelo `djoin`, sem senha |
 | E05 Perfil institucional | [x] | Padronização, Vision One |
 | E06 Reinstalação com dados | [x] | Folha *Antes de formatar*, cobrada na autorização |
@@ -76,13 +76,13 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | E08 Conteúdo confiável | [~] | Agente assinado e com hash. A revisão aprovada da imagem fica na ficha |
 | E09, E10 Firmware e perfis Linux | [!] | Precisa de computador de verdade |
 | F01 PXE | [!] | Muda o DHCP da casa, e a série não prova quem é o computador ([fog.md](fog.md)) |
-| F02 Distribuição de conteúdo | [-] | O patchd não guarda ISO nem `.wim` |
+| F02 Distribuição de conteúdo | [~] | O patchd não guarda ISO nem `.wim`: diz de que pasta de rede cada computador busca |
 | F03, F04 Campanhas e aprovação | [~] | Autorizar vários; falta separar quem pede de quem autoriza |
 | F05 Backup | [x] | `docs/operacao.md` |
 | F06 Indicadores | [x] | Histórico, CSV, tempo por etapa e a taxa de sucesso, por período e prédio (`TestResultadoDaFicha`) |
 | F07 Recuperação local | [~] | [O guia por ponto de falha](provisionamento-recuperacao.md). Falta segui-lo uma vez num computador interrompido |
 | G01 Captura | [x] | `docs/provisionamento-passo-a-passo.md` |
-| G02 Cache nas unidades | [-] | Ver F02 |
+| G02 Cache nas unidades | [~] | Uma pasta de imagens por prédio, escolhida pela rede do computador (`TestPastaPelaRede`). Quem copia de um prédio para outro são vocês |
 | G03 Reinstalação remota | [~] | *Só na próxima vez* pelo pen drive; sem ele, não |
 | G04 Integração com o patchd | [x] | É o próprio patchd |
 | G05 Versões dos modelos | [x] | Revisões, com o que mudou em cada uma e a volta a uma anterior. As autorizadas não mudam |

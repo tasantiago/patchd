@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/provision"
+	"github.com/tasantiago/patchd/internal/winmedia"
 )
 
 type esquema struct {
@@ -109,8 +110,13 @@ func TestAPIDoProvisionamento(t *testing.T) {
 	if err := json.Unmarshal(bruto, &doc); err != nil {
 		t.Fatal(err)
 	}
+	// A conversa do computador ligado na ISO não é para outros programas: exige a chave que ele recebe com o código, e nenhuma destas autoriza nada (TestISONaHora).
+	daISO := []string{"POST " + winmedia.BootStartPath, "POST " + winmedia.BootNextPath, "GET " + winmedia.BootFilePath + "{nome}"}
 	var noCodigo, noDoc []string
 	for _, r := range lerRotas(t) {
+		if slices.Contains(daISO, r.Metodo+" "+r.Caminho) {
+			continue
+		}
 		if strings.HasPrefix(r.Caminho, "/api/v1/provision/") {
 			noCodigo = append(noCodigo, strings.ToLower(r.Metodo)+" "+r.Caminho)
 			if r.Metodo != "GET" && r.Caminho != provision.StagePath {

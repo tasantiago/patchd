@@ -221,6 +221,12 @@ type Store interface {
 	StageProvisionOrder(ctx context.Context, hash []byte, s provision.Signal, at time.Time) (id int64, answer string, known bool, err error)
 	ReleaseProvisionWipe(ctx context.Context, id int64, by string, at time.Time) (bool, error)
 	ProvisionPlaybook(ctx context.Context) (provision.Playbook, error)
+	// A instalação pela ISO (docs/provisionamento-iso.md).
+	ProvisionSequences(ctx context.Context) ([]provision.Sequence, error)
+	SaveProvisionSequence(ctx context.Context, s provision.Sequence) (int64, error)
+	ProvisionShares(ctx context.Context) ([]provision.Share, error)
+	SaveProvisionShare(ctx context.Context, s provision.Share) (int64, error)
+	ChooseProvisionDisk(ctx context.Context, order int64, d provision.Disk, at time.Time) (bool, error)
 	SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error
 	TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (string, error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
@@ -585,6 +591,7 @@ type api struct {
 	factorKey    [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
 	ring         func()                               // adianta os avisos (baits.go); nil: sem avisos
 	provisioning provisionCache                       // as fichas que esperam um computador voltar (provisionarrive.go)
+	isos         isoDesk                              // os computadores ligados na ISO (provisioniso.go)
 	missing      missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
 	places       placeCache                           // o prédio de cada máquina (notices.go)
 	tower        tower                                // a queda em massa (outages.go)
@@ -708,6 +715,15 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/provisionamento/{id}/entrega", a.panelPage(a.provisionReportPage))                           // idem
 	mux.Handle("POST /painel/provisionamento/{id}/entregar", a.sameOrigin(a.supportAction(a.provisionDeliverAction)))    // idem
 	mux.Handle("POST /painel/provisionamento/{id}/bios", a.sameOrigin(a.adminAction(a.provisionBIOSAction)))             // docs/provisionamento.md, "A BIOS"
+	mux.Handle("GET /painel/provisionamento/iso", a.panelPage(a.isoPage))                                                // docs/provisionamento-iso.md
+	mux.Handle("POST /painel/provisionamento/iso", a.sameOrigin(a.supportAction(a.isoCodeAction)))                       // idem
+	mux.Handle("GET /painel/provisionamento/iso/pc/{sessao}", a.supportAction(a.isoPCPage))                              // idem
+	mux.Handle("POST /painel/provisionamento/iso/pc/{sessao}/ficha", a.sameOrigin(a.supportAction(a.isoOrderAction)))    // idem
+	mux.Handle("POST /painel/provisionamento/iso/pc/{sessao}/instalar", a.sameOrigin(a.supportAction(a.isoRunAction)))   // idem: apaga o disco
+	mux.Handle("GET /painel/provisionamento/iso/ajustes", a.adminAction(a.isoSetupPage))                                 // idem
+	mux.Handle("GET /painel/provisionamento/iso/arquivos.zip", a.adminAction(a.isoKit))                                  // idem
+	mux.Handle("POST /painel/provisionamento/iso/sequencias", a.sameOrigin(a.adminAction(a.isoSequenceAction)))          // idem
+	mux.Handle("POST /painel/provisionamento/iso/pastas", a.sameOrigin(a.adminAction(a.isoShareAction)))                 // idem
 	mux.Handle("POST /painel/provisionamento/{id}/pendrive", a.sameOrigin(a.supportAction(a.provisionMediaAction)))      // idem
 	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
 	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
@@ -730,6 +746,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /api/v1/integrations/apple-business/webhook", a.appleWebhookAuth(a.appleWebhook))
 	// Agente.
 	mux.HandleFunc("POST /api/v1/enroll", a.enroll)
+	mux.HandleFunc("POST /api/v1/provision/boot/start", a.provisionISOStart) // o computador ligado na ISO pede um código (docs/provisionamento-iso.md)
+	mux.HandleFunc("POST /api/v1/provision/boot/next", a.provisionISONext)   // idem, com a chave dele
+	mux.HandleFunc("GET /api/v1/provision/boot/file/{nome}", a.provisionISOFile)
 	mux.HandleFunc("POST /api/v1/provision/stage", a.provisionStage) // o pen drive de uma ficha, com o token dela (docs/provisionamento.md)
 	mux.Handle("POST /api/v1/agent/checkin", a.machineAuth(a.checkin))
 	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait))           // canal em tempo real (credencial em cache, credcache.go)

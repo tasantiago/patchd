@@ -9,6 +9,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/ui"
+	"github.com/tasantiago/patchd/internal/winmedia"
 )
 
 // A aparência do Provisionamento (docs/provisionamento.md): as abas, o caminho de cada computador e o próximo passo dele. Uma tela só diz o que se pode fazer
@@ -39,6 +40,7 @@ type moduleTab struct {
 
 func provisionTabs(on string) []moduleTab {
 	l := []moduleTab{{provisionHref, "Computadores", template.HTML(icInstala), on == "inicio"}, {benchHref, "Bancada", template.HTML(icColunas), on == "bancada"},
+		{winmedia.BootPanelPath, "ISO", template.HTML(icPenDrive), on == "iso"},
 		{provisionHref + "/historico", "Histórico", template.HTML(icRelogio), on == "historico"}, {imagesHref, "Imagens", template.HTML(icDisco), on == "imagens"},
 		{provisionHref + "/roteiro", "Roteiro da casa", template.HTML(icRoteiro), on == "roteiro"}} // #nosec G203 -- os desenhos são constantes daqui
 	return l

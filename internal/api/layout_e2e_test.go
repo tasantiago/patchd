@@ -59,7 +59,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	guarda, _ := machinebox.Generate()
 	caixa, _ := machinebox.Generate()
 	caixaPub, _ := machinebox.Public(caixa)
-	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithJobKey(jobKey), api.WithBIOSEscrow(guarda))
+	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithJobKey(jobKey), api.WithBIOSEscrow(guarda), api.WithTelegram(nil, guarda, "", nil), api.WithPublicURL("https://"+strings.Repeat("predio-teste.", 12)+"exemplo.local"))
 	srv := httptest.NewServer(h)
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
@@ -151,6 +151,11 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		_, _, _ = st.SaveProvisionImage(ctx, provision.Image{Name: longo[:79], OS: provision.Linux, Kind: provision.KindUbuntu, Product: "ubuntu", Version: longo[:60], Arch: "amd64", Source: longo + longo[:45], Active: true, UpdatedAt: agora, UpdatedBy: longo[:60],
 			Answer: provision.Answer{Account: "suporte"}})
 		_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41204", Serial: longo[:100], ImageID: 2, ImageName: longo[:79], Hostname: longo[:60], CreatedAt: agora, CreatedBy: longo[:60]}, "")
+		// E o que a ISO instala: a imagem 3, a sequência, a pasta e a ficha de quem está ligado nela.
+		_, _, _ = st.SaveProvisionImage(ctx, provision.Image{Name: longo[:78], OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: longo[:60], Answer: provision.Answer{Own: true, Index: 1, Domain: longo[:60] + ".local"}})
+		_, _ = st.SaveProvisionSequence(ctx, provision.Sequence{Name: longo[:80], ImageID: 3, File: longo[:79] + `\` + longo[:70] + ".wim", Drivers: true, Active: true, UpdatedAt: agora, UpdatedBy: longo[:60]})
+		_, _ = st.SaveProvisionShare(ctx, provision.Share{Name: longo[:80], Path: `\\` + longo + `\` + longo[:80], Networks: []string{"192.0.2.0/24", "2001:db8:1111:2222:3333:4444:5555::/112"}, User: longo[:60] + `\` + longo[:60], Sealed: []byte{1}, Active: true, UpdatedAt: agora, UpdatedBy: longo[:60]})
+		_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41205", Serial: "ISO41205", ImageID: 3, ImageName: longo[:78], Hostname: longo[:59], Building: longo[:200], Unit: longo[:200], Person: longo[:120], CreatedAt: agora, CreatedBy: longo[:60]}, "")
 	}()
 	// E uma autorizada, com o pen drive ligado no computador errado, e os programas do setor.
 	grupo, _ := st.SaveStandardizationPolicy(ctx, store.StandardizationPolicy{Name: longo[:80], Description: longo + longo[:200], Enabled: true, Machines: []string{maq.MachineID}, Apps: []string{"7zip"}})
@@ -175,6 +180,14 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/bios", "/painel/bios?q=" + url.QueryEscape(longo[:20]), "/painel/bios?q=nao-existe", "/painel/bios/inicializacao", "/painel/bios/inicializacao?ver=disco", "/painel/bios/inicializacao?ver=sem", "/painel/bios/inicializacao?conferir=1&limite=10#lote", "/painel/bios/parametros", "/painel/bios/parametros?cfg=fastboot", "/painel/bios/parametros?cfg=fastboot&ver=enable&para=disable&limite=10#lote", "/painel/bios/parametros?cfg=secureboot",
 		"/painel/bios/versoes", "/painel/bios/versoes?ver=atrasado", "/painel/bios/versoes?ver=em-dia", "/painel/bios/certificados", "/painel/bios/certificados?ver=erro", "/painel/bios/mudancas", "/painel/bios/mudancas?ver=todas", "/painel/bios/padrao", "/painel/bios/padrao?ver=usb.corrigir",
 		"/painel/bios/padrao?objetivo=usb&limite=10", "/painel/bios/lote", "/painel/configuracao?aba=bios", m + "/bios/iguais", m + "/bios/iguais?cfg=fastboot&limite=10#conferencia", m + "?aba=tempo&tipo=bios"}
+	// Dois computadores ligados na ISO, com o código já escrito: um com ficha e outro sem.
+	paginas = append(paginas, "/painel/provisionamento/iso", "/painel/provisionamento/iso/ajustes", "/painel/provisionamento/iso/ajustes?sequencia=1&pasta=1")
+	for _, serie := range []string{"ISO41205", longo[:100]} {
+		pc := pcDaISO(serie)
+		pc["fabricante"], pc["modelo"] = longo[:60], longo[:100]
+		pc["discos"].([]map[string]any)[0]["modelo"] = longo[:100]
+		paginas = append(paginas, navegador{t, h}.codigo(sessaoAdmin, ligaISO(t, h, pc).Codigo))
+	}
 	return srv, paginas
 }
 

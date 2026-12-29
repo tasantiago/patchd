@@ -14,7 +14,9 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Autorizar a formatação de um computador | não | só com o parâmetro ligado | sim |
 | Autorizar a formatação de vários juntos | não | não | sim |
 | Baixar o pen drive de instalação de um computador já autorizado | não | sim | sim |
-| Cadastrar as imagens de instalação | não | não | sim |
+| [Instalar pela ISO](provisionamento-iso.md) um computador cuja formatação já está autorizada | não | sim | sim |
+| Instalar pela ISO na hora, sem ficha autorizada antes | não | só com o parâmetro ligado | sim |
+| Cadastrar as imagens de instalação, as sequências e as pastas da ISO | não | não | sim |
 | Montar a [visita a um prédio](visita.md) | não | sim | sim |
 | Instalar um programa da lista do Linux ([linux.md](linux.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |

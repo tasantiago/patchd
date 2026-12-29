@@ -794,6 +794,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/provisionamento-passo-a-passo.md](docs/provisionamento-passo-a-passo.md) | O provisionamento na prática: o que cada pessoa faz em cada tela, do cadastro da imagem à entrega, com a imagem personalizada (`.wim`) e o que fazer quando algo dá errado. |
 | [docs/provisionamento-recuperacao.md](docs/provisionamento-recuperacao.md) | Quando a instalação de um computador não termina: o que fazer em cada ponto em que ela pode parar. |
 | [docs/provisionamento.md](docs/provisionamento.md) | Formatar, preparar e entregar um computador: as imagens, a ficha de cada um (ou de uma planilha inteira), o pen drive que instala sozinho, para um ou para vários, a entrada no domínio, a troca do antigo pelo novo, a entrega e a história. |
+| [docs/provisionamento-iso.md](docs/provisionamento-iso.md) | Uma ISO só, que liga o computador e conecta no servidor: código na tela, sequência e disco escolhidos no painel, imagem `.wim` da pasta de rede do prédio |
 | [docs/antes-de-formatar.md](docs/antes-de-formatar.md) | A folha do que só existe num computador, para conferir antes de formatar ou trocar. |
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
 | [docs/impressoras.md](docs/impressoras.md) | A pessoa adiciona a impressora do andar dela pela Central. |

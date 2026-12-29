@@ -30,6 +30,11 @@ type contratoProvisionamento interface {
 	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
 	StageProvisionOrder(ctx context.Context, hash []byte, s provision.Signal, at time.Time) (int64, string, bool, error)
 	ReleaseProvisionWipe(ctx context.Context, id int64, by string, at time.Time) (bool, error)
+	ProvisionSequences(ctx context.Context) ([]provision.Sequence, error)
+	SaveProvisionSequence(ctx context.Context, s provision.Sequence) (int64, error)
+	ProvisionShares(ctx context.Context) ([]provision.Share, error)
+	SaveProvisionShare(ctx context.Context, s provision.Share) (int64, error)
+	ChooseProvisionDisk(ctx context.Context, order int64, d provision.Disk, at time.Time) (bool, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMachine) ([]protocol.IdentityLink, error)
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
@@ -468,6 +473,7 @@ func TestProvisionamentoMemoria(t *testing.T) {
 	testarTokenDaFicha(t, st)
 	testarRevisoes(t, st)
 	testarApagarUmaVez(t, st)
+	testarISO(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -481,6 +487,7 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	testarTokenDaFicha(t, st)
 	testarRevisoes(t, st)
 	testarApagarUmaVez(t, st)
+	testarISO(t, st)
 	for _, sql := range []string{`UPDATE provision_image_revisions SET by = 'outro'`, `DELETE FROM provision_image_revisions`} {
 		if _, err := pool.Exec(context.Background(), sql); err == nil {
 			t.Errorf("o banco deixou: %s", sql)
@@ -781,4 +788,84 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 	}
 	h = token()
 	quer("o pen drive novo", pede(true, "v2", venceu.Add(4*time.Hour)), provision.StageMay)
+}
+
+// As sequências, as pastas e o disco escolhido no painel (docs/provisionamento-iso.md).
+func testarISO(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Da ISO", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Answer: provision.Answer{Own: true, Index: 1}, Active: true, UpdatedAt: agora, UpdatedBy: "ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := provision.Sequence{Name: "Padrão", ImageID: img, File: `win11\padrao.wim`, Drivers: true, Standards: []int64{3, 1}, Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
+	if seq.ID, err = st.SaveProvisionSequence(ctx, seq); err != nil || seq.ID == 0 {
+		t.Fatal(seq.ID, err)
+	}
+	outra := provision.Sequence{Name: "Laboratório", ImageID: img, File: "lab.wim", UpdatedAt: agora, UpdatedBy: "rui"}
+	if outra.ID, err = st.SaveProvisionSequence(ctx, outra); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveProvisionSequence(ctx, provision.Sequence{Name: "PADRãO", ImageID: img, File: "x.wim", UpdatedAt: agora}); !errors.Is(err, ErrProvisionSameName) {
+		t.Errorf("nome repetido: %v", err)
+	}
+	repetida := outra
+	if repetida.Name = "Padrão"; true {
+		if _, err := st.SaveProvisionSequence(ctx, repetida); !errors.Is(err, ErrProvisionSameName) {
+			t.Errorf("trocar para um nome repetido: %v", err)
+		}
+	}
+	seq.File, seq.Standards = `win11\nova.wim`, nil
+	if id, err := st.SaveProvisionSequence(ctx, seq); id != seq.ID || err != nil {
+		t.Errorf("alterar: %d %v", id, err)
+	}
+	if id, err := st.SaveProvisionSequence(ctx, provision.Sequence{ID: 9999, Name: "Nenhuma", ImageID: img, File: "x.wim", UpdatedAt: agora}); id != 0 || err != nil {
+		t.Errorf("alterar o que não existe: %d %v", id, err)
+	}
+	l, err := st.ProvisionSequences(ctx)
+	if err != nil || len(l) != 2 || l[0].Name != "Laboratório" || l[1].File != `win11\nova.wim` || len(l[1].Standards) != 0 || !l[1].Drivers || !l[1].UpdatedAt.Equal(agora) {
+		t.Errorf("sequências: %+v %v", l, err)
+	}
+	pasta := provision.Share{Name: "Sede", Path: `\\s.exemplo.local\i`, Networks: []string{"192.0.2.0/24"}, User: `EXEMPLO\leitura`, Sealed: []byte{0, 255, 7}, Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
+	if pasta.ID, err = st.SaveProvisionShare(ctx, pasta); err != nil || pasta.ID == 0 {
+		t.Fatal(pasta.ID, err)
+	}
+	if _, err := st.SaveProvisionShare(ctx, provision.Share{Name: "SEDE", Path: `\\a\b`, User: "a@b", Sealed: []byte{1}, UpdatedAt: agora}); !errors.Is(err, ErrProvisionSameName) {
+		t.Errorf("pasta repetida: %v", err)
+	}
+	pasta.Networks, pasta.Active = nil, false
+	if id, err := st.SaveProvisionShare(ctx, pasta); id != pasta.ID || err != nil {
+		t.Errorf("alterar a pasta: %d %v", id, err)
+	}
+	if id, err := st.SaveProvisionShare(ctx, provision.Share{ID: 9999, Name: "Nenhuma", Path: `\\a\b`, User: "a@b", Sealed: []byte{1}, UpdatedAt: agora}); id != 0 || err != nil {
+		t.Errorf("alterar a pasta que não existe: %d %v", id, err)
+	}
+	if p, err := st.ProvisionShares(ctx); err != nil || len(p) != 1 || p[0].Active || len(p[0].Networks) != 0 || string(p[0].Sealed) != string(pasta.Sealed) || p[0].Path != pasta.Path {
+		t.Errorf("pastas: %+v %v", p, err)
+	}
+	// O disco: só numa ficha que pode formatar.
+	id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "54001", Serial: "S54001", ImageID: img, ImageName: "x", Hostname: "PC-54001", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := provision.Disk{Model: "SSD Exemplo", ID: "SN 1", Bytes: 512e9}
+	if ok, err := st.ChooseProvisionDisk(ctx, id, d, agora); ok || err != nil {
+		t.Errorf("sem autorização: %v %v", ok, err)
+	}
+	if ok, err := st.ChooseProvisionDisk(ctx, 9999, d, agora); ok || err != nil {
+		t.Errorf("ficha que não existe: %v %v", ok, err)
+	}
+	o, _ := st.ProvisionOrders(ctx, ProvisionFilter{ID: id})
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, o[0].UpdatedAt, "ana", "", nil, agora, agora.Add(24*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := st.ChooseProvisionDisk(ctx, id, d, agora.Add(time.Minute)); !ok || err != nil {
+		t.Errorf("autorizada: %v %v", ok, err)
+	}
+	if o, _ = st.ProvisionOrders(ctx, ProvisionFilter{ID: id}); o[0].DiskID == "" || o[0].DiskSeen == nil || o[0].DiskSeen.Model != d.Model {
+		t.Errorf("o disco não ficou: %+v", o[0])
+	}
+	if ok, _ := st.ChooseProvisionDisk(ctx, id, d, agora.Add(48*time.Hour)); ok {
+		t.Error("com a autorização vencida")
+	}
 }
