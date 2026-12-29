@@ -1,6 +1,6 @@
 # Contexto para retomar o trabalho
 
-Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, as Fases 26 e 27 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
+Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, as Fases 26 a 28 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
 
 ## Objetivo
 
@@ -34,6 +34,11 @@ Depois veio a ISO1 (instalar pela ISO, Fase 27): `internal/winmedia/iso.go` e `n
 
 **Falta, e depende de gente:** enviar o `main` numa branch para o CI rodar (inclusive os testes que só existem no Windows), ensaiar na bancada e atualizar o servidor.
 
+Depois, a Fase 28, da BIOS: `internal/biosauto` (quando o patchd pode mexer sozinho, e quando para), `internal/api/biosrotate.go` (a troca da senha), `biosstdauto.go` (o padrão),
+`biosages.go` e `biosrotatepage.go` (as telas), `internal/escrowcopy` (a cópia de emergência) e `cmd/server/bios_rekey.go` (trocar a chave de guarda). Migração 0171. As duas
+passadas correm na mesma rotina, uma depois da outra, a cada 10 minutos: a mudança de parâmetro leva a senha de hoje, e não pode cruzar com a troca dela. **Nenhuma BIOS de verdade
+foi tocada**: não há HP, Dell nem Lenovo aqui.
+
 ## Decisões
 
 | Decisão | Porquê |
@@ -49,4 +54,9 @@ Depois veio a ISO1 (instalar pela ISO, Fase 27): `internal/winmedia/iso.go` e `n
 | O contêiner continua no `/healthz` | Reiniciar o patchd não conserta o banco; o `/readyz` é para balanceador e monitor |
 | O pen drive do Windows confere o tamanho, e não o conteúdo | O instalador dele não traz com que calcular um resumo; o `certutil` é justamente o que os antivírus vigiam |
 | Autorizar de novo uma ficha vencida derruba o pen drive anterior | Ele tem a imagem e o disco da outra autorização. O computador que já estivesse sendo instalado com ele aparece em *Registros recusados* |
+| O automático da BIOS nasce desligado, e a parada não passa sozinha | Senha errada repetida trava a placa até reiniciar; o que falhou precisa de uma pessoa |
+| O que uma pessoa pediu pelo painel, ao contrário do padrão, vale 7 dias | O boot por USB ligado para um atendimento não pode ser desligado dez minutos depois |
+| O automático não faz mudança de risco alto (Secure Boot, Wi-Fi, portas) | Podem pedir a chave do BitLocker ou deixar o computador sem rede |
+| `bios rekey` só com o servidor parado, tudo ou nada, e ensaio primeiro | Metade com cada chave seria pior que a chave velha |
+| Tirar a senha da BIOS pelo painel continua de fora | Decisão anterior (D5): abriria a porta que o resto fecha |
 | Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |

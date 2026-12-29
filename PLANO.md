@@ -732,4 +732,4 @@ Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de n
 - [x] ROT6 O padrão da casa mantido sozinho: quem saiu dele volta, com o mesmo freio
 - [x] ROT7 Desfazer uma mudança da BIOS
 - [x] ROT8 A cópia de emergência leva também as chaves do FileVault dos Macs
-- [ ] ROT99 Caça a bugs, testes que faltam, documentos e relatório
+- [x] ROT99 Caça a bugs, testes que faltam, documentos e relatório

@@ -24,7 +24,7 @@ fronteira nova. A matriz de rotas (docs/rotas.md) é gerada pelo teste e não pr
 | A6 | **Banco** | Inventário (usuários conectados, software: dado pessoal, LGPD), auditoria, aprovações, sessões | PostgreSQL; senha em arquivo |
 | A7 | **Segredos de integração** | Senha do SMTP, segredo do cliente OIDC, senha do banco, token de métricas | arquivos (segredos do compose), nunca no banco nem na tela |
 | A9 | **Chave da caixa de cada máquina** (HPKE, Aula 21.3) | Abre os segredos que o servidor manda só para aquela máquina (a senha da BIOS, 21.5) | agente: `chave-cifragem.key`, protegido como a credencial; o servidor guarda só a pública |
-| A10 | **Chave da guarda da senha da BIOS** (HPKE, Aula 21.4) | Abre todas as senhas de BIOS guardadas | servidor: `PATCHD_BIOS_ESCROW_KEY_FILE` (segredo do compose); duas cópias fora do servidor, longe da cópia do banco |
+| A10 | **Chave da guarda da senha da BIOS** (HPKE, Aula 21.4) | Abre todas as senhas de BIOS guardadas | servidor: `PATCHD_BIOS_ESCROW_KEY_FILE` (segredo do compose); duas cópias fora do servidor, longe da cópia do banco. A troca dela, se vazar: `patchd-server bios rekey` (`docs/bios-senha.md`, seção 14) |
 | A8 | **Disponibilidade das correções** | Sem o patchd, o parque fica sem atualização: o risco que ele existe para reduzir | servidor, catálogo e cache |
 
 ## 2. De quem (atores)
@@ -127,6 +127,8 @@ quem resolve.
 | D | Banco perdido sem cópia | `backup.sh` e timer (10.1); ensaio `restaurar.sh --testar` (10.3); **Configuração › Sistema › Cópias do banco** mostra a última cópia e o último ensaio (20.8) | Ligar em produção: **F4** (seção 5f) |
 | T | **Job que grava a senha da BIOS** (21.5) | Assinado como todo job; as senhas vão fechadas para a caixa da máquina (HPKE), nunca legíveis no banco, no caminho ou no log; o agente confere a chave da caixa, a interface e o Sure Admin antes de chamar o fabricante, uma vez só | Quem tem a chave de jobs e a de guarda (o servidor tomado) troca senhas de BIOS: dentro do risco aceito em D1 |
 | I | **Senha da BIOS guardada** (21.4) | O banco e as cópias só têm envelopes (HPKE, com o ID da máquina dentro); a chave de guarda em arquivo; revelar só admin, com motivo, auditoria gravada antes de mostrar e aviso por e-mail | Quem toma o processo do servidor lê as senhas: risco aceito (D1 em `docs/bios-senha.md`) |
+| D | **O automático da BIOS trava muitos computadores de uma vez** (senha errada repetida, ou um modelo que recusa) | Desligado de fábrica; um computador de cada modelo antes dos outros; limite por dia; a primeira falha para o modelo, três param tudo, com aviso; nunca repete num computador que falhou; só uma pessoa, com motivo, manda continuar (`docs/bios-rotacao.md`) | Quem é admin pode ligar o automático e mandar continuar sem ter olhado: fica na auditoria |
+| I | **A cópia de emergência baixada pelo painel** | Só admin, com a trilha gravada antes de o arquivo sair, e aviso; ele leva as senhas fechadas, e só a chave do cofre as abre | Quem tem o arquivo e a chave lê todas: por isso ficam em lugares diferentes |
 | R | **Quem invade o servidor apaga a trilha** | A trilha é encadeada por hash; com o [SIEM](siem.md) ligado, cada evento sai na hora, com o hash dele | Vem desligado: sem o endereço do SIEM, a única cópia é a do banco |
 | I | **O caminho até o SIEM** | TLS com o certificado conferido; nenhuma senha nem texto de comando vai no evento | Por TCP ou UDP, vai aberto: só em rede protegida |
 | E | Porta de métricas | Porta separada, com token (10.2) | — |
