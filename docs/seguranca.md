@@ -255,6 +255,9 @@ quem resolve.
   passam pela senha da BIOS, porque o padrão UEFI não a pede ao sistema: quem é administrador
   da máquina já podia fazer o mesmo com o `bcdedit` ou o `efibootmgr`. Só admin pede, com
   motivo e trilha; iniciar por fora só uma vez não suspende o BitLocker.
+  No parque (`/painel/bios/inicializacao`, `/painel/bios/parametros`): só o disco primeiro, ou um
+  parâmetro da lista fechada sem risco alto; conferência da lista, motivo e a trilha do lote antes
+  de qualquer job. A senha da guarda que alguém revelou pode ser trocada em lote, sem aparecer.
   Padrão da BIOS (`docs/bios-config.md`, seção 9): Wake on LAN e boot por USB resolvidos por
   máquina só com as configurações e os valores que a BIOS dela informou, sempre pela lista
   fechada; um job `bios_settings` por máquina, com conferência, motivo e trilha antes.
