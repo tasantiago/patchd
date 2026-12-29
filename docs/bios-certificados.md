@@ -52,6 +52,8 @@ um computador recusar o pen drive por causa do Secure Boot, refaça-o com a míd
 - **Linux**: ele lê a lista de certificados da placa (`db`, em `/sys/firmware/efi/efivars`) e procura o *Microsoft UEFI CA 2023*, que assina a partida das distribuições. Uma
   placa com chaves próprias fica em *Não se sabe*.
 - Só leitura, com o inventário. O código está em `internal/secureboot`.
+- Conferido em 29/12/2026 num Windows Server 2025 e num Windows 11 (as entradas do Registro, uma delas com a troca recusada, `0x80071149`) e num Ubuntu 24.04 (a `db` da placa).
+  Eram máquinas virtuais: numa placa de verdade, ainda não.
 
 **Fontes**: [validade dos certificados](https://support.microsoft.com/help/5036210), [quando eles vencem](https://support.microsoft.com/help/5079373),
 [as chaves do Registro](https://support.microsoft.com/help/5068202), [guia de problemas](https://support.microsoft.com/help/5085046) e

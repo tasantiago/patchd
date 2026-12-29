@@ -661,5 +661,5 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | BIO4 | Deixar os computadores do mesmo modelo com a BIOS de um deles | **feito** |
 | BIO5 | O que mudou na BIOS e quem mudou, o aviso quando uma proteção é tirada por fora, e religar depois de faltar luz | **feito** |
 | BIO6 | Os certificados do Secure Boot: quem ainda só tem os de 2011, que venceram em 2026 | **feito** |
-| REDE | Instalar sem pen drive: estudo, e prova numa máquina virtual | a fazer |
+| REDE | Instalar sem pen drive: o estudo (`docs/fog.md`). Nenhum dos três caminhos entrou: um pede mudança na rede da casa e não prova quem é o computador, outro formata de longe, o terceiro alarma o antivírus | **feito** (estudo) |
 | BIO99 | A análise do FOG em `docs`, caça a bugs, testes que faltam e o relatório | a fazer |
