@@ -95,6 +95,9 @@ func (a *Agent) blockedLoop(ctx context.Context) {
 		if a.checkQuietReboot(ctx) || a.checkQuiet() {
 			a.wakeFor(ReasonQuiet)
 		}
+		if a.checkStayOut(ctx) {
+			a.wakeFor(ReasonStayOut)
+		}
 	}
 }
 

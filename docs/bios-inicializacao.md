@@ -30,7 +30,7 @@ Uma mudança de ordem **não gera alerta**: muitas placas põem no topo, sozinha
 - **Nenhuma entrada é criada, alterada ou apagada.** O patchd só troca de lugar as que a placa já tem. Se a lista mudou desde que a página abriu, o pedido é recusado.
 - **Uma tela da própria placa não passa na frente do disco** (o *Setup*, um *shell*). Um pen drive ausente a placa pula; uma tela dela abre, e o computador ficaria parado ali.
 - **O patchd não reinicia sozinho** ao mudar a ordem. Já o *Só na próxima vez* é um reinício: avisa quem está usando, com o prazo escolhido, e vale por 20 minutos.
-- **Reinício cancelado não deixa rastro**: a escolha sai da placa. Sem isso, o próximo reinício, por outro motivo, iniciaria pelo pen drive.
+- **Reinício cancelado não deixa rastro**: a escolha sai da placa cinco a seis minutos depois da hora marcada, mesmo sem rede. Sem isso, o próximo reinício, por outro motivo, iniciaria pelo pen drive.
 
 ## BitLocker
 
@@ -62,5 +62,5 @@ Nesses, mude na tela da BIOS ([sem procurar a tecla](bios-config.md#11-abrir-a-b
 ## Conferido em
 
 29/12/2026, em duas máquinas virtuais em UEFI. **Windows 11**, pelo painel: o disco primeiro, o pen drive primeiro e de volta, uma vez pelo pen drive e uma vez pela rede; nas duas, o
-reinício seguinte voltou ao Windows. **Ubuntu 24.04**, com as proteções do serviço: a troca da ordem, a recusa da tela da placa na frente, uma vez pela rede, e a escolha desfeita.
+reinício seguinte voltou ao Windows. O reinício cancelado no computador, com o pen drive espetado: a escolha saiu da placa, e o reinício seguinte foi para o Windows. **Ubuntu 24.04**, com as proteções do serviço: a troca da ordem, a recusa da tela da placa na frente, uma vez pela rede, e a escolha desfeita.
 Falta conferir numa HP, numa Dell e numa Lenovo de verdade, e com BitLocker ligado (a suspensão só passou pelos testes do código).

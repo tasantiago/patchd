@@ -76,6 +76,11 @@ Os três primeiros eram meus, e só as provas em máquina virtual os mostraram:
 - **"HP HP ProDesk"** virou "HP ProDesk", em todas as telas.
 - **Em Campanhas, um prédio de nome comprido alargava a página inteira**, no celular e no computador. As telas da BIOS entraram no teste que pega isso; nenhuma estava lá.
 - **O painel deixaria alguém pôr uma tela da própria placa antes do disco**, e o computador ficaria parado nela. A prova no Linux mostrou. Agora o painel e o agente recusam.
+- **"Acertar o relógio" não funcionava justo em quem estava com a hora errada.** O pedido vale meia hora, e quem confere o prazo é o relógio do computador: adiantado, ele recusava
+  por "vencido". Agora esse pedido não depende da hora, e as outras recusas dizem que horas o computador acha que são.
+- **Reinício "uma vez pelo pen drive" cancelado no computador.** A escolha ficava na placa por mais de 20 minutos: na prova em Windows, o reinício seguinte caiu no pen drive.
+  Agora ela sai cinco a seis minutos depois da hora marcada, mesmo sem rede.
+- **Sem o fuso definido no painel, o Windows da ficha entrava no fuso do Pacífico**, em silêncio. A ficha agora avisa, com o caminho para acertar.
 
 ## O que tirei, e o que ficou por fazer
 
@@ -93,10 +98,9 @@ Em máquina virtual, do pen drive ao computador registrado: a imagem capturada, 
 engano (a identidade dele saiu), um pen drive para vários e o disco escolhido na tela.
 
 A ordem de inicialização, num Windows 11 (pelo painel) e num Ubuntu: o disco primeiro, o pen drive primeiro, e uma vez só pelo pen drive e pela rede. Depois da vez única, o
-reinício seguinte voltou ao sistema.
+reinício seguinte voltou ao sistema. Cancelado no computador, também: a escolha saiu da placa.
+
+"Acertar o relógio" num computador com a hora errada passou só pelos testes do código. Na máquina virtual a correção rodou, mas o próprio Windows já tinha acertado a hora antes.
 
 A parada na BIOS, no Windows e no Linux: o pedido no painel, o aviso na tela, o computador parado na BIOS e a volta ao sistema. O cancelamento foi conferido com o comando de verdade
 em dois Windows do CI: o recado sai da placa.
-
-**O que não rodou:** a verificação em Mac com Apple Silicon, nas últimas junções. O GitHub não tinha máquina livre, e o teste nem começou. Por isso o `main` pode aparecer com um X
-vermelho em `mac-apple-silicon`. O Mac com Intel passou.

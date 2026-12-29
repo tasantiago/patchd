@@ -189,6 +189,9 @@ func Verify(pub ed25519.PublicKey, env protocol.SignedJob, machineID string, now
 	if err := dec.Decode(&j); err != nil {
 		return j, fmt.Errorf("job assinado, mas ilegível: %w", err)
 	}
+	// O prazo se confere no relógio desta máquina. Acertar esse relógio é o único pedido que não pode depender dele: recusá-lo por "vencido" deixaria a máquina sem conserto.
+	// Continua assinado, só desta máquina e aceito uma vez (lastID); repetido fora de hora, ele acerta o relógio de novo.
+	timeless := fixesClock(j)
 	switch {
 	case j.MachineID != machineID:
 		return j, fmt.Errorf("job %d é de outra máquina", j.ID)
@@ -196,16 +199,26 @@ func Verify(pub ed25519.PublicKey, env protocol.SignedJob, machineID string, now
 		return j, fmt.Errorf("job %d de tipo desconhecido %q (agente antigo?)", j.ID, j.Type)
 	case checkParams(j) != nil:
 		return j, fmt.Errorf("job %d: %w", j.ID, checkParams(j))
-	case now.After(j.NotAfter.Add(ClockSkew)):
-		return j, fmt.Errorf("job %d vencido em %s", j.ID, j.NotAfter.UTC().Format(time.RFC3339))
-	case now.Before(j.IssuedAt.Add(-ClockSkew)):
-		return j, fmt.Errorf("job %d emitido no futuro (relógio desta máquina atrasado?)", j.ID)
+	case !timeless && now.After(j.NotAfter.Add(ClockSkew)):
+		return j, fmt.Errorf("job %d vencido em %s; o relógio deste computador marca %s: se estiver adiantado, use a correção Acertar o relógio e peça de novo", j.ID,
+			j.NotAfter.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339))
+	case !timeless && now.Before(j.IssuedAt.Add(-ClockSkew)):
+		return j, fmt.Errorf("job %d emitido no futuro: o relógio deste computador está atrasado (marca %s); use a correção Acertar o relógio e peça de novo", j.ID, now.UTC().Format(time.RFC3339))
 	case !j.NotBefore.IsZero() && now.Before(j.NotBefore.Add(-ClockSkew)):
 		return j, fmt.Errorf("job %d fora da janela: só vale a partir de %s", j.ID, j.NotBefore.UTC().Format(time.RFC3339))
 	case j.ID <= lastID:
 		return j, fmt.Errorf("job %d já visto (o último aceito foi %d)", j.ID, lastID)
 	}
 	return j, nil
+}
+
+// fixesClock: o job é a correção rápida do relógio.
+func fixesClock(j Job) bool {
+	if j.Type != TypeQuickFix {
+		return false
+	}
+	p, err := ParseQuickFixParams(j.Params)
+	return err == nil && p.Fix == QuickFixClock
 }
 
 // checkParams confere os parâmetros conforme o tipo: rescan não leva nenhum; update leva
