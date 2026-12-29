@@ -18,11 +18,13 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -517,5 +519,14 @@ func TestFilaNaoCresceSemFim(t *testing.T) {
 	}
 	if l, _ := b.st.SecurityEventsAfter(t.Context(), 0, 100); len(l) == 0 || len(l) > 8 {
 		t.Errorf("%d eventos esperando depois de 30 dias", len(l))
+	}
+}
+
+// A conexão que cai no meio do envio aparece de três jeitos no sistema, e a tela diz a mesma coisa para todos, em português.
+func TestExplicaAConexaoQueCaiu(t *testing.T) {
+	for _, e := range []error{&net.OpError{Op: "write", Net: "tcp", Err: os.NewSyscallError("write", syscall.EPIPE)}, &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}, io.EOF} {
+		if s := Explain(e); s != "o SIEM fechou a conexão" {
+			t.Errorf("%v: %q", e, s)
+		}
 	}
 }

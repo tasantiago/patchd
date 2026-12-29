@@ -7,11 +7,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/httpx"
@@ -200,6 +202,8 @@ func Explain(err error) string {
 		return "o SIEM recusou a conexão: confira a porta"
 	case strings.Contains(s, "first record does not look like a TLS handshake"):
 		return "o SIEM não fala TLS nesta porta: use tcp://, ou ligue o TLS nele"
+	case errors.Is(err, syscall.EPIPE), errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF):
+		return "o SIEM fechou a conexão"
 	default:
 		return s
 	}
