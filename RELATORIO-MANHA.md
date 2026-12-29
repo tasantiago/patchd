@@ -57,6 +57,7 @@ Os três primeiros eram meus, e só as provas em máquina virtual os mostraram:
 - **A página com erro escondia os botões, no painel inteiro.** Se a entrega era recusada, o que a pessoa escreveu se perdia.
 - **A planilha chamava de "computador novo" um que está no parque.** Agora ela o acha pelo tombo que está no nome.
 - **"HP HP ProDesk"** virou "HP ProDesk", em todas as telas.
+- **Em Campanhas, um prédio de nome comprido alargava a página inteira**, no celular e no computador. As telas da BIOS entraram no teste que pega isso; nenhuma estava lá.
 
 ## O que tirei, e o que ficou por fazer
 
