@@ -423,7 +423,8 @@ func TestISOProgramaDeVerdade(t *testing.T) {
 			// O certificado fica de fora: no teste a conversa é por http, e a lista de certificados do computador não é nossa. O endereço do sinal vem no plano.
 			script := strings.ReplaceAll(f["patchd/inicio.ps1"], "$plano.sinal", "$plano.sinal.Replace('https://patchd.exemplo:8443', $Servidor)")
 			conf, _ := json.Marshal(map[string]string{"servidor": srv.URL})
-			for _, a := range [][2]string{{"inicio.ps1", script}, {"servidor.json", string(conf)}, {"mentira.ps1", "$W = '" + filepath.Join(dir, "w") + "'; $Z = '" + filepath.Join(dir, "z") + "'\n" + x.stub + "\n" + mentiraDoWindows}} {
+			// A mentira tem a pasta do teste, com acento, e o PowerShell 5.1 só lê UTF-8 com a marca do começo. O inicio.ps1 é todo ASCII.
+			for _, a := range [][2]string{{"inicio.ps1", script}, {"servidor.json", string(conf)}, {"mentira.ps1", "\ufeff$W = '" + filepath.Join(dir, "w") + "'; $Z = '" + filepath.Join(dir, "z") + "'\n" + x.stub + "\n" + mentiraDoWindows}} {
 				if err := os.WriteFile(filepath.Join(dir, a[0]), []byte(a[1]), 0o600); err != nil {
 					t.Fatal(err)
 				}
