@@ -120,6 +120,7 @@ func TestProvisionamentoComOParqueInteiro(t *testing.T) {
 	if b := do("o histórico", "GET", root+"/historico", nil); !strings.Contains(b, "5000 formatações") {
 		t.Error("o histórico não tem as 5.000")
 	}
+	do("os resultados por modelo", "GET", root+"/resultados", nil)
 	do("a planilha do histórico", "GET", root+"/historico.csv", nil)
 	// Cada inventário confere se o computador é o de alguma ficha: com 200 abertas, isso não pode pesar no parque inteiro.
 	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: time.Now}

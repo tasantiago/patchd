@@ -58,11 +58,15 @@ func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []pro
 	if err != nil {
 		return nil, err
 	}
-	return a.checksWith(ctx, o, all, images)
+	before, err := a.triedSoFar(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+	return a.checksWith(ctx, o, all, images, before)
 }
 
-// checksWith: as conferências, com o parque e as imagens já lidos.
-func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, images []provision.Image) (out []provisionCheck, err error) {
+// checksWith: as conferências, com o parque, as imagens e os resultados até aqui já lidos.
+func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, images []provision.Image, before map[tried]provision.Tally) (out []provisionCheck, err error) {
 	add := func(level, label, text string) {
 		out = append(out, provisionCheck{Level: level, Label: label, Text: text})
 	}
@@ -130,6 +134,12 @@ func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, im
 	if e == nil {
 		add(checkOK, "Computador", "Não está no parque: nada do que ele tem é conhecido pelo patchd.")
 		return out, nil
+	}
+	if n := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == o.ImageID }); n >= 0 {
+		model := texto.Model(e.Manufacturer, e.Model)
+		if level, text := checkModel(images[n], model, before[tried{o.ImageID, model}]); text != "" {
+			out = append(out, provisionCheck{Level: level, Label: "Imagem neste modelo", Text: text, Href: resultsHref, Link: "Ver os resultados"})
+		}
 	}
 	miss, err := a.machineMissing(ctx, e.ID)
 	if err != nil {

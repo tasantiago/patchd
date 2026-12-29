@@ -284,7 +284,7 @@ func (a *api) provisionHistoryCSV(w http.ResponseWriter, r *http.Request) {
 
 func init() {
 	template.Must(pages.New("provisionamento-historico").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">As formatações das fichas, e também as que ninguém registrou: o patchd percebe quando o mesmo equipamento volta com outra instalação.</p></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">As formatações das fichas, e também as que ninguém registrou: o patchd percebe quando o mesmo equipamento volta com outra instalação. <a href="/painel/provisionamento/resultados">Que imagem deu certo em que modelo</a></p></div></header>
 {{template "pv-abas" (abasProvisionamento "historico")}}
 <form class="busca" method="get" action="/painel/provisionamento/historico"><label class="sr" for="ph-q">Procurar</label><input type="search" id="ph-q" name="q" value="{{.H.Q}}" maxlength="120" placeholder="Tombo, série, nome, setor ou imagem">
 <label class="sr" for="ph-como">Quais</label><select id="ph-como" name="como"><option value="">Todas</option><option value="ficha"{{if eq .H.How "ficha"}} selected{{end}}>Com ficha</option><option value="fora"{{if eq .H.How "fora"}} selected{{end}}>Sem ficha</option></select>

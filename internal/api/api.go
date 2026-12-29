@@ -225,6 +225,7 @@ type Store interface {
 	TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (string, error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
+	ProvisionAttempts(ctx context.Context) (map[int64]provision.Attempt, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
 	OpenMissingCase(ctx context.Context, c store.MissingCase) (int64, bool, error)
 	CloseMissingCase(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
@@ -701,6 +702,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/pendrive", a.sameOrigin(a.supportAction(a.provisionPackAction)))            // idem
 	mux.Handle("GET /painel/provisionamento/etiquetas", a.panelPage(a.provisionLabelsPage))                              // idem
 	mux.Handle("GET /painel/provisionamento/historico", a.panelPage(a.provisionHistoryPage))                             // idem
+	mux.Handle("GET /painel/provisionamento/resultados", a.panelPage(a.provisionResultsPage))                            // idem: que imagem deu certo em que modelo
+	mux.Handle("GET /painel/provisionamento/resultados.csv", a.panelPage(a.provisionResultsCSV))                         // idem
 	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem
 	mux.Handle("GET /painel/provisionamento/{id}/entrega", a.panelPage(a.provisionReportPage))                           // idem
 	mux.Handle("POST /painel/provisionamento/{id}/entregar", a.sameOrigin(a.supportAction(a.provisionDeliverAction)))    // idem

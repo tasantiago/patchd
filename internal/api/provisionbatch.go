@@ -405,6 +405,11 @@ func (a *api) renderAuth(w http.ResponseWriter, r *http.Request, s panel.Session
 		a.internalError(w, r, "ler as imagens", err)
 		return
 	}
+	before, err := a.triedSoFar(r.Context(), all)
+	if err != nil {
+		a.internalError(w, r, "somar os resultados do provisionamento", err)
+		return
+	}
 	slices.Reverse(l) // a que espera há mais tempo primeiro
 	for _, o := range l {
 		if !o.Editable(a.now()) {
@@ -414,7 +419,7 @@ func (a *api) renderAuth(w http.ResponseWriter, r *http.Request, s panel.Session
 			v.More++
 			continue
 		}
-		checks, err := a.checksWith(r.Context(), o, all, images)
+		checks, err := a.checksWith(r.Context(), o, all, images, before)
 		if err != nil {
 			a.internalError(w, r, "conferir o computador", err)
 			return
@@ -464,8 +469,13 @@ func (a *api) provisionAuthAction(w http.ResponseWriter, r *http.Request, s pane
 		a.internalError(w, r, "ler as imagens", err)
 		return
 	}
+	before, err := a.triedSoFar(r.Context(), all)
+	if err != nil {
+		a.internalError(w, r, "somar os resultados do provisionamento", err)
+		return
+	}
 	check := func(ctx context.Context, o provision.Order) ([]provisionCheck, error) {
-		return a.checksWith(ctx, o, all, images)
+		return a.checksWith(ctx, o, all, images, before)
 	}
 	done := 0
 	var refused []string

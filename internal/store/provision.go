@@ -603,6 +603,23 @@ func (p *Postgres) ProvisionEvents(ctx context.Context, order int64) ([]provisio
 	})
 }
 
+// ProvisionAttempts: o que a história diz da instalação de cada ficha. A que não está na resposta não deu sinal nenhum.
+func (p *Postgres) ProvisionAttempts(ctx context.Context) (map[int64]provision.Attempt, error) {
+	rows, err := p.pool.Query(ctx, `SELECT order_id, count(*) FILTER (WHERE kind = 'etapa:falhou') FROM provision_events
+		WHERE kind IN ('etapa:comecou', 'etapa:copiado', 'etapa:falhou', 'instalada') GROUP BY order_id`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]provision.Attempt{}
+	var id int64
+	var stops int
+	_, err = pgx.ForEachRow(rows, []any{&id, &stops}, func() error {
+		out[id] = provision.Attempt{Began: true, Stops: stops}
+		return nil
+	})
+	return out, err
+}
+
 // mergeProvision: na mescla, as fichas seguem com o equipamento.
 func mergeProvision(ctx context.Context, tx pgx.Tx, source, target string) error {
 	_, err := tx.Exec(ctx, `
@@ -1004,6 +1021,22 @@ func (m *Memory) ProvisionEvents(_ context.Context, order int64) ([]provision.Ev
 		}
 	}
 	return out[:min(len(out), 1000)], nil
+}
+
+func (m *Memory) ProvisionAttempts(_ context.Context) (map[int64]provision.Attempt, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[int64]provision.Attempt{}
+	for _, e := range m.provision.events {
+		if provision.Touched([]provision.Event{e}) {
+			a := out[e.OrderID]
+			if a.Began = true; e.Kind == provision.EventStage+provision.StageFailed {
+				a.Stops++
+			}
+			out[e.OrderID] = a
+		}
+	}
+	return out, nil
 }
 
 func (m *Memory) mergeProvision(source, target string) {

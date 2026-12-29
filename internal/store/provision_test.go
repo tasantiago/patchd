@@ -36,6 +36,7 @@ type contratoProvisionamento interface {
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
+	ProvisionAttempts(ctx context.Context) (map[int64]provision.Attempt, error)
 	MergeMachines(ctx context.Context, source, target, reason string, e AuditEvent) error
 }
 
@@ -690,6 +691,9 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 	}
 	if o := ficha(); o.Stage != provision.StageFailed || o.State != provision.Installing || !provision.Troubled(o.Stage) {
 		t.Errorf("a falha: %s %s", o.Stage, o.State)
+	}
+	if l, err := st.ProvisionAttempts(ctx); err != nil || l[id] != (provision.Attempt{Began: true, Stops: 1}) {
+		t.Errorf("o que houve na instalação: %+v %v", l[id], err)
 	}
 	if ok, err := st.ReleaseProvisionWipe(ctx, id, "bia", agora.Add(4*time.Hour)); !ok || err != nil {
 		t.Errorf("liberar depois da falha: %v %v", ok, err)
