@@ -1047,6 +1047,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 type imageRow struct {
 	provision.Image
 	KindText, OSText, Changed, Href string
+	Known                           string // o que a mídia diz dela, numa linha
 }
 
 type imagesView struct {
@@ -1072,6 +1073,22 @@ type imageForm struct {
 	Languages, Keyboards []struct{ ID, Label string }
 }
 
+// Within: as imagens que a mídia diz ter, para escolher pelo nome.
+func (f imageForm) Within() []provision.MediaImage {
+	m, _ := provision.ReadMedia(f.Media)
+	return m.Images
+}
+
+// Known: o que a mídia diz dela, numa linha.
+func (f imageForm) Known() string { return mediaLine(f.Media) }
+
+func mediaLine(s string) string {
+	if m, err := provision.ReadMedia(s); err == nil {
+		return m.String()
+	}
+	return ""
+}
+
 func osLabel(os string) string {
 	return map[string]string{provision.Windows: "Windows", provision.Linux: "Linux"}[os]
 }
@@ -1080,7 +1097,7 @@ func (a *api) imagesView(r *http.Request, s panel.Session) (imagesView, error) {
 	v := imagesView{pageBase: a.baseFor(r.Context(), s, "Imagens de instalação", "provisionamento")}
 	l, err := a.store.ProvisionImages(r.Context())
 	for _, i := range l {
-		v.Rows = append(v.Rows, imageRow{i, provision.KindLabel(i.Kind), osLabel(i.OS), a.stamp(i.UpdatedAt), fmt.Sprintf("%s/%d", imagesHref, i.ID)})
+		v.Rows = append(v.Rows, imageRow{i, provision.KindLabel(i.Kind), osLabel(i.OS), a.stamp(i.UpdatedAt), fmt.Sprintf("%s/%d", imagesHref, i.ID), mediaLine(i.Media)})
 	}
 	if v.Admin {
 		v.Form = &imageForm{Image: provision.Image{OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true}, Kinds: provision.Kinds, Products: provision.Products, Languages: winmedia.Languages, Keyboards: winmedia.Keyboards}
@@ -1177,6 +1194,9 @@ func (a *api) imageBackAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		back("igual")
 		return
 	}
+	if old.Validate() != nil {
+		old.Media = "" // o que se colou é da mídia de agora, e não da de antes
+	}
 	problem := ""
 	if err := errors.Join(old.Validate(), checkImageAnswer(old)); err != nil { // as regras podem ter mudado desde então
 		problem = strings.ReplaceAll(err.Error(), "\n", "; ")
@@ -1203,7 +1223,7 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		return
 	}
 	f := r.PostFormValue
-	i := provision.Image{Name: f("nome"), Kind: f("instalador"), Product: f("produto"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Notes: f("notas"),
+	i := provision.Image{Name: f("nome"), Kind: f("instalador"), Product: f("produto"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Media: f("diz"), Notes: f("notas"),
 		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username,
 		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Own: f("midia") == "propria", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
@@ -1394,7 +1414,7 @@ func init() {
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
 {{template "pv-abas" (abasProvisionamento "imagens")}}
 {{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{else if not .Proven}}<span class="nivel-pill atencao">experimental</span>{{end}}</header>
-<dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
+<dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Known}}<dt>Mídia</dt><dd>conferida: {{.}}</dd>{{end}}{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
 <footer class="muted"><span>{{if .Proven}}provada: {{.Proven}} {{if eq .Proven 1}}computador entregue{{else}}computadores entregues{{end}} com esta revisão{{else}}nenhum computador entregue ainda com esta revisão{{end}}</span><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>revisão {{.Revision}}, alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
 {{with .Form}}<form class="formulario pv-ficha im-form" method="post" action="/painel/imagens">{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
@@ -1405,16 +1425,19 @@ func init() {
 <div class="pv-campos dois"><div class="campo"><label for="im-nome">Nome</label><input type="text" id="im-nome" name="nome" minlength="3" maxlength="80" required value="{{.Name}}" placeholder="Windows 11 Pro 25H2, padrão da casa"><small class="muted">Como ela aparece na hora de escolher.</small></div>
 <div class="campo so-pen"><label for="im-produto">Sistema</label><select id="im-produto" name="produto">{{$p := .Product}}<option value="">Escolha…</option>{{range .Products}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">Precisa combinar com o instalador acima: cada um lê um arquivo de resposta diferente.</small></div>
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
-<div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
+<div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"{{if .Within}} list="im-dentro"{{end}}>{{with .Within}}<datalist id="im-dentro">{{range .}}<option value="{{.Name}}">{{end}}</datalist>{{end}}<small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>
 <section class="card"><h2>O arquivo</h2>
 <div class="so-windows"><fieldset class="escolhas pv-imagens"><legend>Que imagem</legend><label class="opcao"><input type="radio" name="midia" value="microsoft"{{if not .Answer.Own}} checked{{end}}><span><b>A da Microsoft, como veio</b><small>A ISO, ou o pen drive da ferramenta deles.</small></span></label>
 <label class="opcao"><input type="radio" name="midia" value="propria"{{if .Answer.Own}} checked{{end}}><span><b>A nossa, já personalizada (.wim)</b><small>Capturada de um computador com os programas de vocês.</small></span></label></fieldset>
-<div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label><input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{or .Answer.Index 1}}"><small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>
+<div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label>{{$n := or .Answer.Index 1}}{{if .Within}}<select id="im-indice" name="indice">{{range .Within}}<option value="{{.Index}}"{{if eq .Index $n}} selected{{end}}>{{.Index}}: {{.Name}}</option>{{end}}</select>{{else}}<input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{$n}}">{{end}}<small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>
 <details class="pv-mais"><summary>Como fazer a imagem de vocês, para dar certo aqui</summary><ol class="pv-passos"><li><b>Prepare um computador de referência</b> com o Windows e os programas. <b>Não instale o agente do patchd</b> nem ponha no domínio: a ficha faz os dois em cada computador, com a identidade dele.</li><li><b>Trabalhe sem internet</b>, com os instaladores num pen drive, e com a criptografia do disco desligada. Conectado, o Windows atualiza a loja e o Edge por conta própria: a loja faz o sysprep recusar, e o Edge recém-atualizado faz a captura parar.</li><li><b>Devolva o ambiente de recuperação à imagem, generalize e desligue</b>, num Prompt de administrador:<pre class="comando copiar">reagentc /disable
 C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>O primeiro guarda o ambiente de recuperação dentro da imagem: sem ele, os computadores ficam sem o <i>Restaurar o PC</i>. Sem o segundo, todos saem com a mesma identidade.</li><li><b>Capture</b> ligando por um pen drive do Windows, com Shift+F10:<pre class="comando copiar">dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity</pre>Confira as letras antes: no instalador, elas mudam.</li></ol></details></div></div>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
-<div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div></section>
+<div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div>
+<div class="campo so-pen"><label for="im-diz">O que a mídia diz (opcional, e evita erro na bancada)</label><textarea id="im-diz" name="diz" rows="5" maxlength="20000" spellcheck="false" class="mono">{{.Media}}</textarea>{{with .Known}}<small class="im-lida">Lida: {{.}}.</small>{{end}}<small class="muted">Com ela, o patchd confere a edição, a versão e a arquitetura, e recusa o que não está na mídia. Cole aqui:</small>
+<div class="so-windows"><pre class="comando copiar">dism /Get-ImageInfo /ImageFile:D:\sources\install.wim</pre><small class="muted">A saída inteira, num Prompt de administrador, com a ISO aberta em D:. Para conferir também a arquitetura, cole embaixo a do mesmo comando com <code>/Index:6</code>, o número da que vai ser instalada. Se o arquivo for <code>install.esd</code>, troque o nome.</small></div>
+<small class="muted so-linux">O conteúdo de um arquivo pequeno de dentro da ISO: <code>.disk/info</code>, no Ubuntu e no Debian; <code>.treeinfo</code>, no Fedora, no RHEL, no Rocky e no Alma.</small></div></section>
 <section class="card so-pen" id="im-pendrive"><h2>O que o pen drive responde ao instalador</h2><p class="muted">O que ficar em branco, o instalador pergunta na hora.</p>
 <div class="pv-campos dois"><div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: no Windows, se for outro, o instalador para e pergunta.</small></div>
 <div class="campo"><label for="im-teclado">Teclado</label><select id="im-teclado" name="teclado">{{$t := .Answer.Keyboard}}{{range .Keyboards}}<option value="{{.ID}}"{{if eq .ID $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></div></div>

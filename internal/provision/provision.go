@@ -128,6 +128,7 @@ type Image struct {
 	Arch     string // "amd64" ou "arm64"
 	Source   string // onde está: caminho, endereço ou "pen drive azul, gaveta 2"
 	SHA256   string // opcional
+	Media    string // o que a mídia diz dela, como a pessoa colou (media.go). Serve para conferir o cadastro, e não faz parte do que se instala
 	Notes    string
 	Answer   Answer // o que ela responde ao instalador, no pen drive
 	Active   bool
@@ -261,10 +262,11 @@ func (i *Image) Normalize() {
 		*p = Line(*p)
 	}
 	i.SHA256 = strings.ToLower(strings.Join(strings.Fields(i.SHA256), ""))
-	i.Notes = protocol.CleanText(i.Notes)
+	i.Notes, i.Media = protocol.CleanText(i.Notes), strings.TrimSpace(protocol.CleanText(i.Media))
 	if i.Arch == "" {
 		i.Arch = "amd64"
 	}
+	i.fromMedia()
 	if i.Product == "" {
 		i.Product = guessProduct(i.Kind, i.Name, i.Edition)
 	}
@@ -273,7 +275,7 @@ func (i *Image) Normalize() {
 // Validate confere a imagem, já normalizada. A mensagem vai para a tela.
 func (i Image) Validate() error {
 	if err := errors.Join(text("o nome da imagem", i.Name, 3, MaxImageName), text("a versão", i.Version, 0, MaxVersion), text("a edição", i.Edition, 0, MaxVersion),
-		text("onde está o arquivo", i.Source, 0, MaxSource), text("as observações", i.Notes, 0, MaxNotes)); err != nil {
+		text("onde está o arquivo", i.Source, 0, MaxSource), text("as observações", i.Notes, 0, MaxNotes), text("o que a mídia diz", i.Media, 0, MaxMedia)); err != nil {
 		return err
 	}
 	switch {
@@ -291,7 +293,7 @@ func (i Image) Validate() error {
 			if k.OS != "" && k.OS != i.OS {
 				return fmt.Errorf("o instalador %q não é do sistema escolhido", k.Label)
 			}
-			return i.checkProduct()
+			return cmp.Or(i.checkProduct(), i.checkMedia())
 		}
 	}
 	return errors.New("escolha o instalador da lista")

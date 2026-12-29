@@ -405,3 +405,34 @@ func TestProvisionamentoAtendimentoAutoriza(t *testing.T) {
 	}
 	n.tem("quem", n.ver(sessaoTeste, p), "autorizado por ana.souza")
 }
+
+// A mídia contra o cadastro: a edição que ela não tem não se grava, a tela mostra as que tem, e colar o texto não cria outra revisão.
+func TestImagemConfereAMidia(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	img := imagemWindows()
+	img.Set("diz", "Index : 1\r\nName : Windows 11 Home\r\n\r\nIndex : 6\r\nName : Windows 11 Pro\r\nArchitecture : x64\r\n")
+	img.Set("edicao", "Windows 11 Enterprise")
+	c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img)
+	if c != http.StatusUnprocessableEntity {
+		t.Fatalf("gravou a edição que a mídia não tem: %d", c)
+	}
+	n.tem("a recusa", b, "Windows 11 Enterprise” não está na mídia", "6, Windows 11 Pro", `<option value="Windows 11 Home">`, "2 imagens dentro do arquivo")
+	img.Set("edicao", "Windows 11 Pro")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+		t.Fatalf("a certa: %d %s", c, b)
+	}
+	n.tem("a lista", n.ver(sessaoAdmin, "/painel/imagens"), "conferida: 2 imagens dentro do arquivo")
+	img.Set("id", "1")
+	img.Set("midia", "propria")
+	img.Set("indice", "3")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusUnprocessableEntity || !strings.Contains(b, "número 3 não está na mídia") || !strings.Contains(b, `<option value="6">6: Windows 11 Pro</option>`) {
+		t.Errorf("o número que não existe: %d", c)
+	}
+	img.Set("midia", "microsoft")
+	img.Set("diz", "")
+	n.manda(sessaoAdmin, "/painel/imagens", img)
+	if l, _ := st.ProvisionImages(context.Background()); len(l) != 1 || l[0].Revision != 1 || l[0].Media != "" {
+		t.Errorf("o texto da mídia mudou a revisão, ou não saiu: %+v", l)
+	}
+}

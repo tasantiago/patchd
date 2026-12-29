@@ -491,7 +491,7 @@ func TestProvisionamentoPostgres(t *testing.T) {
 func testarRevisoes(t *testing.T, st contratoProvisionamento) {
 	ctx := context.Background()
 	agora := time.Now().UTC().Truncate(time.Microsecond)
-	i := provision.Image{Name: "Congelada", OS: provision.Windows, Kind: provision.KindWindows, Product: "windows-11", Arch: "amd64", Edition: "Windows 11 Pro", Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
+	i := provision.Image{Name: "Congelada", Media: "Index : 1\nName : x", OS: provision.Windows, Kind: provision.KindWindows, Product: "windows-11", Arch: "amd64", Edition: "Windows 11 Pro", Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
 	grava := func(muda func(*provision.Image)) {
 		t.Helper()
 		muda(&i)
@@ -556,11 +556,13 @@ func testarRevisoes(t *testing.T, st contratoProvisionamento) {
 			t.Fatal(err)
 		}
 		k := slices.IndexFunc(l, func(x provision.Image) bool { return x.ID == i.ID })
-		if l[k].Proven != entregues || l[k].Trying != andando || l[k].Product != i.Product {
+		if l[k].Proven != entregues || l[k].Trying != andando || l[k].Product != i.Product || l[k].Media != i.Media {
 			t.Errorf("%s: %d entregues, %d em andamento, produto %q", quando, l[k].Proven, l[k].Trying, l[k].Product)
 		}
 	}
 	provada("autorizada", 0, 1)
+	grava(func(i *provision.Image) { i.Media += "\nVersion : 10.0.26100" }) // conferir a mídia não muda o que se instala: a revisão fica
+	provada("com a mídia conferida", 0, 1)
 	grava(func(i *provision.Image) {
 		i.Edition, i.Kind, i.OS, i.Product = "", provision.KindUbuntu, provision.Linux, "ubuntu"
 	})

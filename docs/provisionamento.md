@@ -35,6 +35,7 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | **Versão** e **Edição** | "25H2", "Windows 11 Pro" |
 | **Onde está o arquivo** | O caminho na rede, o endereço ou a gaveta do pen drive. O arquivo não é enviado ao patchd |
 | **SHA-256** | Opcional: para o técnico conferir que o arquivo é o certo |
+| **O que a mídia diz** | Opcional: o patchd confere o cadastro contra ela, e recusa o que ela não tem (veja abaixo) |
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
 | **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
 | **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
@@ -59,6 +60,22 @@ As imagens cadastradas antes ganham o sistema pelo nome, na próxima vez que for
 
 **Experimental ou provada.** A imagem é *experimental* até um computador ser entregue com a revisão dela que está valendo. Ao lado dela aparece quantos já foram. A
 ficha e a tela de autorizar vários lembram de começar por um. É um aviso, e não impede: quem decide é a pessoa.
+
+### Conferir contra a mídia
+
+Uma edição escrita errada, ou um número que não existe no `.wim`, só apareceria na bancada, com o disco já apagado. O patchd não recebe a ISO, que tem vários GB: ele lê
+**o que a própria mídia diz**, colado no cadastro.
+
+| Mídia | O que colar |
+|---|---|
+| Windows | A saída de `dism /Get-ImageInfo /ImageFile:D:\sources\install.wim`, com a ISO aberta em D:. Com `/Index:6` no fim, colada embaixo, vem também a arquitetura e a versão |
+| Ubuntu, Debian | O conteúdo do arquivo `.disk/info`, de dentro da ISO |
+| Fedora, RHEL, Rocky, Alma | O conteúdo do `.treeinfo`, de dentro da ISO |
+
+- **Recusa** a edição ou o número que a mídia não tem, dizendo quais tem; outra arquitetura; outra versão; outro sistema.
+- **Preenche** o que ficou em branco: a versão, o sistema do Linux, e a edição quando há uma só.
+- Depois de lida, a edição e o número se escolhem pelo nome.
+- Colar ou tirar o texto não cria revisão: ele confere o cadastro, e não muda o que se instala. Trocou de mídia, cole o da nova.
 
 ### A imagem de vocês (.wim)
 

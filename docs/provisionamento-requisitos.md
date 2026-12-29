@@ -19,7 +19,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | A02 Identidade e permissões | [~] | Leitura, atendimento e administrador, conferidos na rota (`internal/api/testdata/rotas.txt`). Falta o limite por unidade |
 | A03 Cadastro de equipamento | [x] | O parque, com série e UUID; série repetida, ou que não bate com o tombo, vira aviso na autorização. O MAC não autoriza nada |
 | A04 Catálogo de conteúdo | [~] | Revisões que nunca são trocadas por cima (`TestPenDriveSaiDaRevisaoAutorizada`; o banco recusa alterar). O patchd guarda o que a mídia é, e não o arquivo dela |
-| A05 Inspeção das mídias | [ ] | Hoje a pessoa escreve a edição, a arquitetura e o número dentro do `.wim` |
+| A05 Inspeção das mídias | [x] | `internal/provision/media.go` lê o que a mídia diz, colado no cadastro; número que não existe, ou outra arquitetura, não se grava (`TestCadastroContraAMidia`). O patchd não abre a ISO: ela não passa por ele |
 | A06 Modelo de tarefas | [-] | As etapas são as de cada instalador, fixas e testadas. Um editor de etapas livres abriria a porta para rodar qualquer coisa |
 | A07 Execução por alvo | [x] | Uma ficha aberta por computador, com trava no banco; a autorização congela a revisão da imagem (`testarRevisoes`) |
 | A08 Console e simulação | [x] | *Simular o pen drive*, na ficha: os passos, os arquivos e se pararia, sem token nem senha de verdade (`TestSimulacaoDoPenDrive`) |
