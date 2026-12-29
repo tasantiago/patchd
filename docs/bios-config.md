@@ -14,8 +14,9 @@ nome de máquina, modelo exato do parque) entra neste arquivo.
 - **Gravação restrita**: só as configurações da lista fechada (seção 3) aparecem com um
   seletor. O admin escolhe os valores novos, informa o motivo, e o servidor cria o job
   `bios_settings`, assinado.
-- Fora do escopo: ordem de boot (lista ordenada, outro formato) e qualquer configuração que
-  não seja de escolha entre valores (texto, número).
+- Fora do escopo: qualquer configuração que não seja de escolha entre valores (texto, número).
+  A ordem de inicialização tem o caminho dela, que serve para qualquer marca:
+  [bios-inicializacao.md](bios-inicializacao.md).
 
 ## 2. A leitura
 
@@ -266,8 +267,8 @@ tecla** reinicia o computador e o deixa parado na tela da BIOS. Vale no Windows 
 É para quem está **na frente do computador**: ele fica fora da rede até alguém sair da tela. Por isso o pedido exige essa confirmação e vale só por 20
 minutos. Quem está usando recebe o aviso de sempre, com o prazo.
 
-**Quer só escolher o pen drive, no lugar de F12?** O Windows já faz isso: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*.
-O patchd não consegue pedir essa tela por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
+**Quer só escolher o pen drive, no lugar de F12?** Peça no cartão *Por onde este computador inicia* ([bios-inicializacao.md](bios-inicializacao.md)). Sem ele, o Windows
+também faz: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*. Essa tela o patchd não consegue pedir por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
 
 - **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
 - **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa, em até 20 minutos. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.

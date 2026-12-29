@@ -35,7 +35,10 @@ func TestOrdemDeInicializacaoPorJob(t *testing.T) {
 	}
 	var err error
 	var pedido string
-	a.BIOSBoot = func(_ context.Context, _ int64, p jobs.BIOSBootParams) (string, error) { pedido = p.First; return "ordem gravada", err }
+	a.BIOSBoot = func(_ context.Context, _ int64, p jobs.BIOSBootParams) (string, error) {
+		pedido = p.First
+		return "ordem gravada", err
+	}
 	if s, d := pede(); s != jobs.StateDone || pedido != "disco" || !strings.Contains(d, "ordem gravada") || !strings.Contains(d, "quando o computador reiniciar") {
 		t.Errorf("%s %s %q", s, d, pedido)
 	}
