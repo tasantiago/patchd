@@ -644,6 +644,7 @@ Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mai
 | VIS5 | A entrega: o que falta primeiro, com o atalho para resolver, e a folha impressa | **feito** |
 | VIS6 | A bancada e o modo TV, legíveis de longe | **feito** |
 | VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | **feito** |
+| VIS8 | A imagem da casa: o `.wim` já personalizado no lugar do da Microsoft, no pen drive da ficha (pedido de 28/12) | **feito** |
 | VIS99 | Caça a bugs, testes que faltam e o relatório | a fazer |
 
 ## Fase 25: a BIOS e o provisionamento, com as ideias do FOG (noite de 28/12/2026)
@@ -659,7 +660,6 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | BIO3 | A BIOS na ficha: libera o pen drive antes, traz a senha da placa e aplica o padrão na entrega | **feito** |
 | BIO4 | Deixar os computadores do mesmo modelo com a BIOS de um deles | **feito** |
 | BIO5 | O que mudou na BIOS e quem mudou, o aviso quando uma proteção é tirada por fora, e religar depois de faltar luz | **feito** |
-| VIS8 | A imagem da casa (.wim) no pen drive do Windows | a fazer |
 | BIO6 | Os certificados do Secure Boot: quem ainda só tem os de 2011, que venceram em 2026 | **feito** |
 | REDE | Instalar sem pen drive: estudo, e prova numa máquina virtual | a fazer |
 | BIO99 | A análise do FOG em `docs`, caça a bugs, testes que faltam e o relatório | a fazer |

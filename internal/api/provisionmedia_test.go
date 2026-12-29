@@ -414,3 +414,48 @@ func TestPenDriveNoDominio(t *testing.T) {
 		}
 	}
 }
+
+// A imagem da casa: um .wim no lugar do da Microsoft. O instalador a acha pelo número, e as instruções dizem como pôr o arquivo no pen drive.
+func TestPenDriveComAImagemDaCasa(t *testing.T) {
+	h, st, _ := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithAgentCA([]byte(caDeTeste)),
+		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo patchd-registro.json"})), "v0.90.0"))
+	n := navegador{t, h}
+	img := imagemWindows()
+	img.Set("conta", "suporte")
+	img.Set("midia", "propria")
+	img.Set("origem", `\\servidor.exemplo.local\imagens\casa.wim`)
+	for _, x := range []string{"0", "100", "um", "-1"} {
+		img.Set("indice", x)
+		if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusUnprocessableEntity || !strings.Contains(b, "de 1 a 99") || !strings.Contains(b, `name="midia" value="propria" checked`) {
+			t.Errorf("número %q: %d", x, c)
+		}
+	}
+	img.Set("indice", "")
+	if c, loc, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+		t.Fatal(c, loc, b)
+	}
+	if l, _ := st.ProvisionImages(t.Context()); len(l) != 1 || !l[0].Answer.Own || l[0].Answer.Index != 1 {
+		t.Fatalf("gravada: %+v", l)
+	}
+	n.tem("a lista", n.ver(sessaoAdmin, "/painel/imagens"), "com a imagem de vocês")
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}})
+	n.tem("a ficha", n.ver(sessaoAdmin, p), "que já tem a imagem de vocês no lugar da da Microsoft", "casa.wim")
+	f := dentroDoZip(t, pagina(h, "POST", p+"/pendrive", sessaoAdmin, url.Values{"disco": {"escolher"}}).Body.Bytes())
+	if x := f["patchd/aplica.cmd"]; !strings.Contains(x, "/Apply-Image") || !strings.Contains(x, "/Index:1 ") || !strings.Contains(x, "PC-041200") {
+		t.Errorf("quem põe a imagem no disco: %s", x)
+	}
+	if x := f["patchd/resposta.xml"]; !strings.Contains(x, "<ComputerName>PC-041200</ComputerName>") || strings.Contains(f["autounattend.xml"], "ImageInstall") {
+		t.Errorf("a resposta que vai no disco: %s", x)
+	}
+	n.tem("o disco, na ficha", n.ver(sessaoAdmin, p), "o escolhido é apagado inteiro")
+	n.tem("o LEIA-ME", f["patchd/LEIA-ME.txt"], "apague o install.esd ou o install.wim", `/SWMFile:E:\sources\install.swm /FileSize:3800`, `casa.wim`)
+	// De volta à da Microsoft, volta a ser pelo nome.
+	img.Set("id", "1")
+	img.Set("midia", "microsoft")
+	n.manda(sessaoAdmin, "/painel/imagens", img)
+	f = dentroDoZip(t, pagina(h, "POST", p+"/pendrive", sessaoAdmin, url.Values{"disco": {"escolher"}}).Body.Bytes())
+	if x := f["autounattend.xml"]; !strings.Contains(x, "<Key>/IMAGE/NAME</Key>") || strings.Contains(x, "INDEX") || f["patchd/aplica.cmd"] != "" || strings.Contains(f["patchd/LEIA-ME.txt"], "install.swm") {
+		t.Errorf("a da Microsoft: %s", x)
+	}
+}

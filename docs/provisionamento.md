@@ -6,6 +6,8 @@ setor vai, se alguém já guardou os arquivos. **Gerenciar › Provisionamento**
 **O patchd não apaga disco nenhum, nem à distância nem sozinho.** Quem formata é o técnico, na frente do computador, com o instalador do Windows
 ou do Linux, ou com a ferramenta que vocês já usam (Clonezilla, FOG, WDS). O patchd diz o que instalar e para onde vai, e guarda a história.
 
+Para começar a usar, leia primeiro [o passo a passo](provisionamento-passo-a-passo.md). Esta página tem os detalhes.
+
 ## A tela
 
 A página inicial responde a duas perguntas: **onde está cada computador** e **o que fazer com ele agora**.
@@ -35,6 +37,39 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
 | **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
 | **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
+
+### A imagem de vocês (.wim)
+
+Quem já tem um Windows **personalizado e capturado** usa o próprio arquivo: no cadastro, em *Que imagem*, escolha *A nossa, já personalizada (.wim)*. O pen drive é o
+oficial da Microsoft com o `install.wim` trocado, e a ficha faz o resto: confere o computador, dá o nome, a conta, o domínio e o agente.
+
+- **O número da imagem dentro do `.wim`** diz qual instalar. É 1 quando há uma só; `dism /Get-ImageInfo /ImageFile:install.wim` mostra. O nome que a captura recebeu
+  não importa.
+- **A edição** continua sendo a do Windows (*Windows 11 Pro*): serve para a chave de volume e para a conferência da entrega.
+- **Trabalhe sem internet no computador de referência.** Conectado, o Windows se atualiza sozinho no meio: a loja faz o sysprep recusar, e o Edge recém-atualizado faz a
+  captura parar com *Erro 6: o identificador é inválido*.
+- **Rode `reagentc /disable` antes de generalizar.** O Windows em uso guarda o ambiente de recuperação (`Winre.wim`) numa partição à parte, que a captura não leva. O
+  comando o devolve para dentro da imagem, e a ficha o põe na partição dele em cada computador. Sem isso, o Windows funciona, mas sem o *Restaurar o PC*.
+- **Generalize antes de capturar** (`sysprep /generalize /oobe /shutdown`). Sem isso, todos saem com a mesma identidade, e a ficha avisa que a imagem é clonada.
+- **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio. Se o agente for junto por engano, a ficha tira a identidade dele antes de pôr a do
+  computador.
+- **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. Ele as acha sozinho.
+- A mídia da Microsoft tem de ser da mesma versão da imagem, ou mais nova.
+
+**Quem põe a imagem no disco é o DISM, e não o instalador.** O instalador que vem com o Windows 11 desde a versão 24H2 copia uma imagem capturada e desiste depois, com *A
+instalação do Windows 11 falhou*, sem dizer por quê. O registro dele diz: a imagem capturada já traz o
+`Windows\Panther\unattend-original.xml` do computador de referência, e ele não aceita que o arquivo exista (erro `0x80070050`). Por isso a ficha segue o caminho que a
+Microsoft documenta para esse caso, com os programas que já estão na mídia dela: o `aplica.cmd` prepara o disco (partida, Windows e recuperação), aplica a imagem, deixa lá as respostas da ficha e reinicia. Muda para o técnico:
+
+- **O disco escolhido é apagado inteiro.** Em *O técnico escolhe na tela*, a caixa mostra o modelo e o tamanho de cada disco, e confirma antes. Uma partição só, não dá.
+- **Só em UEFI**, como o Windows 11 exige.
+- Nada é apagado antes de a imagem abrir: sem o arquivo, ou com o número errado, ele para e diz.
+- Se algo falhar depois, a tela diz em que ponto, e o registro fica no pen drive, em `patchd\dism.log`.
+- **A janela do instalador pode ficar em branco na frente do aviso** enquanto a imagem é copiada. É assim mesmo: não a feche. O computador reinicia sozinho.
+
+**Conferido em 29/12/2026, numa máquina virtual**: um Windows 11 Pro 25H2 com um programa a mais, generalizado, capturado com o DISM (7 GB) e dividido em dois arquivos no
+pen drive. Do pen drive ao computador registrado, com o nome da ficha: 16 minutos. O programa veio junto, e não sobrou no disco nem a senha da ficha nem a do computador de
+referência. Num computador de verdade, ainda não.
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 

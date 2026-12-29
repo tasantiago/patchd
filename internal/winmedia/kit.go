@@ -21,6 +21,7 @@ type Kit struct {
 	Image  string
 	Source string // onde está a ISO, para as instruções
 	SHA256 string
+	Own    bool   // a imagem é a da casa: um .wim no lugar do da Microsoft
 	Expiry string // até quando a autorização vale, por extenso
 	// Until é o mesmo prazo, na hora local: a conferência o compara com o relógio do computador. Zero: sem prazo.
 	Until time.Time
@@ -63,8 +64,7 @@ rem O registro que o passo do agente escreve: este pen drive ja instalou este co
 set FEITO=
 if exist %1\patchd\instalacao.txt set FEITO=feito
 cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
-if %errorlevel%==77 exit /b 0
-cls
+{{SEGUE}}cls
 echo.
 echo   A INSTALACAO PAROU. NADA FOI APAGADO.
 echo.
@@ -149,7 +149,7 @@ If {{APAGA}} Then
   ' O disco que so aparece com o driver do pen drive e numerado depois dele: o numero 0, que a resposta apaga, seria o proprio pen drive.
   If Not primeiro Then Para "O disco interno deste computador só aparece com o driver que está no pen drive, e o Windows o numera depois do próprio pen drive. Por segurança, ele não é apagado sem perguntar." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
 End If
-WScript.Quit 77
+{{DISCO}}WScript.Quit 77
 `
 
 // setupScript roda no meio da instalação, com o sistema já no disco: ali o Windows Installer ainda não funciona. Ele guarda o pacote no lugar em que o Windows
@@ -157,6 +157,15 @@ WScript.Quit 77
 const setupScript = `@echo off
 rem Guarda o agente do patchd para o fim da instalacao. O registro sai ao lado, em instalacao.txt.
 set D=%WINDIR%\Setup\Scripts
+rem A imagem da casa pode ter vindo com o agente ja registrado. Aquela identidade e de outro computador: sai, e este ganha a dele.
+set ANTES=%ProgramData%\patchd
+set VEIO=
+for %%f in (credential.json chave-cifragem.key offline-enrollment.json) do if exist "%ANTES%\%%f" set VEIO=1
+if defined VEIO (
+  sc stop patchd-agent >nul 2>&1
+  for %%f in (credential.json chave-cifragem.key offline-enrollment.json) do del /f /q "%ANTES%\%%f" 2>nul
+  echo %date% %time% a imagem tinha o agente de outro computador: a identidade dele saiu >> %1\patchd\instalacao.txt
+)
 if exist %1\patchd\sinal.txt curl.exe -K %1\patchd\sinal.txt{{CA}} >nul 2>&1
 md "%D%" 2>nul
 copy /y %1\patchd\{{MSI}} "%D%\" >nul
@@ -216,6 +225,34 @@ func safeInCmd(s string) bool {
 	return !strings.ContainsAny(s, "%\"&|<>^!()=\r\n") && strings.IndexFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) < 0
 }
 
+// splitMB: o tamanho de cada parte do .wim dividido. O pen drive que liga em UEFI é FAT32, e um arquivo dele não passa de 4 GB.
+const splitMB = 3800
+
+// mediaSteps: como fazer o pen drive, antes de pôr os arquivos deste pacote nele.
+func (k Kit) mediaSteps(p func(string, ...any)) {
+	what := "da ISO"
+	if k.Own {
+		what = "do .wim"
+		p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool), e troque a imagem dele pela de vocês:")
+	} else {
+		p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool) ou com a ISO:")
+	}
+	p("   %s", k.Image)
+	if k.Source != "" {
+		p("   Onde está: %s", k.Source)
+	}
+	if k.SHA256 != "" {
+		p("   SHA-256 %s: %s", what, k.SHA256)
+	}
+	if k.Own {
+		p("   a) Na pasta sources do pen drive, apague o install.esd ou o install.wim que veio da Microsoft.")
+		p("   b) Copie o de vocês para lá, com o nome install.wim. Se ele passa de 4 GB, não cabe inteiro: num Prompt de administrador, divida-o com")
+		p(`      dism /Split-Image /ImageFile:C:\imagens\install.wim /SWMFile:E:\sources\install.swm /FileSize:%d`, splitMB)
+		p("      trocando C:\\imagens pela pasta em que ele está, e E: pela letra do pen drive. O instalador acha as partes sozinho.")
+		p("   O pen drive fica pronto para os próximos: da outra vez, basta o passo 2.")
+	}
+}
+
 func (k Kit) readme() string {
 	var b strings.Builder
 	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
@@ -223,23 +260,19 @@ func (k Kit) readme() string {
 	p("")
 	p("Este pacote NÃO tem o Windows dentro. Ele responde às perguntas do instalador e põe o agente do patchd.")
 	p("")
-	p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool) ou com a ISO:")
-	p("   %s", k.Image)
-	if k.Source != "" {
-		p("   Onde está: %s", k.Source)
-	}
-	if k.SHA256 != "" {
-		p("   SHA-256 da ISO: %s", k.SHA256)
-	}
+	k.mediaSteps(p)
 	p("2. Copie para a RAIZ dele o arquivo autounattend.xml e a pasta patchd, que estão neste pacote.")
 	p("3. Confira o equipamento: tombo %s, série %s.", or(k.Tombo, "não informado"), or(k.Serial, "não informada"))
 	p("4. Ligue o computador pelo pen drive.")
 	if k.Serial != "" {
 		p("   Se não for o computador da ficha, o instalador para antes de tocar no disco e avisa.")
 	}
-	if k.Answer.WipeDisk0 {
+	switch {
+	case k.Answer.WipeDisk0:
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
-	} else {
+	case k.Own:
+		p("   A tela mostra os discos. O que você escolher é APAGADO INTEIRO: com a imagem de vocês, não dá para escolher só uma partição.")
+	default:
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
 	p("   Se nenhum disco aparecer, falta o driver do controlador dele. Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe);")
@@ -297,7 +330,7 @@ func (k Kit) files() ([]file, error) {
 		return nil, errors.New("o pacote precisa do instalador do agente")
 	}
 	const msi = "patchd-agente.msi"
-	ca := ""
+	wipes, ca := k.Answer.WipeDisk0, ""
 	if len(k.CA) > 0 {
 		ca = ` --cacert %1\patchd\ca.crt`
 	}
@@ -327,6 +360,23 @@ func (k Kit) files() ([]file, error) {
 			files = append(files, file{folder + "/ca.crt", k.CA})
 		}
 	}
+	readme := append([]byte("\ufeff"), k.readme()...)
+	follow, choose := followSetup, ""
+	if k.Own {
+		follow = applyOwn
+		if !k.Answer.WipeDisk0 {
+			choose = strings.ReplaceAll(chooseDisk, "{{FICHA}}", fmt.Sprint(k.Order))
+		}
+		// A resposta da ficha vai para o disco pela mão do aplica.cmd; a da raiz só serve para o instalador chamar a conferência.
+		ficha := k.Answer
+		ficha.Applied, ficha.Check = true, ""
+		answer, err := ficha.XML()
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file{folder + "/resposta.xml", answer}, file{folder + "/aplica.cmd", []byte(fill(applyScript, "{{FICHA}}", fmt.Sprint(k.Order), "{{NOME}}", k.Answer.Computer, "{{INDICE}}", fmt.Sprint(k.Answer.Index)))})
+		k.Answer.Many, k.Answer.WipeDisk0, k.Answer.Edition, k.Answer.Index, k.Answer.Account, k.Answer.Password = true, false, "", 0, "", ""
+	}
 	switch {
 	case k.Serial != "":
 		if !safeInCmd(k.Serial) || !safeInCmd(k.Answer.Computer) {
@@ -337,20 +387,25 @@ func (k Kit) files() ([]file, error) {
 			limit = fmt.Sprintf("DateSerial(%d, %d, %d) + TimeSerial(%d, %d, 0)", u.Year(), u.Month(), u.Day(), u.Hour(), u.Minute())
 		}
 		wipe := "False"
-		if k.Answer.WipeDisk0 {
+		if wipes {
 			wipe = "True"
 		}
 		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
+		pairs = append(pairs, "{{SEGUE}}", follow, "{{DISCO}}", choose)
 		k.Answer.Check = checkOnStick("confere.cmd")
 		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
-	case k.Answer.WipeDisk0:
+	case wipes:
 		return nil, errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
+	case k.Own:
+		k.Answer.Check = checkOnStick("confere.cmd")
+		pairs := []string{"{{SEGUE}}", follow, "{{DISCO}}", choose, "{{FICHA}}", fmt.Sprint(k.Order)}
+		files = append(files, file{folder + "/confere.cmd", []byte(fill(onlyDisk, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(onlyDiskVBS, pairs...))})
 	}
 	answer, err := k.Answer.XML()
 	if err != nil {
 		return nil, err
 	}
-	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", append([]byte("\ufeff"), k.readme()...)})
+	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", readme})
 	return files, nil
 }
 

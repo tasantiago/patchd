@@ -9,10 +9,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/tasantiago/patchd/internal/credential"
 )
 
 func resposta() Answer {
@@ -211,6 +214,13 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	if c := v["oobeSystem/Shell-Setup/FirstLogonCommands/SynchronousCommand/CommandLine"]; len(c) != 1 || !strings.Contains(c[0], `%WINDIR%\Setup\Scripts\patchd.cmd`) {
 		t.Errorf("a primeira entrada: %q", c)
 	}
+	// A identidade que a imagem da casa tiver trazido sai antes de o agente deste computador entrar.
+	// O que decide é qualquer um dos três: o agente instalado na imagem sem rede só tem o pedido de entrada guardado.
+	for _, x := range []string{") do if exist ", ") do del /f /q "} {
+		if s := "for %%f in (" + credential.FileName + " " + credential.BoxKeyFile + " offline-enrollment.json" + x; !strings.Contains(f["patchd/agente.cmd"], s) {
+			t.Errorf("a imagem com o agente: falta %q", s)
+		}
+	}
 	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `"%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"`) || !strings.Contains(c, "/inheritance:r") || strings.Contains(c, "msiexec") {
 		t.Errorf("o passo do agente: %s", c)
 	}
@@ -313,6 +323,13 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 	for nome, d := range abre(t, varios.Bytes()) {
 		tudo["varios/"+nome] = d
 	}
+	// A imagem da casa: o aplica.cmd particiona o disco, e é o que mais se parece com o que um antivírus procura.
+	for nome, apaga := range map[string]bool{"casa/": true, "casa-escolhe/": false} {
+		k.Own, k.Answer.Index, k.Answer.WipeDisk0 = true, 1, apaga
+		for arq, d := range pacote(t, k) {
+			tudo[nome+arq] = d
+		}
+	}
 	for nome, d := range tudo {
 		p := filepath.Join(dir, "windows", filepath.FromSlash(nome))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -391,5 +408,65 @@ func TestEntradaNoDominio(t *testing.T) {
 	k.Join = arquivoDoDjoin("OUTRO-PC", k.Domain)
 	if err := k.Write(io.Discard); err == nil {
 		t.Error("o arquivo de outro computador")
+	}
+}
+
+// Com a imagem da casa, quem a põe no disco é o aplica.cmd, e não o instalador: ele desiste de imagem capturada. A resposta da raiz só chama a conferência; a da
+// ficha vai para o disco. Com a imagem da Microsoft, nada disso existe.
+func TestImagemDaCasaVaiPeloDISM(t *testing.T) {
+	marca := regexp.MustCompile(`\{\{|\}\}|[^\r]\n`)
+	for _, c := range []struct {
+		serie string
+		apaga bool
+	}{{"ABC1200", true}, {"ABC1200", false}, {"", false}} {
+		k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: c.serie, Image: "Windows 11 da casa", Own: true, Agent: []byte("msi")}
+		k.Answer.Index, k.Answer.WipeDisk0 = 2, c.apaga
+		if c.serie == "" {
+			k.Answer.Key, _ = KMSKey("Windows 11 Pro")
+		}
+		f := pacote(t, k)
+		cmd, vbs, aplica := f["patchd/confere.cmd"], deUTF16(t, f["patchd/confere.vbs"]), f["patchd/aplica.cmd"]
+		if s := marca.FindString(cmd + vbs + aplica); s != "" {
+			t.Errorf("%+v: sobrou %q", c, s)
+		}
+		if !strings.Contains(cmd, `call %1\patchd\aplica.cmd %1 %DISCO%`) || strings.Contains(cmd, "77 exit /b 0") {
+			t.Errorf("%+v: a conferência não passa para o aplica.cmd:\n%s", c, cmd)
+		}
+		// Quem não deixou apagar sem perguntar escolhe o disco, e confirma.
+		if escolhe := strings.Contains(vbs, "InputBox(") && strings.Contains(vbs, "WScript.Quit 100 + CInt(resposta)"); escolhe == c.apaga {
+			t.Errorf("%+v: escolher o disco: %v", c, escolhe)
+		}
+		// Nada é apagado antes de a imagem abrir; e nada segue depois de um erro.
+		ordem := []string{"/Get-ImageInfo", "/Index:2 >nul || goto semindice", "select disk %2", "diskpart /s %RECEITA% > %RECEITA%.log 2>&1 || (type %RECEITA%.log & goto falhou)", "/Apply-Image", "/Index:2 /ApplyDir:W:\\ || goto falhou",
+			`resposta.xml W:\Windows\Panther\unattend.xml >nul || goto falhou`, "/f UEFI || goto falhou", "wpeutil reboot"}
+		at := 0
+		for _, s := range ordem {
+			j := strings.Index(aplica[at:], s)
+			if j < 0 {
+				t.Fatalf("%+v: falta %q, ou está fora de ordem", c, s)
+			}
+			at += j
+		}
+		raiz, ficha := f["autounattend.xml"], f["patchd/resposta.xml"]
+		if v := valores(t, []byte(raiz)); len(v["windowsPE/Setup/RunSynchronous/RunSynchronousCommand/Path"]) != 1 || strings.Contains(raiz, "DiskConfiguration") || strings.Contains(raiz, "ImageInstall") ||
+			strings.Contains(raiz, k.Answer.Password) || strings.Contains(raiz, "specialize") {
+			t.Errorf("%+v: a resposta da raiz só chama a conferência:\n%s", c, raiz)
+		}
+		v := valores(t, []byte(ficha))
+		if strings.Contains(ficha, "windowsPE") || len(v["specialize/Shell-Setup/ComputerName"]) != 1 || len(v["oobeSystem/Shell-Setup/UserAccounts/LocalAccounts/LocalAccount/Name"]) != 1 ||
+			len(v["specialize/Deployment/RunSynchronous/RunSynchronousCommand/Path"]) != 1 {
+			t.Errorf("%+v: a resposta da ficha:\n%s", c, ficha)
+		}
+		if g := v["specialize/Shell-Setup/ProductKey"]; (k.Answer.Key != "") != (len(g) == 1) {
+			t.Errorf("%+v: a chave: %q", c, g)
+		}
+		if l := f["patchd/LEIA-ME.txt"]; !strings.Contains(l, k.Answer.Password) || !strings.Contains(l, map[bool]string{true: "sem perguntar", false: "não dá para escolher só uma partição"}[c.apaga]) {
+			t.Errorf("%+v: o LEIA-ME:\n%s", c, l)
+		}
+	}
+	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro", Agent: []byte("msi")}
+	f := pacote(t, k)
+	if _, tem := f["patchd/aplica.cmd"]; tem || f["patchd/resposta.xml"] != "" || !strings.Contains(f["patchd/confere.cmd"], "77 exit /b 0") || strings.Contains(deUTF16(t, f["patchd/confere.vbs"]), "InputBox") {
+		t.Error("com a imagem da Microsoft, quem segue é o instalador")
 	}
 }

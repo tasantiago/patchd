@@ -256,6 +256,7 @@ type provisionNewView struct {
 	Form    *provisionForm
 	Note    string
 	Unknown bool
+	NoImage bool   // não há imagem em uso para escolher
 	Swap    string // a troca: o computador antigo, em uma linha
 	SwapID  string
 }
@@ -266,6 +267,15 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 	q = texto.Clip(q, 120)
 	v := provisionNewView{pageBase: a.baseFor(ctx, s, "Preparar um computador", "provisionamento"), Q: q}
 	fail := func(what string, err error) { a.internalError(w, r, what, err) }
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		fail("ler as imagens", err)
+		return
+	}
+	if v.NoImage = !slices.ContainsFunc(images, func(i provision.Image) bool { return i.Active }); v.NoImage {
+		a.render(w, r, http.StatusOK, "provisionamento-nova", v) // sem o que instalar, a ficha não abre: antes de tudo, a imagem
+		return
+	}
 	all, err := a.fleetEquip(ctx)
 	if err != nil {
 		fail("ler os computadores", err)
@@ -1057,14 +1067,20 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	f := r.PostFormValue
 	i := provision.Image{Name: f("nome"), Kind: f("instalador"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Notes: f("notas"),
 		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username,
-		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
+		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Own: f("midia") == "propria", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
 	isNew := i.ID == 0
 	if os := provision.KindOS(i.Kind); os != "" {
 		i.OS = os // só "outra ferramenta" pergunta o sistema
 	}
 	if i.Kind != provision.KindWindows {
-		i.Answer.KMS, i.Answer.Domain, i.Answer.Unit = false, "", "" // só do Windows: a tela esconde esses campos nos outros
+		i.Answer.KMS, i.Answer.Own, i.Answer.Domain, i.Answer.Unit = false, false, "", "" // só do Windows: a tela esconde esses campos nos outros
+	}
+	if i.Answer.Own {
+		i.Answer.Index = 1
+		if n := strings.TrimSpace(f("indice")); n != "" {
+			i.Answer.Index, _ = strconv.Atoi(n) // o que não é número vira zero, e a conferência recusa
+		}
 	}
 	i.Normalize()
 	problem := ""
@@ -1158,7 +1174,8 @@ func init() {
 	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1>{{if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p>{{end}}</div></header>
 {{template "pv-abas" (abasProvisionamento "inicio")}}
-{{if .Hits}}<div class="card"><div class="card-cab"><h2>Qual destes?</h2><span class="muted">Combinam com “{{.Q}}”{{if .More}}. São os primeiros: escreva mais para achar o certo{{end}}</span></div>
+{{if .NoImage}}<div class="card"><p class="vazio"><strong>Falta a imagem de instalação.</strong>{{if .Admin}}Diga o que vocês usam para instalar o Windows ou o Linux, e depois prepare o computador. <a href="/painel/imagens?nova=1">Cadastrar uma imagem</a>{{else}}Quem cadastra é o administrador do painel.{{end}}</p></div>
+{{else if .Hits}}<div class="card"><div class="card-cab"><h2>Qual destes?</h2><span class="muted">Combinam com “{{.Q}}”{{if .More}}. São os primeiros: escreva mais para achar o certo{{end}}</span></div>
 <ul class="pv-lista pv-achados">{{range .Hits}}<li class="pv-item">{{template "pv-sistema" .Linux}}<div class="pv-quem"><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a><small class="muted">{{if .Asset.Tombo}}tombo {{.Asset.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></div><div class="pv-para"><span>{{.Local}}</span>{{if .Who}}<small class="muted">{{.Who}}</small>{{end}}</div><div class="pv-fazer"><a class="btn sec" href="{{.Href}}" aria-label="Escolher {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}">É este</a></div></li>{{end}}</ul></div>
 <div class="card"><h2>Nenhum deles?</h2>{{template "prov-busca" .}}</div>
 {{else if .Form}}{{if .Swap}}<p class="aviso ok" id="troca">No lugar do {{.Swap}}. O destino e quem usa vieram dele; confira.</p>{{end}}{{if .Unknown}}<p class="aviso atencao">“{{.Q}}” não está no parque nem no patrimônio. Confira se foi escrito certo; se for um computador novo, preencha o que falta.</p>{{end}}{{if .Note}}<p class="aviso ok">{{.Note}}</p>{{end}}
@@ -1228,7 +1245,7 @@ func init() {
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}
 {{if not $pen}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>{{with .Media}}{{if .Problem}}<p class="aviso atencao" id="pendrive">Há um pen drive que faz isso sozinho. Não dá para gerar agora: {{.Problem}}.</p>{{end}}{{end}}
 {{else}}{{with .Media}}<li><b>Baixe os arquivos da ficha.</b> Eles respondem às perguntas do instalador, dão o nome <code>{{$.Row.Hostname}}</code> e põem o agente.{{if .Serial}} Antes de tocar no disco, conferem se é mesmo o computador de série <code>{{.Serial}}</code>.{{end}}{{if not .Account}} A imagem não tem conta local: o instalador vai pedir para criar uma.{{end}}
-<div class="pv-passo-corpo"><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>O instalador mostra os discos e as partições.</small></span></label>
+<div class="pv-passo-corpo"><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>{{if .Own}}A tela mostra os discos, e o escolhido é apagado inteiro.{{else}}O instalador mostra os discos e as partições.{{end}}</small></span></label>
 {{if .CanWipe}}<label class="opcao"><input type="radio" name="disco" value="apagar"><span>Apagar o disco interno inteiro, sem perguntar<small>Só no computador desta ficha, e só se ele tiver um disco só: com mais de um, a instalação para e avisa.</small></span></label></fieldset>
 <div class="campo so-apagar"><label for="pv-apaga">Para apagar sem perguntar, escreva o {{$.ConfirmLabel}} do computador</label><input type="text" id="pv-apaga" name="confirma" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>{{else}}</fieldset><p class="muted">Sem o número de série na ficha, o pen drive não tem como conferir o computador, e por isso não apaga o disco sem perguntar.</p>{{end}}
 {{if .Join}}<details class="pv-mais" id="dominio"><summary>Já entrar no domínio {{.Domain}} (opcional)</summary><p class="muted">Num computador do domínio, com a conta de quem pode criar computadores nele, rode o comando e escolha aqui o arquivo que ele gravar. Vai no pacote, e o patchd não guarda cópia.</p><pre class="comando copiar">{{.Join}}</pre>
@@ -1240,7 +1257,7 @@ func init() {
 	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
 {{template "pv-abas" (abasProvisionamento "imagens")}}
-{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
+{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
 <dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
 <footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
@@ -1253,7 +1270,12 @@ func init() {
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
 <div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>
-<section class="card"><h2>Onde está</h2>
+<section class="card"><h2>O arquivo</h2>
+<div class="so-windows"><fieldset class="escolhas pv-imagens"><legend>Que imagem</legend><label class="opcao"><input type="radio" name="midia" value="microsoft"{{if not .Answer.Own}} checked{{end}}><span><b>A da Microsoft, como veio</b><small>A ISO, ou o pen drive da ferramenta deles.</small></span></label>
+<label class="opcao"><input type="radio" name="midia" value="propria"{{if .Answer.Own}} checked{{end}}><span><b>A nossa, já personalizada (.wim)</b><small>Capturada de um computador com os programas de vocês.</small></span></label></fieldset>
+<div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label><input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{or .Answer.Index 1}}"><small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>
+<details class="pv-mais"><summary>Como fazer a imagem de vocês, para dar certo aqui</summary><ol class="pv-passos"><li><b>Prepare um computador de referência</b> com o Windows e os programas. <b>Não instale o agente do patchd</b> nem ponha no domínio: a ficha faz os dois em cada computador, com a identidade dele.</li><li><b>Trabalhe sem internet</b>, com os instaladores num pen drive, e com a criptografia do disco desligada. Conectado, o Windows atualiza a loja e o Edge por conta própria: a loja faz o sysprep recusar, e o Edge recém-atualizado faz a captura parar.</li><li><b>Devolva o ambiente de recuperação à imagem, generalize e desligue</b>, num Prompt de administrador:<pre class="comando copiar">reagentc /disable
+C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>O primeiro guarda o ambiente de recuperação dentro da imagem: sem ele, os computadores ficam sem o <i>Restaurar o PC</i>. Sem o segundo, todos saem com a mesma identidade.</li><li><b>Capture</b> ligando por um pen drive do Windows, com Shift+F10:<pre class="comando copiar">dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity</pre>Confira as letras antes: no instalador, elas mudam.</li></ol></details></div></div>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
 <div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div></section>
 <section class="card so-pen" id="im-pendrive"><h2>O que o pen drive responde ao instalador</h2><p class="muted">O que ficar em branco, o instalador pergunta na hora.</p>

@@ -123,7 +123,7 @@ func (b Bench) Check() error {
 			return fmt.Errorf("%s: número de ficha fora do esperado", a.Computer)
 		}
 		serials, names = append(serials, k.Serial), append(names, strings.ToUpper(a.Computer))
-		if a.Arch != first.Arch || a.Language != first.Language || a.Region != first.Region || a.Keyboard != first.Keyboard || a.TimeZone != first.TimeZone || a.Edition != first.Edition || a.Key != first.Key || a.WipeDisk0 != first.WipeDisk0 {
+		if a.Arch != first.Arch || a.Language != first.Language || a.Region != first.Region || a.Keyboard != first.Keyboard || a.TimeZone != first.TimeZone || a.Edition != first.Edition || a.Index != first.Index || a.Key != first.Key || a.WipeDisk0 != first.WipeDisk0 {
 			return errors.New("um pen drive para vários computadores leva uma imagem só, e um modo só de escolher o disco")
 		}
 		k.Agent = []byte("x") // o de verdade só é montado na hora de escrever
@@ -180,14 +180,7 @@ func (b Bench) readme() string {
 	p("Este pacote NÃO tem o Windows dentro. Ele responde às perguntas do instalador e põe o agente do patchd.")
 	p("Cada computador acha a própria ficha pelo número de série. Quem não está na lista abaixo para antes de tocar no disco.")
 	p("")
-	p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool) ou com a ISO:")
-	p("   %s", k.Image)
-	if k.Source != "" {
-		p("   Onde está: %s", k.Source)
-	}
-	if k.SHA256 != "" {
-		p("   SHA-256 da ISO: %s", k.SHA256)
-	}
+	k.mediaSteps(p)
 	p("2. Copie para a RAIZ dele o arquivo autounattend.xml e a pasta patchd, que estão neste pacote.")
 	p("3. Ligue um computador por ele de cada vez. Para fazer vários ao mesmo tempo, copie o mesmo pacote para outros pen drives.")
 	if k.Answer.WipeDisk0 {
