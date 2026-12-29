@@ -78,6 +78,8 @@ Os três primeiros eram meus, e só as provas em máquina virtual os mostraram:
 - **O painel deixaria alguém pôr uma tela da própria placa antes do disco**, e o computador ficaria parado nela. A prova no Linux mostrou. Agora o painel e o agente recusam.
 - **"Acertar o relógio" não funcionava justo em quem estava com a hora errada.** O pedido vale meia hora, e quem confere o prazo é o relógio do computador: adiantado, ele recusava
   por "vencido". Agora esse pedido não depende da hora, e as outras recusas dizem que horas o computador acha que são.
+- **Reinício "uma vez pelo pen drive" cancelado no computador.** A escolha ficava na placa por mais de 20 minutos: na prova em Windows, o reinício seguinte caiu no pen drive.
+  Agora ela sai cinco a seis minutos depois da hora marcada, mesmo sem rede.
 - **Sem o fuso definido no painel, o Windows da ficha entrava no fuso do Pacífico**, em silêncio. A ficha agora avisa, com o caminho para acertar.
 
 ## O que tirei, e o que ficou por fazer

@@ -37,6 +37,9 @@ const (
 // reinício.
 const ReasonQuiet = "reuniao"
 
+// ReasonStayOut: o do reinício que escolhia por onde iniciar e não aconteceu.
+const ReasonStayOut = "reinicio-cancelado"
+
 type quietState struct {
 	mu         sync.Mutex
 	since      time.Time // o primeiro adiamento do prazo atual; zero: nenhum
@@ -46,7 +49,8 @@ type quietState struct {
 	waiting    []int64   // adiados que esperam a reunião acabar
 	presenting time.Time // até quando vale o aviso da Central
 	reboot     *PendingReboot
-	aborted    int64 // o job do reinício que a reunião cancelou, até o ciclo contar ao servidor
+	into       *PendingReboot // o que deixou recado na placa: se não acontecer, o recado sai
+	aborted    int64          // o job do reinício que a reunião cancelou, até o ciclo contar ao servidor
 }
 
 // Presenting recebe da Central que a pessoa está com uma apresentação em tela cheia.
@@ -139,11 +143,35 @@ func (a *Agent) release(ids []int64) {
 func (a *Agent) watchReboot(pr *PendingReboot) {
 	a.qs.mu.Lock()
 	defer a.qs.mu.Unlock()
-	a.qs.reboot = nil
+	a.qs.reboot, a.qs.into = nil, nil
+	if pr != nil && pr.Into != "" {
+		c := *pr
+		a.qs.into = &c
+	}
 	if pr != nil && pr.Quiet {
 		c := *pr
 		a.qs.reboot = &c
 	}
+}
+
+// checkStayOut confere, a cada minuto, se o reinício que deixou recado na placa passou da hora sem acontecer (alguém cancelou no computador), e apaga o
+// recado já, mesmo sem rede: até o próximo ciclo, a pessoa reiniciaria pelo menu e cairia no pen drive ou na tela da BIOS. true: há o que contar.
+func (a *Agent) checkStayOut(ctx context.Context) bool {
+	a.qs.mu.Lock()
+	pr := a.qs.into
+	if pr == nil || !a.now().After(pr.At.Add(rebootLateInto)) {
+		a.qs.mu.Unlock()
+		return false
+	}
+	a.qs.into = nil
+	a.qs.mu.Unlock()
+	if a.RebootStatus != nil {
+		if st, err := a.RebootStatus(ctx); err == nil && st.LastBoot != nil && st.LastBoot.After(pr.BootBefore.Add(time.Minute)) {
+			return false // aconteceu: a placa já leu o recado
+		}
+	}
+	a.stayOut(ctx, pr)
+	return true
 }
 
 // checkQuietReboot cancela o reinício que está para acontecer no meio de uma reunião: true se
