@@ -201,6 +201,8 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		pc["discos"].([]map[string]any)[0]["modelo"] = longo[:100]
 		paginas = append(paginas, navegador{t, h}.codigo(sessaoAdmin, ligaISO(t, h, pc).Codigo))
 	}
+	// A senha da BIOS para digitar: a ficha que a oferece vem antes, na lista; aqui, a página da senha e a ficha que já a tem.
+	paginas = append(paginas, "POST /painel/provisionamento/3/bios-senha", "/painel/provisionamento/3")
 	return srv, paginas
 }
 

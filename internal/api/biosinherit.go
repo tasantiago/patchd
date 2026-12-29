@@ -73,6 +73,10 @@ func (a *api) biosBefore(ctx context.Context, id string) (*biosLegacyRecord, err
 	if err != nil || mine == "" {
 		return nil, err
 	}
+	// A BIOS está sem senha: a do registro de antes não abre mais nada, e trazê-la faria a guarda dizer que vale.
+	if inv, ok, err := a.store.LatestInventory(ctx, id); err != nil || ok && inv.Hardware != nil && inv.Hardware.Firmware != nil && inv.Hardware.Firmware.AdminPassword != nil && !*inv.Hardware.Firmware.AdminPassword {
+		return nil, err
+	}
 	var best *biosLegacyRecord
 	for _, old := range from {
 		s, name, err := serial(old)

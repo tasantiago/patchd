@@ -82,6 +82,20 @@ const check = () => {
   return out;
 };
 
+// open abre uma página; "POST /caminho" é a que só aparece por um botão (a senha que se mostra uma vez).
+async function open(page, base, p) {
+  if (!p.startsWith('POST ')) return page.goto(base + p);
+  await page.goto(base + '/painel/parque');
+  const [res] = await Promise.all([page.waitForNavigation(), page.evaluate((action) => {
+    const f = document.createElement('form');
+    f.method = 'post';
+    f.action = action;
+    document.body.append(f);
+    f.submit();
+  }, p.slice(5))]);
+  return res;
+}
+
 (async () => {
   const [base, cookie, ...paths] = process.argv.slice(2);
   if (!base || !cookie || paths.length === 0) {
@@ -96,7 +110,7 @@ const check = () => {
       await context.addCookies([{ name: (base.startsWith('https:') ? '__Host-' : '') + 'patchd_sessao', value: cookie, url: base, secure: base.startsWith('https:') }]);
       const page = await context.newPage();
       for (const p of paths) {
-        await page.goto(base + p);
+        await open(page, base, p);
         const found = await page.evaluate(check);
         // Foco visível: os primeiros 15 elementos pelo Tab.
         await page.locator('body').focus().catch(() => {});

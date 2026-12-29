@@ -17,6 +17,7 @@ chamar `RELATORIO-2026-12-29-provisionamento.md`.
 |---|---|---|
 | Troca automática da senha | Por prazo, depois que alguém a viu, ou em quem está sem nenhuma. Um computador de cada modelo vai antes dos outros, há limite por dia, e ela para quando começa a falhar. Só uma pessoa manda continuar | *Configuração › Parâmetros › Senha da BIOS e padrão* |
 | Página *Rotação das senhas* | A idade de cada senha, da BIOS e do administrador local, quem é o próximo, por que alguém espera, o que parou. Com planilha | *Controle da BIOS › Rotação das senhas* |
+| A primeira senha, digitada na bancada | BIOS sem senha num computador que vai formatar: a ficha gera uma fácil (`bafe tuka 2749`), o técnico a digita, e o patchd a troca pela definitiva quando ele volta. Vale com a rotação desligada | Ficha do provisionamento |
 | Troca em lote pela idade | As da guarda mais velhas que o prazo escolhido | *Controle da BIOS*, no lote da senha |
 | Cópia de emergência pelo painel | O arquivo cifrado que antes só saía pelo terminal, agora também com o administrador local e as chaves do FileVault. A página diz quantas senhas mudaram depois da última | *Rotação das senhas*, cartão *Cópia de emergência* |
 | Prova da chave do cofre | Diz se a chave guardada abre a cópia, sem mostrar senha | `patchd-server bios check` |

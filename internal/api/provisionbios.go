@@ -132,6 +132,8 @@ func (a *api) biosItems(ctx context.Context, id string, inv protocol.InventoryRe
 		switch {
 		case !*fw.AdminPassword:
 			miss = append(miss, "sem senha de administrador")
+		case active && list[0].State == store.BIOSFailed && !strings.HasPrefix(list[0].Result, biosCheckedBy):
+			miss = append(miss, "recusou a troca da senha: a que está nela não é a da guarda")
 		case active:
 			good = append(good, "senha guardada")
 		case old != nil:

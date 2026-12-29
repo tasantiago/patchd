@@ -71,6 +71,7 @@ type biosDue struct {
 	Rank  int // quem vai antes
 	Model string
 	Wait  string // por que ainda não foi (biosauto, ou o próprio computador)
+	By    string // em nome de quem; vazio: a troca automática
 }
 
 const (
@@ -262,6 +263,11 @@ func (a *api) biosAutoLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		if n, err := a.orderBIOSPass(ctx, ""); err != nil && ctx.Err() == nil {
+			a.logger.Warn("senha da BIOS das fichas: a passada falhou; tento de novo na próxima", "error", err, "trocas", n)
+		} else if n > 0 {
+			a.logger.Info("senha da BIOS das fichas: trocas pedidas", "trocas", n)
+		}
 		// Uma depois da outra: a mudança de parâmetro leva a senha de hoje, e não pode cruzar com a troca dela.
 		if n, err := a.biosRotatePass(ctx); err != nil && ctx.Err() == nil {
 			a.logger.Warn("senha da BIOS: a passada automática falhou; tento de novo na próxima", "error", err, "trocas", n)
@@ -348,14 +354,15 @@ func (a *api) rotateBIOS(ctx context.Context, d biosDue) (bool, error) {
 		}
 		cur.pw, source = []byte(pw), fmt.Sprintf("troca, com a guarda #%d como a de hoje", p.active.ID)
 	}
-	b, _, err := a.prepareBIOS(ctx, id, biosAutoBy)
+	by := cmp.Or(d.By, biosAutoBy)
+	b, _, err := a.prepareBIOS(ctx, id, by)
 	if err != nil {
 		return false, err
 	}
 	if b.JobID != 0 || b.EscrowKeyID != a.escrow.id {
 		return false, nil
 	}
-	job, ok, err := a.issueBIOSWrite(ctx, id, b, p.facts, cur, biosAutoBy)
+	job, ok, err := a.issueBIOSWrite(ctx, id, b, p.facts, cur, by)
 	if err != nil || !ok {
 		return false, err
 	}

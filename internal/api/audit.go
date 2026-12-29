@@ -240,6 +240,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"bios.parametro.lote", "Um parâmetro da BIOS mudado em lote"},
 	{"bios.boot.job", "Ordem de inicialização: mudança pedida"},
 	{"bios.senha.herdar", "Senha da BIOS trazida do registro anterior"},
+	{"bios.senha.ficha", "Senha da BIOS para digitar mostrada na ficha"},
+	{"bios.senha.adotar", "Senha da BIOS digitada na bancada posta na guarda"},
 	{"bios.iguais.lote", "BIOS dos iguais ajustada à de um computador"},
 	{"bios.minima.definir", "Versão mínima da BIOS definida"},
 	{"bios.minima.retirar", "Versão mínima da BIOS retirada"},

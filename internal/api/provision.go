@@ -835,18 +835,19 @@ type provisionEventRow struct{ When, What, Detail, By string }
 
 type provisionView struct {
 	pageBase
-	Row     provisionRow
-	Open    bool
-	Edit    bool
-	Image   provision.Image
-	Machine string // o endereço da página do computador de antes
-	Format  string // a folha "Antes de formatar" dele
-	BIOS    *orderBIOS
-	Facts   []paramRow
-	Target  []paramRow
-	Events  []provisionEventRow
-	MinNote int
-	MaxNote int
+	Row      provisionRow
+	Open     bool
+	Edit     bool
+	Image    provision.Image
+	Machine  string // o endereço da página do computador de antes
+	Format   string // a folha "Antes de formatar" dele
+	BIOS     *orderBIOS
+	Password *orderPassword // a senha da BIOS para digitar
+	Facts    []paramRow
+	Target   []paramRow
+	Events   []provisionEventRow
+	MinNote  int
+	MaxNote  int
 	// A autorização: as conferências (só enquanto ela falta), e quem pode dar.
 	Checks       []provisionCheck
 	Warned       bool // há aviso para ler
@@ -982,6 +983,12 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 				a.internalError(w, r, "ler a BIOS", err)
 				return
 			}
+		}
+	}
+	if v.Support && !v.Edit {
+		if v.Password, err = a.orderPasswordView(ctx, o); err != nil {
+			a.internalError(w, r, "ler a senha da ficha", err)
+			return
 		}
 	}
 	if v.Edit {
@@ -1393,6 +1400,7 @@ func init() {
 {{if .Notes}}<ul class="pv-checks">{{range .Notes}}<li class="n-{{.Level}}">{{template "pv-nivel" .Level}}<span><b>{{.Label}}</b> {{.Text}}</span></li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
 <p class="acoes">{{if and $.Report $.Open}}<a class="btn pv-principal" href="{{$.Report}}">Conferir e entregar</a>{{end}}{{if .Href}}<a class="btn" href="{{.Href}}">Página do computador</a>{{end}}</p>
 {{if .Merge}}<p class="muted">O registro de antes de formatar continua no parque, parado. <a href="{{.Merge}}">Incorpore-o ao novo</a> para manter a história do equipamento num lugar só.</p>{{end}}</div>{{end}}
+{{template "pv-senha" .}}
 {{if .Checks}}<div class="card pv-agora{{if .Blocked}} pv-atencao{{end}}" id="autorizar"><p class="pv-vez">{{if .CanAuthorize}}É a sua vez{{else}}É a vez de quem autoriza{{end}}</p><div class="pv-titulo"><h2>Autorizar a formatação</h2></div>
 <ul class="pv-checks">{{range .Checks}}<li class="n-{{.Level}}">{{template "pv-nivel" .Level}}<span><b>{{.Label}}</b> {{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</span></li>{{end}}</ul>
 {{if .Blocked}}<p class="aviso erro">Este computador não pode ser formatado agora.</p>{{else if .CanAuthorize}}<form class="formulario separado" method="post" action="{{.Row.Href}}/autorizar"><input type="hidden" name="versao" value="{{.Version}}">

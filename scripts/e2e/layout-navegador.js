@@ -8,6 +8,20 @@
 // conteúdo largo deve rolar dentro da própria tabela) ou se houver erro no console.
 const { chromium } = require('playwright');
 
+// open abre uma página; "POST /caminho" é a que só aparece por um botão (a senha que se mostra uma vez).
+async function open(page, base, p) {
+  if (!p.startsWith('POST ')) return page.goto(base + p);
+  await page.goto(base + '/painel/parque');
+  const [res] = await Promise.all([page.waitForNavigation(), page.evaluate((action) => {
+    const f = document.createElement('form');
+    f.method = 'post';
+    f.action = action;
+    document.body.append(f);
+    f.submit();
+  }, p.slice(5))]);
+  return res;
+}
+
 (async () => {
   const [base, cookie, ...paths] = process.argv.slice(2);
   if (!base || !cookie || paths.length === 0) {
@@ -25,7 +39,7 @@ const { chromium } = require('playwright');
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
       page.on('pageerror', (e) => errors.push(String(e)));
       for (const p of paths) {
-        const res = await page.goto(base + p);
+        const res = await open(page, base, p);
         if (!res || res.status() >= 400) { problems.push(`${width}px ${p}: HTTP ${res && res.status()}`); continue; }
         if (p === '/painel/') {
           // Navegação sem JavaScript, inclusive em frente à busca e aos botões da página.

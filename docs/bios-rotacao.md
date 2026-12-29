@@ -27,7 +27,8 @@ Antes: troque à mão a senha de **um computador de cada modelo** e entre na BIO
 **Quem fica esperando**, com o motivo na página:
 
 - quem não falou com o servidor nas últimas 2 horas (a senha mandada venceria sem chegar);
-- quem está com uma ficha de [provisionamento](provisionamento.md) aberta: há um técnico na frente dele;
+- quem está com uma ficha de [provisionamento](provisionamento.md) aberta: há um técnico na frente dele. A exceção é a senha que esse técnico
+  [digitou da ficha](bios-senha.md#15-a-primeira-senha-digitada-na-bancada): ela é trocada assim que o computador volta;
 - quem tem outra mudança da BIOS a caminho, ou uma senha que alguém preparou hoje;
 - a senha vista há menos de 8 horas, mesmo vencida: o atendimento pode não ter acabado;
 - a troca que venceu sem chegar à BIOS: a mesma senha vai de novo um dia depois.

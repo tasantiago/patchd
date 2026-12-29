@@ -82,6 +82,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/provisionamento":                          "prepara a ficha de um computador; nada muda nele, e formatar pede autorização",
 	"POST /painel/provisionamento/{id}":                     "idem, enquanto ninguém autorizou",
 	"POST /painel/provisionamento/{id}/autorizar":           "autorizar a formatação é do admin; do atendimento, só com o parâmetro ligado (provisionAuthorizeAction)",
+	"POST /painel/provisionamento/{id}/bios-senha":          "a senha provisória que o próprio técnico digita na BIOS sem senha; a definitiva é só do admin, e cada consulta fica na auditoria",
 	"POST /painel/provisionamento/{id}/pronto":              "diz qual computador do parque é o da ficha; nada muda nele",
 	"POST /painel/provisionamento/pendrive":                 "o mesmo, para vários computadores já autorizados, com um token para cada um",
 	"POST /painel/provisionamento/{id}/liberar":             "a mesma confirmação de baixar outro pen drive, numa ficha cuja formatação já está autorizada",

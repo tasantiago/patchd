@@ -645,6 +645,7 @@ type memProvision struct {
 	book      provision.Playbook
 	sequences []provision.Sequence // ID = posição + 1
 	shares    []provision.Share    // idem
+	bios      map[int64]ProvisionBIOS
 }
 
 func (m *Memory) ProvisionPlaybook(_ context.Context) (provision.Playbook, error) {

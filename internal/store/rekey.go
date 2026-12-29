@@ -23,6 +23,7 @@ var EscrowKinds = []escrowKind{
 	{"senhas do administrador local", "local_admin_passwords", "id"},
 	{"senha de hoje da conta de suporte dos Macs", "mac_support_passwords", "account"},
 	{"chaves do FileVault", "disk_keys", "id"},
+	{"senhas da BIOS para digitar, das fichas", "provision_bios_passwords", "order_id"},
 }
 
 // RekeyResult: de cada tipo, quantos envelopes passaram, e quantos ficam com uma chave que não é nenhuma das duas.

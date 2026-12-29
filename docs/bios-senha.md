@@ -110,6 +110,7 @@ não pede mais nada.
 | Ver se a máquina tem senha, interface e Secure Boot | leitura e admin | — |
 | Definir ou trocar (uma máquina, um grupo, o parque) | admin | `bios.senha.job` com a lista de máquinas |
 | Revelar a senha de uma máquina | admin (D1-a) ou quem guarda a chave (D1-b) | `bios.senha.revelar` com o motivo |
+| Gerar e ver a senha para digitar, da ficha de provisionamento (seção 15) | admin e atendimento, até ela ser trocada | `bios.senha.ficha`, a cada vez |
 | Remover a senha | ninguém pelo painel (D5) | — |
 
 ## 4. Os métodos de cada fabricante
@@ -504,8 +505,8 @@ junto com o padrão. O servidor abre o envelope, fecha outro para o registro nov
 ## 14. Trocar a chave de guarda
 
 Quando a chave vazou, ou quando saiu alguém que tinha acesso a ela. As senhas continuam as mesmas; muda a chave que as fecha.
-A mesma chave guarda cinco coisas, e as cinco passam juntas: as senhas da BIOS, a padrão de cada fabricante, as do administrador
-local, a de hoje da conta de suporte dos Macs e as chaves do FileVault.
+A mesma chave guarda seis coisas, e as seis passam juntas: as senhas da BIOS, a padrão de cada fabricante, as que o técnico ainda vai
+digitar (seção 15), as do administrador local, a de hoje da conta de suporte dos Macs e as chaves do FileVault.
 
 1. `patchd-server bios keygen -out nova.key`, e duas cópias dela fora do servidor.
 2. Ensaio, com o servidor no ar: `patchd-server bios rekey -old-key antiga.key -new-key nova.key`. Ele abre e fecha tudo, confere e
@@ -522,3 +523,38 @@ local, a de hoje da conta de suporte dos Macs e as chaves do FileVault.
 
 **Se a chave vazou, isto não basta.** Quem a tem e tem uma cópia antiga continua lendo as senhas daquele dia. O que as invalida é trocar as
 senhas: *Rotação das senhas*, ou o lote. A idade de cada senha não muda com a troca da chave, então a fila continua certa.
+
+## 15. A primeira senha, digitada na bancada
+
+O computador foi para formatação e a BIOS está sem senha. Há um técnico na frente dele, e é a melhor hora: a [ficha de provisionamento](provisionamento.md#a-bios)
+gera uma senha fácil de digitar, ele a põe na BIOS, e a troca pela definitiva parte dela.
+
+**Por que à mão.** Em parte dos modelos da Dell e da Lenovo a **primeira** senha não pode ser gravada pelo Windows (seção 4): só na tela da BIOS. Onde pode,
+*Definir a senha em quem está sem nenhuma* ([rotação](bios-rotacao.md#ligar)) também resolve, sem ninguém digitar.
+
+1. Na ficha autorizada, **Gerar a senha para digitar**. O quadro aparece quando o inventário diz que a BIOS está sem senha. Se o patchd não sabe, fica recolhido, como *A BIOS
+   está sem senha?*. Se ela já tem senha, ou se é uma máquina virtual, não aparece.
+2. A senha é como `bafe tuka 2749`: quatro sílabas e quatro números, sem os espaços, só com minúsculas. A página diz a tecla e o campo da marca, e qual **não** é: a *Power-On*
+   (na Dell, *System*) pede senha toda vez que o computador liga.
+3. O técnico a digita antes ou depois de formatar. Pode vê-la de novo na ficha enquanto ela não for trocada; não precisa anotar.
+4. O computador volta, e o inventário diz que há senha na BIOS. A senha da ficha entra na guarda como a de hoje (`bios.senha.adotar`), e o servidor já pede a
+   definitiva, de 12 caracteres sorteados. Isso vale mesmo com a rotação automática desligada; daí em diante, quem decide são os parâmetros dela.
+
+| O que pode acontecer | O que a ficha diz, e o que fazer |
+|---|---|
+| Não digitou, ou não salvou ao sair | a BIOS continua sem senha: o quadro segue ali, e a entrega aponta para ele |
+| Digitou outra coisa | a BIOS recusou a troca. O patchd tentou **uma** vez e não insiste, porque a senha errada repetida trava a placa. Entre com a que foi digitada, ponha a da ficha no lugar, e o administrador grava de novo na aba **BIOS** |
+| A troca ficou sem resposta | a senha fica *incerta*, como em qualquer gravação (seção 8) |
+| As trocas automáticas estão paradas | a senha vai para a guarda e espera; ao soltar, a troca segue |
+| A ficha foi cancelada e refeita | a nova usa a **mesma** senha: a BIOS pode já ter recebido a primeira |
+| O registro já tem senha na guarda | a da ficha não passa por cima; a ficha avisa |
+
+**A segurança desta senha.** Ela nasce fechada com a chave de guarda, como todas; não vai para o log, a auditoria, o Telegram nem a folha impressa. É mais fraca do que a definitiva, porque
+é feita para ser lida e digitada: são mais de 13 bilhões de combinações. A placa trava depois de poucos erros, e ela vale até o computador voltar. Quem atende pode vê-la; a definitiva,
+só o administrador, na guarda.
+
+**O que ela aceita e a seção 13 não.** A troca leva a senha de hoje até o computador que voltou, e quem o reconhece é o token do pen drive ou, sem ele, a **série** que o próprio computador diz.
+Um que tivesse um token de registro válido e mentisse a série de outro, com a ficha aberta, receberia esta senha provisória. A guardada de um computador em uso nunca vai assim: trazer aquela continua sendo ato de uma pessoa.
+Com o pen drive feito pelo patchd, vale o token da ficha.
+
+Um erro de digitação não para a troca automática do parque: a troca sai em nome de quem gerou a senha, e não conta como falha do modelo.

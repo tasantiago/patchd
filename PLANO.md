@@ -733,3 +733,4 @@ Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de n
 - [x] ROT7 Desfazer uma mudança da BIOS
 - [x] ROT8 A cópia de emergência leva também as chaves do FileVault dos Macs
 - [x] ROT99 Caça a bugs, testes que faltam, documentos e relatório
+- [x] ROT10 A primeira senha, digitada na bancada: a ficha gera uma fácil, o técnico a põe na BIOS sem senha, e a troca parte dela (pedido de 29/12)

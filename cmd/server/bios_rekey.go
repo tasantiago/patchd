@@ -21,7 +21,7 @@ import (
 // que as fecha.
 
 // escrowPurposes: os propósitos que a chave de guarda fecha, por tipo (store.EscrowKinds). A ordem é a de lá.
-var escrowPurposes = []string{biospw.PurposeEscrow, biospw.PurposeFleet, adminpw.PurposeEscrow, adminpw.PurposeShared, diskkey.PurposeEscrow}
+var escrowPurposes = []string{biospw.PurposeEscrow, biospw.PurposeFleet, adminpw.PurposeEscrow, adminpw.PurposeShared, diskkey.PurposeEscrow, biospw.PurposeEscrow}
 
 // resealer abre com a chave de antes, fecha com a nova e confere que a nova abre o mesmo.
 func resealer(oldPriv, newPriv []byte) (func(string, []byte) ([]byte, error), error) {

@@ -43,6 +43,14 @@ type contratoProvisionamento interface {
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	ProvisionAttempts(ctx context.Context) (map[int64]provision.Attempt, error)
 	MergeMachines(ctx context.Context, source, target, reason string, e AuditEvent) error
+	ProvisionBIOS(ctx context.Context, order int64) (ProvisionBIOS, bool, error)
+	ReusableProvisionBIOS(ctx context.Context, order int64) (ProvisionBIOS, bool, error)
+	CreateProvisionBIOS(ctx context.Context, b ProvisionBIOS, from int64) (ProvisionBIOS, bool, error)
+	OpenProvisionBIOS(ctx context.Context, machineID string) ([]ProvisionBIOS, error)
+	AdoptProvisionBIOS(ctx context.Context, order int64, b BIOSPassword) (BIOSPassword, bool, error)
+	CloseProvisionBIOS(ctx context.Context, order int64, at time.Time) error
+	BIOSPasswords(ctx context.Context, machineID string) ([]BIOSPassword, error)
+	SaveInventory(ctx context.Context, id string, rep protocol.InventoryReport) (bool, error)
 }
 
 func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra func(id string)) {
@@ -474,6 +482,7 @@ func TestProvisionamentoMemoria(t *testing.T) {
 	testarRevisoes(t, st)
 	testarApagarUmaVez(t, st)
 	testarISO(t, st)
+	testarSenhaDaFicha(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -488,6 +497,7 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	testarRevisoes(t, st)
 	testarApagarUmaVez(t, st)
 	testarISO(t, st)
+	testarSenhaDaFicha(t, st)
 	for _, sql := range []string{`UPDATE provision_image_revisions SET by = 'outro'`, `DELETE FROM provision_image_revisions`} {
 		if _, err := pool.Exec(context.Background(), sql); err == nil {
 			t.Errorf("o banco deixou: %s", sql)

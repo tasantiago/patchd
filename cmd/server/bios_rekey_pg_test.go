@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/diskkey"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -76,12 +77,20 @@ func TestTrocaDaChaveDeGuarda(t *testing.T) {
 	ok(err)
 	_, err = st.AddDiskKey(ctx, store.DiskKey{MachineID: id, Escrow: env, EscrowKeyID: kid[0], JobID: 5, MadeAt: velha, CreatedAt: velha})
 	ok(err)
+	// A que o técnico ainda vai digitar, de uma ficha aberta.
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Windows 11", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: velha, UpdatedBy: "ana"})
+	ok(err)
+	ficha, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41200", ImageID: img, ImageName: "Windows 11", Hostname: "PC-041200", CreatedAt: velha, CreatedBy: "ana"}, "")
+	ok(err)
+	digitada, _ := biospw.Seal(pub[0], "ficha:1", "bafetuka2749")
+	_, _, err = st.CreateProvisionBIOS(ctx, store.ProvisionBIOS{OrderID: ficha, Escrow: digitada, EscrowKeyID: kid[0], CreatedAt: velha, CreatedBy: "ana"}, 0)
+	ok(err)
 
 	roda := func(args ...string) (int, string, string) {
 		var o, e bytes.Buffer
 		look := func(k string) (string, bool) { return url, k == "PATCHD_DATABASE_URL" }
 		code := runBios(append([]string{"rekey"}, args...), look, &o, &e)
-		for _, s := range []string{bios, local, disco, "padrao1234", "Senha-de-hoje-9"} {
+		for _, s := range []string{bios, local, disco, "padrao1234", "Senha-de-hoje-9", "bafetuka2749"} {
 			if strings.Contains(o.String()+e.String(), s) {
 				t.Fatal("mostrou uma senha")
 			}
@@ -112,12 +121,16 @@ func TestTrocaDaChaveDeGuarda(t *testing.T) {
 		if k, err := diskkey.Open(priv[i], id, d[0].Escrow); err == nil && k == disco && d[0].EscrowKeyID == kid[i] {
 			n++
 		}
+		b, _, _ := st.ProvisionBIOS(ctx, ficha)
+		if pw, err := biospw.Open(priv[i], "ficha:1", b.Escrow); err == nil && pw == "bafetuka2749" && b.EscrowKeyID == kid[i] {
+			n++
+		}
 		return n
 	}
-	if n := abre(0); n != 5 {
-		t.Fatal("o teste começa com cinco na chave de antes:", n)
+	if n := abre(0); n != 6 {
+		t.Fatal("o teste começa com seis na chave de antes:", n)
 	}
-	if code, o, e := roda("-old-key", arq[0], "-new-key", arq[1]); code != exitOK || !strings.Contains(o, "ensaio: as 5 abrem") || !strings.Contains(e, "1 ficam como estão") || abre(0) != 5 {
+	if code, o, e := roda("-old-key", arq[0], "-new-key", arq[1]); code != exitOK || !strings.Contains(o, "ensaio: as 6 abrem") || !strings.Contains(e, "1 ficam como estão") || abre(0) != 6 {
 		t.Fatalf("o ensaio não grava: %d %s%s", code, o, e)
 	}
 	if code, _, _ := roda("-old-key", arq[0], "-new-key", arq[0], "-apply"); code != exitConfig {
@@ -127,13 +140,13 @@ func TestTrocaDaChaveDeGuarda(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE disk_keys SET escrow = 'x'`); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, e := roda("-old-key", arq[0], "-new-key", arq[1], "-apply"); code != exitRuntime || !strings.Contains(e, "nada foi mudado") || !strings.Contains(e, "FileVault") || abre(0) != 4 {
+	if code, _, e := roda("-old-key", arq[0], "-new-key", arq[1], "-apply"); code != exitRuntime || !strings.Contains(e, "nada foi mudado") || !strings.Contains(e, "FileVault") || abre(0) != 5 {
 		t.Errorf("tudo ou nada: %d %s", code, e)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE disk_keys SET escrow = $1`, env); err != nil {
 		t.Fatal(err)
 	}
-	if code, o, e := roda("-old-key", arq[0], "-new-key", arq[1], "-apply"); code != exitOK || !strings.Contains(o, "5 trocadas") || !strings.Contains(e, "troque também as senhas") || abre(1) != 5 || abre(0) != 0 {
+	if code, o, e := roda("-old-key", arq[0], "-new-key", arq[1], "-apply"); code != exitOK || !strings.Contains(o, "6 trocadas") || !strings.Contains(e, "troque também as senhas") || abre(1) != 6 || abre(0) != 0 {
 		t.Errorf("%d %s%s", code, o, e)
 	}
 	l, _ := st.BIOSPasswords(ctx, outro)

@@ -103,8 +103,17 @@ func (p *Postgres) InheritBIOSPassword(ctx context.Context, b BIOSPassword) (BIO
 		return BIOSPassword{}, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	b, ok, err := insertActiveBIOS(ctx, tx, b)
+	if err != nil || !ok {
+		return BIOSPassword{}, false, err
+	}
+	return b, true, tx.Commit(ctx)
+}
+
+// insertActiveBIOS guarda uma senha que já está na BIOS. false: o computador já tem uma em uso, pendente ou incerta.
+func insertActiveBIOS(ctx context.Context, tx pgx.Tx, b BIOSPassword) (BIOSPassword, bool, error) {
 	var busy bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bios_passwords WHERE machine_id = m.id AND state IN ('ativa', 'pendente', 'incerta'))
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bios_passwords WHERE machine_id = m.id AND state IN ('ativa', 'pendente', 'incerta'))
 		FROM machines m WHERE m.id = $1 AND m.retired_at IS NULL FOR UPDATE`, b.MachineID).Scan(&busy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BIOSPassword{}, false, ErrNoMachine
@@ -117,16 +126,17 @@ func (p *Postgres) InheritBIOSPassword(ctx context.Context, b BIOSPassword) (BIO
 		INSERT INTO bios_passwords (machine_id, state, escrow, escrow_key_id, created_at, created_by, updated_at, result)
 		VALUES ($1, $2, $3, $4, $5, $6, $5, $7) RETURNING id`,
 		b.MachineID, b.State, b.Escrow, b.EscrowKeyID, b.CreatedAt, b.CreatedBy, b.Result).Scan(&b.ID)
-	if err != nil {
-		return BIOSPassword{}, false, err
-	}
-	return b, true, tx.Commit(ctx)
+	return b, err == nil, err
 }
 
 // InheritBIOSPassword na memória.
 func (m *Memory) InheritBIOSPassword(_ context.Context, b BIOSPassword) (BIOSPassword, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.insertActiveBIOS(b)
+}
+
+func (m *Memory) insertActiveBIOS(b BIOSPassword) (BIOSPassword, bool, error) {
 	if mm := m.machines[b.MachineID]; mm == nil || !mm.retiredAt.IsZero() {
 		return BIOSPassword{}, false, ErrNoMachine
 	}

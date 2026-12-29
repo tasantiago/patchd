@@ -471,11 +471,13 @@ e Lenovo de linha corporativa):
 1. **Antes de formatar.** Se o computador não inicia por pen drive, o passo *Formatar* avisa e oferece **Liberar o pen drive na BIOS**. Peça antes de ir até ele: o agente grava no
    próximo contato, e vale quando reiniciar.
 2. **Na hora.** Não acha a tecla? Se o Windows ainda liga, segure Shift e clique em Reiniciar, na tela de entrada; ou [peça que ele pare na tela da BIOS](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla).
-3. **Na entrega.** O item **BIOS** confere: a senha está na guarda, o pen drive voltou a ser bloqueado, o computador liga pela rede e volta a ligar depois de faltar luz. **Aplicar o padrão** acerta o que
+3. **Está sem senha?** Na ficha autorizada, **Gerar a senha para digitar**: uma senha fácil, com a tecla e o campo daquela marca. O técnico a põe na BIOS, antes ou depois de formatar, e o
+   patchd a [troca sozinho pela definitiva](bios-senha.md#15-a-primeira-senha-digitada-na-bancada) quando o computador volta.
+4. **Na entrega.** O item **BIOS** confere: a senha está na guarda, o pen drive voltou a ser bloqueado, o computador liga pela rede e volta a ligar depois de faltar luz. **Aplicar o padrão** acerta o que
    faltar de uma vez, e traz a [senha que ficou no registro de antes](bios-senha.md#13-o-computador-formatado).
-4. **A versão.** Se a casa exige uma [mínima](bios-versoes.md) daquele modelo, a entrega diz se ele está abaixo.
+5. **A versão.** Se a casa exige uma [mínima](bios-versoes.md) daquele modelo, a entrega diz se ele está abaixo.
 
-Só o administrador muda a BIOS; quem atende vê o aviso. Uma casa sem a chave de guarda não é cobrada da senha.
+Só o administrador muda a BIOS; quem atende vê o aviso, e a senha para digitar. Uma casa sem a chave de guarda não é cobrada da senha.
 
 ## 7. O histórico de formatações
 

@@ -387,6 +387,7 @@ type reportView struct {
 type reportItem struct {
 	Label, Result, Class, Text, Href, Link string
 	Post                                   string // o botão que resolve aqui mesmo, em vez do atalho
+	Both                                   bool   // com Post: o atalho também, para o que o botão não resolve
 }
 
 // deliveryForm: os campos da entrega que não são da ficha.
@@ -478,6 +479,16 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 			x.Href, x.Link = reportFix(i.Label, o.NewMachineID, v.Admin)
 			if i.Label == "BIOS" && v.Admin && v.CanBIOS {
 				x.Post = provisionPath(o.ID) + "/bios"
+			}
+			if i.Label == "BIOS" {
+				pw, err := a.orderPasswordView(ctx, o)
+				if err != nil {
+					a.internalError(w, r, "ler a senha da ficha", err)
+					return
+				}
+				if pw != nil && !pw.Maybe && pw.Button != "" && pw.Class == "atencao" {
+					x.Href, x.Link, x.Both = provisionPath(o.ID)+"#senha-bios", "Senha da BIOS", true
+				}
 			}
 		}
 		v.Open = append(v.Open, x)
@@ -623,7 +634,7 @@ func init() {
 <div class="pv-duas"><div class="pv-principal-col">
 <div class="card{{if not .Delivered}} pv-agora{{if .Pending}} pv-atencao{{end}}{{end}}" id="conferencia">{{if not .Delivered}}<p class="pv-vez so-tela">{{if .Pending}}Antes de entregar{{else}}Pode entregar{{end}}</p>{{end}}<div class="pv-titulo"><h2>{{if .Pending}}{{.Pending}} {{if eq .Pending 1}}item não está conforme{{else}}itens não estão conformes{{end}}{{else}}Tudo conforme{{end}}</h2></div>
 {{if .Pending}}<p class="muted">{{if .Delivered}}Foi entregue assim, e a pessoa que entregou sabia.{{else}}Resolva antes de entregar, ou registre que a entrega sai assim mesmo.{{end}}</p>{{end}}
-{{if .Open}}<ul class="pv-checks pv-falta">{{range .Open}}<li class="n-{{if .Class}}{{.Class}}{{else}}nada{{end}}">{{template "pv-nivel" "atencao"}}<span><b>{{.Label}}</b> <span class="nivel-pill {{.Class}}">{{.Result}}</span>{{if .Text}}<span class="pv-texto">{{.Text}}</span>{{end}}</span>{{if .Post}}<form class="so-tela" method="post" action="{{.Post}}"><input type="hidden" name="acao" value="padrao"><button class="sec" type="submit">Aplicar o padrão</button></form>{{else if .Href}}<a class="btn sec so-tela" href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>{{end}}
+{{if .Open}}<ul class="pv-checks pv-falta">{{range .Open}}<li class="n-{{if .Class}}{{.Class}}{{else}}nada{{end}}">{{template "pv-nivel" "atencao"}}<span><b>{{.Label}}</b> <span class="nivel-pill {{.Class}}">{{.Result}}</span>{{if .Text}}<span class="pv-texto">{{.Text}}</span>{{end}}</span><div class="so-tela pv-acertar">{{if .Post}}<form method="post" action="{{.Post}}"><input type="hidden" name="acao" value="padrao"><button class="sec" type="submit">Aplicar o padrão</button></form>{{end}}{{if and .Href (or .Both (not .Post))}}<a class="btn sec" href="{{.Href}}">{{.Link}}</a>{{end}}</div></li>{{end}}</ul>{{end}}
 {{if .Good}}<h3 class="pv-conformes">{{len .Good}} {{if eq (len .Good) 1}}conforme{{else}}conformes{{end}}</h3><ul class="pv-checks pv-bons">{{range .Good}}<li>{{template "pv-nivel" "ok"}}<span><b>{{.Label}}</b> {{if .Text}}{{.Text}}{{end}}</span></li>{{end}}</ul>{{end}}</div>
 {{if .Done}}<div class="card{{if and .Steps .CanTick}} so-papel{{end}}"><h2>Roteiro da casa</h2><dl class="dados">{{range .Done}}<dt>{{.Step}}</dt><dd>{{.Who}}</dd>{{end}}</dl></div>{{end}}
 {{if and .Steps .CanTick}}<div class="so-tela">{{template "prov-roteiro" .}}</div>{{end}}
