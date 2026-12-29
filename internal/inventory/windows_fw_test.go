@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -27,6 +28,10 @@ func TestWindowsFirmwareInfo(t *testing.T) {
 			TPM: map[string]any{"SpecVersion": "2.0, 0, 1.59"}, Interface: "hp",
 			Passwords: []map[string]any{{"Name": "Setup Password", "IsSet": int32(1)}, {"Name": "Power-On Password", "IsSet": int32(0)}}},
 			&protocol.Firmware{Mode: "uefi", SecureBoot: &sim, TPM: "2.0", Interface: "hp", AdminPassword: &sim, PowerOnPassword: &nao}},
+		{"certificados novos: o erro antigo não conta", wmiFirmware{FirmwareType: 2, SecureBoot: &sim, CertStatus: "Updated", CertError: 5}, &protocol.Firmware{Mode: "uefi", SecureBoot: &sim, SecureBootCerts: "2023"}},
+		{"certificados que não entraram", wmiFirmware{FirmwareType: 2, SecureBoot: &sim, CertStatus: "InProgress", CertError: 0x80070013},
+			&protocol.Firmware{Mode: "uefi", SecureBoot: &sim, SecureBootCerts: "andamento", SecureBootCertsError: "0x80070013"}},
+		{"Windows sem a chave dos certificados", wmiFirmware{FirmwareType: 2, SecureBoot: &nao, CertError: 1}, &protocol.Firmware{Mode: "uefi", SecureBoot: &nao}},
 		{"Dell sem senha", wmiFirmware{FirmwareType: 2, SecureBoot: &nao, Interface: "dell",
 			Passwords: []map[string]any{{"NameId": "Admin", "IsPasswordSet": uint32(0)}, {"NameId": "System", "IsPasswordSet": uint32(0)}}},
 			&protocol.Firmware{Mode: "uefi", SecureBoot: &nao, Interface: "dell", AdminPassword: &nao, PowerOnPassword: &nao}},
@@ -74,5 +79,5 @@ func txt(f *protocol.Firmware) string {
 		return "n"
 	}
 	return f.Mode + "|" + b(f.SecureBoot) + "|" + f.TPM + "|" + f.Interface + "|" + b(f.AdminPassword) + "|" + b(f.PowerOnPassword) +
-		"|" + b(f.SureAdmin)
+		"|" + b(f.SureAdmin) + strings.TrimSuffix("|"+f.SecureBootCerts+f.SecureBootCertsError, "|")
 }
