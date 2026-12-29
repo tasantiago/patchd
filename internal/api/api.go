@@ -302,6 +302,10 @@ type Store interface {
 	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
 	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
 	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
+	// As versões da BIOS (docs/bios-versoes.md).
+	BIOSMinimums(ctx context.Context) ([]store.BIOSMinimum, error)
+	SetBIOSMinimum(ctx context.Context, m store.BIOSMinimum) error
+	DeleteBIOSMinimum(ctx context.Context, model string) (bool, error)
 	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
 	PinnedNotes(ctx context.Context) ([]store.MachineNote, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
@@ -933,12 +937,15 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/revelar", a.sameOrigin(a.adminAction(a.revealBIOSAction)))   // Aula 21.4
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/gravar", a.sameOrigin(a.adminAction(a.writeBIOSAction)))     // Aula 21.5
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/resolver", a.sameOrigin(a.adminAction(a.resolveBIOSAction))) // Aula 21.5
-	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                               // docs/bios-config.md, seção 9
-	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction)))                              // idem
-	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                                // docs/bios-senha.md, seção 12
-	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                               // idem
-	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction)))              // docs/bios-config.md, seção 11
-	mux.Handle("POST /painel/maquinas/{id}/bios/configurar", a.sameOrigin(a.adminAction(a.configureBIOSAction)))      // docs/bios-config.md
+	mux.Handle("GET /painel/bios/versoes", a.panelPage(a.biosVersionPage))                                            // docs/bios-versoes.md
+	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
+	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
+	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                          // docs/bios-config.md, seção 9
+	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction)))                         // idem
+	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                           // docs/bios-senha.md, seção 12
+	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                          // idem
+	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction)))         // docs/bios-config.md, seção 11
+	mux.Handle("POST /painel/maquinas/{id}/bios/configurar", a.sameOrigin(a.adminAction(a.configureBIOSAction))) // docs/bios-config.md
 	// Configuração (Aula 15.2): só admin, inclusive para ver.
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))
 	mux.Handle("GET /painel/configuracao/auditoria.csv", a.adminAction(a.auditCSV))

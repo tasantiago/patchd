@@ -73,6 +73,7 @@ type biosSummaryRow struct {
 	Standard                 string // "conforme o padrão", "fora do padrão" ou "" (fora do padrão da BIOS)
 	StdLevel                 string
 	Detail                   string // o que a BIOS escreve, para quem precisar
+	Href                     string // onde ver mais
 }
 
 type biosConfigJob struct {
@@ -109,6 +110,11 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 		summary, err := a.biosSummary(ctx, id, fw)
 		if err != nil {
 			return nil, err
+		}
+		if v, ok, err := a.biosVersionSummary(ctx, id); err != nil {
+			return nil, err
+		} else if ok {
+			summary = append(summary, v)
 		}
 		c.Summary = summary
 	}
