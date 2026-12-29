@@ -18,8 +18,8 @@ import (
 // e nenhum disco é tocado.
 
 const (
-	previewToken    = "patchd_enr_SIMULACAO"
-	previewPassword = "SENHA-SORTEADA"
+	previewToken    = "patchd_enr_SIMULACAO" // #nosec G101 -- de mentira, só para a simulação
+	previewPassword = "SENHA-SORTEADA"       // #nosec G101 -- de mentira, só para a simulação
 )
 
 type previewStep struct{ What, Detail string }

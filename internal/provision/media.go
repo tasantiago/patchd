@@ -77,11 +77,10 @@ func ReadMedia(s string) (m Media, err error) {
 			// O detalhe de uma, colado depois da lista, completa a que já está nela.
 			at := slices.IndexFunc(m.Images, func(x MediaImage) bool { return x.Index == n })
 			if at < 0 {
-				at, m.Images = len(m.Images), append(m.Images, MediaImage{Index: n})
+				m.Images = append(m.Images, MediaImage{Index: n})
 			} else {
 				x := m.Images[at]
 				m.Images = append(slices.Delete(m.Images, at, at+1), x)
-				at = len(m.Images) - 1
 			}
 			continue
 		}

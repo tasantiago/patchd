@@ -29,8 +29,13 @@ func TestUmDeCadaModeloAntesDosOutros(t *testing.T) {
 		t.Error("o que não chegou a ir devolve a vez")
 	}
 	g, _ = Judge(varias(1, "HP A", Good, time.Hour), nil, 50, agora)
-	if g.Take("HP A") != "" || g.Take("HP A") != "" || g.Left() != 47 {
-		t.Error("depois do primeiro certo, vão os outros", g.Left())
+	for range 2 {
+		if g.Take("HP A") != "" {
+			t.Error("depois do primeiro certo, vão os outros")
+		}
+	}
+	if g.Left() != 47 {
+		t.Error("os que foram contam no limite do dia:", g.Left())
 	}
 }
 
