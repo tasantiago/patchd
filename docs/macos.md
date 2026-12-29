@@ -19,8 +19,8 @@ O patchd cuida dos Macs só com o agente dele. Não é preciso conta na Apple, p
 O pacote não é assinado na Apple, porque isso exige uma conta paga de desenvolvedor. O macOS não abre com dois cliques o que veio
 da internet sem essa assinatura; pelo Terminal, instala.
 
-O macOS avisa que um item em segundo plano foi adicionado: é o agente. Quem o desligar em Ajustes do Sistema › Geral › Itens de
-Início de Sessão e Extensões tira o Mac do patchd.
+O macOS avisa que um item em segundo plano foi adicionado: é o agente. Depois do registro, avisa de mais um: a [recuperação](recuperacao.md), que o põe de volta se alguém o parar ou apagar. Quem
+desligar o agente em Ajustes do Sistema › Geral › Itens de Início de Sessão e Extensões tira o Mac do patchd: disso a recuperação não cuida.
 
 **Confira no painel** se o Mac apareceu no Inventário. Sem rede na hora, ou com o token vencido, o Instalador diz que deu certo,
 porque o agente ficou instalado; o Mac entra sozinho quando alcançar o servidor, ou em até 5 minutos depois que alguém

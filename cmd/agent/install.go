@@ -173,7 +173,10 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 // não registra de novo e nem precisa do token: o boot seguinte, que roda o mesmo script,
 // não pode virar outro registro (e outro alerta de "reenrollment" no servidor).
 func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Writer, agentVersion string) (credential.Credential, int) {
-	c, err := credential.Load(cfg.DataDir)
+	c, damaged, err := credential.Recover(cfg.DataDir)
+	if damaged {
+		fmt.Fprintf(stdout, "registro: a credencial estava estragada (agora %s); registrando de novo\n", credential.DamagedFile)
+	}
 	switch {
 	case err == nil:
 		if cfg.ServerURL != "" && !c.Matches(cfg.ServerURL) {

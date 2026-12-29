@@ -1,6 +1,7 @@
 package credential
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -64,5 +65,37 @@ func TestSegredoRegravadoSemSobras(t *testing.T) {
 	}
 	if s := sobras(); len(s) != 0 {
 		t.Fatalf("sobrou temporário depois da falha: %v", s)
+	}
+}
+
+// A credencial estragada sai do caminho, com outro nome; a que não deu para ler, não.
+func TestCredencialEstragada(t *testing.T) {
+	for nome, conteudo := range map[string]string{"zeros": "\x00\x00\x00\x00", "vazia": "", "pela metade": `{"machine_id":"m1","cred`, "sem a chave": `{"machine_id":"m1"}`} {
+		dir := t.TempDir()
+		if err := os.WriteFile(Path(dir), []byte(conteudo), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := Load(dir); !errors.Is(err, ErrDamaged) || c != (Credential{}) {
+			t.Errorf("%s: %+v %v", nome, c, err)
+		}
+		if _, saiu, err := Recover(dir); !saiu || !errors.Is(err, ErrNotEnrolled) {
+			t.Errorf("%s: %t %v", nome, saiu, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, DamagedFile)); err != nil || string(b) != conteudo {
+			t.Errorf("%s: o arquivo não foi guardado: %v", nome, err)
+		}
+		if _, saiu, err := Recover(dir); saiu || !errors.Is(err, ErrNotEnrolled) {
+			t.Errorf("%s, de novo: %t %v", nome, saiu, err)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(Path(dir), 0o700); err != nil { // ler uma pasta falha, e não é um arquivo estragado
+		t.Fatal(err)
+	}
+	if _, saiu, err := Recover(dir); saiu || err == nil || errors.Is(err, ErrNotEnrolled) {
+		t.Errorf("a que não deu para ler: %t %v", saiu, err)
+	}
+	if !Secret(DamagedFile) {
+		t.Error("ela ainda pode ter a chave dentro: continua um segredo")
 	}
 }

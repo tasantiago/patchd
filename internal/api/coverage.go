@@ -47,6 +47,8 @@ const (
 	covExtra   = "fora-da-lista"
 	covExempt  = "dispensados"
 	covCentral = "sem-central"
+	// covRecovery: onde o agente parou, e como voltou (recovery.go).
+	covRecovery = "recuperacao"
 )
 
 // coverageKeep: por quanto tempo a conferência serve aos números da página inicial, do robô e da página do computador.
@@ -59,6 +61,8 @@ type coverageState struct {
 	HasList bool
 	Exempt  []store.CoverageExemption
 	Central []store.CentralGone // com o agente, e sem o arquivo da Central
+	// Recovery: as vezes em que o agente parou, no último mês.
+	Recovery []store.Recovery
 }
 
 type coverageCache struct {
@@ -229,6 +233,9 @@ func (a *api) coverageNow(ctx context.Context) (st coverageState, err error) {
 	if st.Central, err = a.store.CentralsGone(ctx); err != nil {
 		return st, fmt.Errorf("computadores sem a Central: %w", err)
 	}
+	if st.Recovery, err = a.store.Recoveries(ctx, store.RecoveryFilter{Since: a.now().AddDate(0, 0, -recoveryDays)}); err != nil {
+		return st, fmt.Errorf("recuperações do agente: %w", err)
+	}
 	names := make([]string, len(st.Exempt))
 	for i, e := range st.Exempt {
 		names[i] = e.Name
@@ -289,6 +296,9 @@ func (a *api) coverageSignals(ctx context.Context, admin bool) (out []dashboardS
 	}
 	if n := len(st.Stalled); n > 0 {
 		out = append(out, dashboardSignal{Label: "Agente sem contato", Detail: "Sem resposta há pelo menos 24 h. Outra fonte detectou atividade depois do último contato.", N: n, Href: coveragePath + "?ver=" + covStalled, Color: "atencao"})
+	}
+	if _, n, _ := a.recoveryRows(st.Recovery, a.now()); n > 0 {
+		out = append(out, dashboardSignal{Label: "O agente para e precisa de alguém", Detail: "A recuperação tentou e não conseguiu, ou ele para a toda hora.", N: n, Href: coveragePath + "?ver=" + covRecovery + "#recuperacao", Color: "erro"})
 	}
 	if n := len(st.Central); n > 0 {
 		out = append(out, dashboardSignal{Label: "A Central sumiu do computador", Detail: "Em geral foi o antivírus, com um alarme falso.", N: n, Href: coveragePath + "?ver=" + covCentral, Color: "erro"})
@@ -402,6 +412,9 @@ type coverageView struct {
 	Exemptions                             []exemptRow
 	Central                                []coverageRow
 	NCentral                               int
+	Recovery                               []recoveryRow
+	NRecovery, RecoveryNeeds               int
+	RecoveryOff                            bool
 	MaxReason                              int
 	List                                   *coverageListView
 	NoSources                              bool // nenhuma fonte e nenhuma lista: não há com que conferir
@@ -429,7 +442,7 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 	q := r.URL.Query()
 	v := coverageView{pageBase: a.base(r, "Sem o agente", "inventario"), Q: texto.Clip(strings.TrimSpace(q.Get("q")), maxSearchLen), MaxMB: coverage.MaxBytes >> 20, MaxReason: maxExemptReason}
 	v.Sub, v.Error = "sem-agente", problem
-	if s := q.Get("ver"); slices.Contains([]string{covStalled, covMissing, covQuiet, covUnused, covExtra, covExempt, covCentral}, s) {
+	if s := q.Get("ver"); slices.Contains([]string{covStalled, covMissing, covQuiet, covUnused, covExtra, covExempt, covCentral, covRecovery}, s) {
 		v.See = s
 	}
 	switch q.Get("lista") {
@@ -466,6 +479,24 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 	}
 	if v.NCentral > 0 {
 		v.KPIs = append(v.KPIs, coverageKPI{Label: "Sem a Central", Value: fmt.Sprint(v.NCentral), Sub: "o arquivo sumiu; em geral foi o antivírus", Href: href(covCentral), Class: "v-vermelho", Active: v.See == covCentral})
+	}
+	recovered, needs, ours := a.recoveryRows(rep.Recovery, now)
+	if v.RecoveryNeeds, v.RecoveryOff = needs, a.noRecovery(); len(recovered) > 0 || v.See == covRecovery {
+		class := "v-verde"
+		if needs > 0 {
+			class = "v-vermelho"
+		}
+		v.KPIs = append(v.KPIs, coverageKPI{Label: "Agente que parou", Value: fmt.Sprint(len(recovered)), Sub: fmt.Sprintf("vezes em %d dias: voltou sozinho em %d computador(es), e %d precisa(m) de alguém", recoveryDays, ours, needs),
+			Href: href(covRecovery), Class: class, Active: v.See == covRecovery})
+	}
+	if v.See == covRecovery || v.See == "" && needs > 0 {
+		if v.See == "" {
+			recovered = recovered[:needs] // sem filtro, só o que pede alguém
+		}
+		recovered = filterRecoveries(recovered, v.Q)
+		v.NRecovery = len(recovered)
+		v.Found += v.NRecovery
+		v.Recovery = recovered[:min(v.NRecovery, coverageRows)]
 	}
 	for _, x := range []struct {
 		see string
@@ -571,6 +602,15 @@ func (a *api) coverageRowsOf(rep coverageState, now time.Time, admin bool) map[s
 	return out
 }
 
+func filterRecoveries(rows []recoveryRow, q string) []recoveryRow {
+	if q = strings.ToLower(q); q == "" {
+		return rows
+	}
+	return slices.DeleteFunc(slices.Clone(rows), func(x recoveryRow) bool {
+		return !strings.Contains(strings.ToLower(x.Name+" "+x.Version+" "+x.What+" "+x.Why+" "+x.State), q)
+	})
+}
+
 func filterCoverage(rows []coverageRow, q, signal string) []coverageRow {
 	if q = strings.ToLower(q); q == "" && signal == "" {
 		return rows
@@ -605,6 +645,12 @@ func (a *api) coverageCSV(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, x := range filterCoverage(rows[l.see], search, stalledFilter(q)) {
 			out = append(out, []string{x.Name, l.label, strings.Trim(x.System, "—"), strings.Trim(x.IP, "—"), strings.Join(x.Signs, "; "), x.Seen, x.Used})
+		}
+	}
+	if see == "" || see == covRecovery {
+		l, _, _ := a.recoveryRows(rep.Recovery, now)
+		for _, x := range filterRecoveries(l, search) {
+			out = append(out, []string{x.Name, "o agente parou", "", "", strings.Trim(x.At+": "+x.What+". "+x.Why, ". ") + ". " + x.State, "", ""})
 		}
 	}
 	a.sendCSV(w, r, "patchd-sem-agente-"+now.UTC().Format("20060102-1504")+".csv", len(out), func(b *bytes.Buffer) error {
@@ -732,6 +778,16 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 {{if eq .See "parados"}}<select name="sinal" aria-label="Atividade após o último contato"><option value="">Todos os sinais ({{.NStalled}})</option>
 {{range .Groups}}<option value="{{.Key}}"{{if eq $.Signal .Key}} selected{{end}}>{{.Label}} ({{index $.GroupCounts .Key}})</option>{{end}}</select>{{end}}
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, sistema, IP ou quem viu" aria-label="buscar"><button type="submit">Buscar</button>{{if or .Q .See}} <a class="btn" href="/painel/inventario/sem-agente">Limpar</a>{{end}} <button class="sec" type="submit" formaction="/painel/inventario/sem-agente.csv">CSV</button></form>
+{{if or (eq .See "recuperacao") .Recovery}}<div class="card" id="recuperacao"><div class="card-cab"><h2>Agente que parou</h2><span class="muted">{{.NRecovery}}{{if gt .NRecovery (len .Recovery)}} · Exibindo {{len .Recovery}}. O CSV inclui todos.{{end}}</span></div>
+{{if .RecoveryOff}}<p class="aviso atencao">A recuperação automática está desligada em Configuração › Parâmetros: o agente que parar fica parado.</p>{{end}}
+<p>Quando o agente é parado, desativado ou apagado, a recuperação do próprio computador o põe de volta em poucos minutos. Aparece com destaque onde ela não conseguiu, e onde ele para 3 vezes ou mais em 7 dias.</p>
+<details><summary>O que fazer quando ele não volta</summary><ol>
+<li><b>O programa sumiu.</b> Em geral é o antivírus. Na console dele, veja a detecção e o SHA-256, e compare com o publicado. Se for igual, a exceção é da equipe de segurança; se for diferente, não é o nosso: isole o computador.</li>
+<li><b>Para a toda hora.</b> Veja o motivo na linha: uma ferramenta de limpeza, ou alguém com administrador local. Se é de propósito, use <code>patchd-agent service pause 8h</code> no computador, e ele fica parado até lá.</li>
+<li><b>A versão nova não ficou de pé.</b> Ele voltou para a anterior. Não publique essa versão para mais gente.</li>
+<li><b>Não sobrou nada no computador.</b> Instale por cima, com o mesmo instalador: a identidade fica.</li></ol></details>
+{{if .Recovery}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Quando</th><th>O que houve</th><th>Como está</th><th>Em 7 dias</th></tr></thead><tbody>{{range .Recovery}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.Version}}</small></td><td class="nowrap">{{.At}}</td><td class="col-texto">{{.What}}{{with .Why}}<br><small class="muted">{{.}}</small>{{end}}</td><td><span class="job {{.Class}}">{{.State}}</span></td><td>{{if .Times}}{{.Times}} vez(es){{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">{{if .Q}}Nenhum com essa busca.{{else}}Nenhum agente parou nos últimos 30 dias.{{end}}</p>{{end}}</div>{{end}}
 {{if or (eq .See "sem-central") (and (eq .See "") .Central)}}<div class="card" id="sem-central"><div class="card-cab"><h2>Com o agente, e sem a Central</h2><span class="muted">{{.NCentral}}</span></div>
 <p>O agente pôs a Central no computador, e o arquivo sumiu. Só um administrador ou o antivírus conseguem apagá-lo. Se foram muitos de uma vez, logo depois de uma versão nova, é quase certo que seja um <b>alarme falso</b>: não publique para mais gente.</p>
 <ol><li>Na console do antivírus, veja o nome da detecção e o SHA-256 do arquivo que ele segurou.</li><li>Compare com o do <code>patchd-app.exe</code> publicado (no fim do <code>deploy/agente.sh</code>, ou em <code>dist/SHA256SUMS</code>). Se for diferente, não é o nosso: isole o computador, na aba Segurança dele, e trate como incidente.</li><li>Se for igual, a exceção é da equipe de segurança. Feita, o agente põe a Central de volta sozinho, em até um dia; para já, abra o instalador por cima.</li></ol>

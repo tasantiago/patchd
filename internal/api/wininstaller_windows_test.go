@@ -150,6 +150,51 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 
 	foi("instalado de novo")
 
+	// O instalar.cmd da GPO (docs/recuperacao.md): não abre o instalador onde o agente está inteiro, e conserta onde sumiram o programa e o serviço.
+	gpo := filepath.Join(t.TempDir(), "instalar.cmd")
+	partida := func() (abriu bool) {
+		t.Helper()
+		if err := os.WriteFile(gpo, []byte(strings.ReplaceAll(descoberta.StartupScript(instalador), "\n", "\r\n")+" /l*v \""+registro+"\"\r\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(registro)
+		if out, err := exec.CommandContext(t.Context(), "cmd.exe", "/c", gpo).CombinedOutput(); err != nil {
+			t.Errorf("o instalar.cmd: %v: %s\n%s", err, out, doWindows())
+		}
+		_, err := os.Stat(registro)
+		return err == nil
+	}
+	if partida() {
+		t.Error("com o agente inteiro, a GPO abriu o instalador")
+	}
+	if p := processo(); p != era {
+		t.Errorf("a GPO mexeu no serviço: %q virou %q", era, p)
+	}
+	for _, c := range [][]string{{"stop", "patchd-recovery"}, {"delete", "patchd-recovery"}, {"stop", "patchd-agent"}, {"delete", "patchd-agent"}} {
+		out, err := exec.CommandContext(t.Context(), "sc.exe", c...).CombinedOutput()
+		t.Logf("sc %v: %v %s", c, err, bytes.TrimSpace(out))
+	}
+	for fim := time.Now().Add(time.Minute); ; time.Sleep(time.Second) {
+		err1, err2 := os.RemoveAll(filepath.Join(filepath.Dir(instalado), "recuperacao")), os.Remove(instalado)
+		out, _ := exec.CommandContext(t.Context(), "sc.exe", "query", "patchd-agent").CombinedOutput()
+		if _, err := os.Lstat(instalado); err != nil && strings.Contains(string(out), "1060") {
+			break
+		}
+		if time.Now().After(fim) {
+			t.Fatalf("não deu para tirar o agente: %v %v %s", err1, err2, out)
+		}
+	}
+	if !partida() {
+		t.Error("sem o programa e sem o serviço, a GPO não abriu o instalador")
+	}
+	if b, err := os.ReadFile(instalado); err != nil || !bytes.Equal(b, exe) || processo() == "" || processo() == "PID : 0" {
+		t.Errorf("a GPO não consertou: %v %q\n%s", err, processo(), doWindows())
+	}
+	if ms, _ := st.Machines(t.Context()); len(ms) != len(antes)+1 {
+		t.Errorf("o conserto registrou outro computador: %d", len(ms))
+	}
+	foi("consertado pela GPO")
+
 	// A instalação automática da Descoberta leva o mesmo arquivo pela entrada do comando. O que o WinRM faria aqui é o cmd.
 	limpa()
 	daEstacao := func(cmd string, entrada []byte) int {

@@ -64,6 +64,12 @@ func newKeeper(cfg agentConfig, args []string, logger *slog.Logger, every time.D
 
 // recoveryStep olha uma vez, conserta se for o caso, e conta ao servidor o que ele ainda não sabe.
 func recoveryStep(ctx context.Context, k *recovery.Keeper, cfg agentConfig, logger *slog.Logger) error {
+	if identityLost(cfg.DataDir) { // o agente sai na hora, com qualquer versão: pô-lo de volta não adianta, e a culpa não é da versão nova
+		lostOnce.Do(func() {
+			logger.Warn("este computador não tem mais a credencial, e só o instalador a traz de volta (docs/recuperacao.md)", "data_dir", cfg.DataDir)
+		})
+		return nil
+	}
 	news, err := k.Step(ctx)
 	if err != nil {
 		return err
@@ -76,6 +82,14 @@ func recoveryStep(ctx context.Context, k *recovery.Keeper, cfg agentConfig, logg
 		return nil
 	}
 	return k.Told(news)
+}
+
+var lostOnce sync.Once // no Windows ela olha a cada minuto, e o log não precisa disso
+
+// identityLost: não há credencial que sirva, nem registro à espera.
+func identityLost(dir string) bool {
+	_, err := credential.Load(dir)
+	return (errors.Is(err, credential.ErrNotEnrolled) || errors.Is(err, credential.ErrDamaged)) && !waitingToEnroll(dir)
 }
 
 func sendRecovery(ctx context.Context, cfg agentConfig, news []protocol.RecoveryIncident, logger *slog.Logger) error {

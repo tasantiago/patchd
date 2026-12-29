@@ -45,7 +45,7 @@ const (
 // Os tipos, para o filtro.
 var timelineKinds = []struct{ ID, Label, Icon string }{
 	{"programas", "Programas", "📦"}, {"tarefas", "Tarefas", "⚙️"}, {"reinicios", "Reinícios", "🔄"}, {"seguranca", "Segurança", "🛡"},
-	{"desempenho", "Desempenho", "📈"}, {"ajuda", "Pedidos de ajuda", "🙋"}, {"notas", "Anotações", "📝"}, {"formatacoes", "Formatações", "💽"}, {"bios", "BIOS", "🔧"},
+	{"desempenho", "Desempenho", "📈"}, {"ajuda", "Pedidos de ajuda", "🙋"}, {"notas", "Anotações", "📝"}, {"formatacoes", "Formatações", "💽"}, {"bios", "BIOS", "🔧"}, {"agente", "O agente", "🩺"},
 }
 
 type timelineItem struct {
@@ -497,6 +497,11 @@ func (a *api) timelineSince(ctx context.Context, id string, support bool, since 
 		return nil, err
 	}
 	out = append(out, fw...)
+	stopped, err := a.timelineRecovery(ctx, id, since)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, stopped...)
 	pe, err := a.store.PostureEvents(ctx, store.PostureEventFilter{MachineID: id, Since: since, Limit: 200})
 	if err != nil {
 		return nil, err

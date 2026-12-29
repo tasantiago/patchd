@@ -180,6 +180,7 @@ type fleetSummary struct {
 	Stalled, Agentless     int // sem contato com sinal posterior, e sem o agente (coverage.go)
 	BySignal               map[string]int
 	NoCentral              int // o arquivo da Central sumiu
+	Recovery               int // o agente parou e precisa de alguém
 	Forbidden              int
 	Missing                int        // casos de desaparecimento abertos
 	Down                   systemsOut // sistemas da instituição fora do ar
@@ -243,6 +244,7 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		return s, err
 	}
 	s.Stalled, s.Agentless, s.NoCentral = len(cov.Stalled), cov.Absent(), len(cov.Central)
+	_, s.Recovery, _ = a.recoveryRows(cov.Recovery, a.now())
 	s.BySignal = make(map[string]int)
 	for _, m := range cov.Stalled {
 		g, _ := stalledTriage(m.Signs)
@@ -368,6 +370,7 @@ func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
 	alert("⛔", s.Forbidden, "com programa não autorizado")
 	alert("📈", s.PerfOpen, telegram.Plain(plural(s.PerfOpen, "alerta de desempenho", "alertas de desempenho")))
 	alert("🔎", s.Sources, link("/painel/patch?aba=geral", "com erro na busca de patches"))
+	alert("🩺", s.Recovery, link(coveragePath+"?ver="+covRecovery+"#recuperacao", "com o agente que para e precisa de alguém"))
 	alert("🛡", s.NoCentral, link(coveragePath+"?ver="+covCentral+"#sem-central", "sem a Central de software"))
 	registration := telegram.HTML("com registro recusado")
 	if admin {

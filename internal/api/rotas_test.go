@@ -144,6 +144,7 @@ var constantes = map[string]string{
 	"ShieldPath":             protocol.ShieldPath,
 	"ScreenPath":             protocol.ScreenPath,
 	"DiskKeyPath":            protocol.DiskKeyPath,
+	"RecoveryPath":           protocol.RecoveryPath,
 }
 
 func avaliaCaminho(t *testing.T, e ast.Expr) string {

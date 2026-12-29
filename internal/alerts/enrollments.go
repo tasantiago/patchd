@@ -12,7 +12,7 @@ import (
 )
 
 // KindEnroll: os computadores que tentam se registrar com um token que não vale mais, o token de um instalador em uso que está para vencer
-// (docs/registros-recusados.md) e a Central que sumiu de vários computadores de uma vez (docs/antivirus.md). No canal, quem manda é o robô, com o
+// (docs/registros-recusados.md), a Central que sumiu de vários computadores de uma vez (docs/antivirus.md) e o agente que para e não volta (docs/recuperacao.md). No canal, quem manda é o robô, com o
 // botão que renova o token.
 const KindEnroll = "registros"
 
@@ -35,6 +35,7 @@ type EnrollStore interface {
 	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	CentralsGone(ctx context.Context) ([]store.CentralGone, error)
+	Recoveries(ctx context.Context, f store.RecoveryFilter) ([]store.Recovery, error)
 }
 
 // EnrollNotice é um aviso sobre os registros.
@@ -113,10 +114,18 @@ func EnrollNotices(ctx context.Context, st EnrollStore, sent func(keys []string)
 		return out, fmt.Errorf("computadores sem a Central: %w", err)
 	}
 	n, err := centralNotice(gone, "central-sumiu:"+day, sent, now)
+	if err != nil {
+		return out, err
+	}
 	if n != nil {
 		out = append(out, *n)
 	}
-	return out, err
+	stopped, err := recoveries(ctx, st, now)
+	if err != nil {
+		return out, err
+	}
+	more, err := RecoveryNotices(stopped, day, sent, now)
+	return append(out, more...), err
 }
 
 // centralNotice: a Central sumiu de vários computadores nos últimos dias. nil: são poucos, já avisou hoje, ou ninguém é novo.

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/tasantiago/patchd/internal/descoberta"
 	"github.com/tasantiago/patchd/internal/httpx"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/release"
@@ -139,13 +140,18 @@ func (v winInstallerView) First() string {
 	return cmp.Or(v.Kinds[0].File, "patchd-agente.msi")
 }
 
+// Startup é o instalar.cmd da GPO.
+func (v winInstallerView) Startup() string {
+	return descoberta.StartupScript(`\\servidor\pasta\` + v.First())
+}
+
 func init() {
 	template.Must(pages.New("instalador-windows").Parse(`{{define "instalador-windows"}}{{if .Problem}}<p class="muted">Sem instalador num arquivo só: {{.Problem}}.</p>
 {{else}}<p><b>Num arquivo só</b></p>
 <form class="acao" method="post" action="/painel/configuracao/agente/windows"><input type="hidden" name="token" value="{{.Token}}">{{range $i, $k := .Kinds}}<button type="submit" name="processador" value="{{$k.Arch}}"{{if $i}} class="sec"{{end}}>{{$k.Label}}</button> {{end}}</form>
 <p>No computador: dois cliques no arquivo e <b>Sim</b> na pergunta do Windows. Em menos de um minuto, uma janela diz se deu certo. Sem rede na hora, o agente fica instalado e se registra quando alcançar o servidor.</p>
 <p>Em muitos de uma vez, sem janela. Pela GPO, num <code>.cmd</code> no script de inicialização do computador:</p>
-<pre class="comando">if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\{{.First}}" /qn</pre>
+<pre class="comando">{{.Startup}}</pre>
 <p>Pelo Intune ou por outra ferramenta: <code>msiexec /i {{.First}} /qn</code></p>
-<p class="muted">O arquivo leva este token dentro: trate-o como o token. Pode ficar na GPO: o computador que já se registrou não é tocado. O que o agente fez fica em <code>C:\ProgramData\patchd\logs\agent.log</code>.</p>{{end}}{{end}}`))
+<p class="muted">O arquivo leva este token dentro: trate-o como o token. Pode ficar na GPO: o computador em que o agente está inteiro não é tocado, e o que perdeu o programa ou o serviço é consertado na próxima partida. O que o agente fez fica em <code>C:\ProgramData\patchd\logs\agent.log</code>.</p>{{end}}{{end}}`))
 }

@@ -49,7 +49,8 @@ func TestInstaladorDoWindows(t *testing.T) {
 	}
 	c, token := cria(h)
 	for _, quer := range []string{`action="/painel/configuracao/agente/windows"><input type="hidden" name="token" value="` + token + `"><button type="submit" name="processador" value="amd64">Baixar o instalador (.msi)</button>`,
-		`value="arm64" class="sec">Para computadores com processador ARM</button>`, `msiexec /i patchd-agente-0.90.0.msi /qn`, `if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\patchd-agente-0.90.0.msi" /qn`, "<details><summary>Pelo PowerShell, com os arquivos separados</summary>", `.\patchd-agent-windows-amd64.exe install`} {
+		`value="arm64" class="sec">Para computadores com processador ARM</button>`, `msiexec /i patchd-agente-0.90.0.msi /qn`, `if exist &#34;%ProgramData%\patchd\credential.json&#34; if exist &#34;%ProgramFiles%\patchd\patchd-agent.exe&#34; sc query patchd-agent &gt;nul 2&gt;&amp;1 &amp;&amp; exit /b 0
+msiexec /i &#34;\\servidor\pasta\patchd-agente-0.90.0.msi&#34; /qn`, "<details><summary>Pelo PowerShell, com os arquivos separados</summary>", `.\patchd-agent-windows-amd64.exe install`} {
 		if !strings.Contains(c, quer) {
 			t.Errorf("faltou %q em %s", quer, c)
 		}

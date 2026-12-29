@@ -472,6 +472,9 @@ type Store interface {
 	DeleteCoverageExemption(ctx context.Context, name string) (bool, error)
 	// Os computadores de que o arquivo da Central sumiu (docs/antivirus.md).
 	CentralsGone(ctx context.Context) ([]store.CentralGone, error)
+	// As vezes em que o agente parou, e como voltou (docs/recuperacao.md, migração 0173).
+	SaveRecoveries(ctx context.Context, machineID string, l []protocol.RecoveryIncident, now time.Time) error
+	Recoveries(ctx context.Context, f store.RecoveryFilter) ([]store.Recovery, error)
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
@@ -776,6 +779,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET "+protocol.PackagesPath+"{file}", a.machineAuthDownload(a.packageFile))
 	mux.Handle("GET "+protocol.BundlesPath+"{file}", a.machineAuthDownload(a.bundleFile)) // Aula 23.8
 	mux.Handle("POST "+protocol.JobResultPath+"{id}/result", a.machineAuth(a.jobResult))
+	mux.Handle("POST "+protocol.RecoveryPath, a.machineAuth(a.submitRecovery))               // docs/recuperacao.md
 	mux.Handle("POST "+protocol.DiskKeyPath, a.machineAuth(a.submitDiskKey))                 // docs/filevault.md
 	mux.Handle("POST "+protocol.WinCachePath, a.machineAuth(a.winCacheEnsure))               // docs/cache-windows.md
 	mux.Handle("GET "+protocol.WinCachePath+"/{key}", a.machineAuthDownload(a.winCacheFile)) // idem

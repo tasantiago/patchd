@@ -149,7 +149,7 @@ func TestCatalogo(t *testing.T) {
 			t.Errorf("%s: %+v", a, k)
 		}
 	}
-	for _, a := range []string{MachineEnrolled, EnrollRefused, BadCredential, SameIdentity, OtherOrigin, Bait, Unisolated, NotAllowed, BIOSOpened, MissingSeen, ServerStarted, Started, Tested, Alive} {
+	for _, a := range []string{MachineEnrolled, EnrollRefused, BadCredential, SameIdentity, OtherOrigin, Bait, Unisolated, NotAllowed, BIOSOpened, AgentStopped, MissingSeen, ServerStarted, Started, Tested, Alive} {
 		if _, ok := kinds[a]; !ok || label(a) == "" {
 			t.Errorf("%s sem gravidade ou sem nome", a)
 		}

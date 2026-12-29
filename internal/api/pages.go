@@ -371,6 +371,7 @@ type machineView struct {
 	Outages       []outageView // o lugar dela está sem contato
 	Stalled       string       // está ligada, com o agente parado (coverage.go)
 	SameName      []sameName   // outros computadores do parque com o nome deste
+	Recovery      string       // o agente parou e não voltou, ou para a toda hora (docs/recuperacao.md)
 	CentralGone   string       // o arquivo da Central sumiu dela (docs/antivirus.md)
 	Donuts        []donut
 }
@@ -1758,6 +1759,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
 {{if and .Isolated (ne .Tab "seguranca")}}<p class="aviso erro" role="alert">🚧 {{.Isolated}} <a href="/painel/maquinas/{{.D.MachineID}}?aba=seguranca#isolar">Abrir</a></p>{{end}}
 {{with .Missing}}<p class="aviso erro" role="alert">🚨 {{.Text}} <a href="{{.Href}}">O que fazer e de onde ele falou</a></p>{{end}}
+{{with .Recovery}}<p class="aviso atencao" role="alert">🩺 {{.}} <a href="/painel/inventario/sem-agente?ver=recuperacao#recuperacao">O que fazer</a></p>{{end}}
 {{with .CentralGone}}<p class="aviso atencao" role="alert">🛡️ {{.}} <a href="/painel/inventario/sem-agente?ver=sem-central">O que fazer</a></p>{{end}}
 {{template "mesmo-nome" .}}
 {{with .Stalled}}<p class="aviso atencao" role="alert">🔌 {{.}} <a href="/painel/inventario/sem-agente?ver=parados">Os outros assim</a></p>{{end}}

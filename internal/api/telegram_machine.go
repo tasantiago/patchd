@@ -142,6 +142,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	if l, err := a.sameNameAs(ctx, e.ID); err == nil && len(l) > 0 {
 		add(telegram.Fmt("⚠️ Outro computador também tem este nome: %s, registrado em %s. Confira o serial antes de mandar algo", l[0].Short, l[0].Since))
 	}
+	if s := a.recoveryNote(ctx, e.ID); s != "" {
+		add(telegram.Fmt("🩺 %s", s))
+	}
 	if s := centralNote(e.Central, a.now()); s != "" {
 		add(telegram.Fmt("🛡 %s", s))
 	}

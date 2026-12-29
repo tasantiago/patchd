@@ -192,6 +192,14 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(channelChoices)},
+		{Key: api.RecoveryKey, Group: "Agentes", Label: "Recuperação automática do agente", Kind: settings.Select, Options: recoveryChoices,
+			Default: "1", Help: "Ligada: um segundo componente em cada computador (o serviço \"patchd recovery\" no Windows, um temporizador no Linux e no Mac) confere se o agente está funcionando e o põe de volta quando alguém o para, desativa ou apaga, ou quando uma versão nova não fica de pé. Desligada: ele sai dos computadores no próximo contato de cada um, e o agente que parar fica parado. Só agentes desta versão em diante. docs/recuperacao.md.",
+			Effect: "no próximo contato de cada computador", Check: func(v string) (string, error) {
+				if v = strings.TrimSpace(v); v != "0" && v != "1" {
+					return "", errors.New("use 1 (ligada) ou 0 (desligada)")
+				}
+				return v, nil
+			}, Show: showChoice(recoveryChoices)},
 		{Key: api.RelayKey, Group: "Agentes", Label: "Relé para fora da rede",
 			Help:   "host:porta do relé na nuvem (docs/rele.md), ex.: 203.0.113.10:8443. O agente que não alcança este servidor direto (notebook fora da rede) passa a falar pelo relé, e volta sozinho quando alcança de novo; o TLS continua conferindo o nome deste servidor. Vazio: sem relé.",
 			Effect: "no próximo check-in de cada máquina (ela aprende o relé enquanto ainda está dentro da rede)", Check: func(v string) (string, error) {
@@ -828,6 +836,8 @@ var factorChoices = []settings.Option{{Value: api.FactorOptional, Label: "opcion
 
 var baitChoices = []settings.Option{{Value: api.BaitOff, Label: "desligadas"}, {Value: api.BaitWarn, Label: "ligadas: avisar"},
 	{Value: api.BaitIsolate, Label: "ligadas: avisar e isolar o computador da rede na hora"}}
+
+var recoveryChoices = []settings.Option{{Value: "1", Label: "ligada"}, {Value: "0", Label: "desligada"}}
 
 var penDriveChoices = []settings.Option{{Value: "0", Label: "não anotar"}, {Value: "1", Label: "anotar"}}
 

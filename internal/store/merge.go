@@ -168,6 +168,9 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	if err := mergeUSB(ctx, tx, source, target); err != nil {
 		return err
 	}
+	if err := mergeRecoveries(ctx, tx, source, target); err != nil {
+		return err
+	}
 	if err := mergeLocalAdmin(ctx, tx, source, target, at); err != nil {
 		return err
 	}
@@ -270,6 +273,7 @@ func (m *Memory) MergeMachines(ctx context.Context, source, target, reason strin
 	m.mergeIsolations(source, target, e.At)
 	m.mergeBaits(source, target)
 	m.mergeUSB(source, target)
+	m.mergeRecoveries(source, target)
 	m.mergeLocalAdmin(source, target, e.At)
 	m.mergeDiskKeys(source, target, e.At)
 	m.mergeTempAdmins(source, target, e.At)

@@ -57,7 +57,10 @@ func takeMSI(logger *slog.Logger, program string, cfg *agentConfig, by msiRun, s
 	host := hostOf(setup.Server)
 	logger.Info("dados do instalador recebidos", "servidor", setup.Server, "rele", setup.Relay, "imagem", by.Image)
 
-	c, err := credential.Load(cfg.DataDir)
+	c, damaged, err := credential.Recover(cfg.DataDir)
+	if damaged {
+		logger.Warn("instalador: a credencial estava estragada; o computador se registra de novo", "arquivo", credential.DamagedFile)
+	}
 	enrolled := err == nil
 	switch {
 	case enrolled && !c.Matches(setup.Server):

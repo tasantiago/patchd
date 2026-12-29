@@ -40,6 +40,13 @@ func InstallHints(ip, name, osGuess string) []Hint {
 // O instalador passa por uma pasta nova, criada na hora, com nome que ninguém adivinha: com nome fixo em C:\Windows\Temp ou no /tmp, onde qualquer
 // usuário cria arquivos, alguém da máquina podia deixar o "instalador" lá antes, continuar dono dele e trocá-lo antes de rodar como administrador;
 // no /tmp, também lia o token.
+// StartupScript é o instalar.cmd da GPO, com o caminho do instalador na rede. Sai logo onde o agente está inteiro, sem abrir o arquivo da rede. Onde falta a credencial, o
+// programa ou o serviço (docs/recuperacao.md), instala por cima.
+func StartupScript(msi string) string {
+	return `if exist "%ProgramData%\patchd\credential.json" if exist "%ProgramFiles%\patchd\patchd-agent.exe" sc query patchd-agent >nul 2>&1 && exit /b 0
+msiexec /i "` + msi + `" /qn`
+}
+
 func winHints(ip, name string) []Hint {
 	// Pelo nome, o domínio confere que é mesmo o computador. Pelo IP, o PowerShell se recusa a mandar a credencial, a não ser aos hosts confiáveis.
 	pc, note := "$pc = '"+name+"'   # "+ip, "Pede WinRM ligado na máquina (Enable-PSRemoting)."
@@ -60,10 +67,10 @@ func winHints(ip, name string) []Hint {
 	gpo := strings.Join([]string{
 		"1. Em Configuração › Agente, crie um token de vários usos e baixe o instalador do Windows: é um arquivo só, com o token dentro.",
 		`2. Copie-o para um compartilhamento que só as contas de computador (Domain Computers) leiam e só vocês gravem (ex.: \\servidor\patchd$).`,
-		"3. Ao lado dele, crie o instalar.cmd, com esta linha:",
-		`   if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\patchd$\patchd-agente-VERSÃO.msi" /qn`,
+		"3. Ao lado dele, crie o instalar.cmd, com estas linhas:",
+		"   " + strings.ReplaceAll(StartupScript(`\\servidor\patchd$\patchd-agente-VERSÃO.msi`), "\n", "\n   "),
 		"4. Numa GPO na OU das máquinas, em Configuração do Computador › Políticas › Configurações do Windows › Scripts › Inicialização, adicione o instalar.cmd.",
-		"5. A GPO pode ficar: o computador que já se registrou não é tocado, e o novo entra sozinho. Quando o token estiver para vencer, renove-o em Configuração › Agente: o arquivo continua o mesmo.",
+		"5. A GPO pode ficar: o computador em que o agente está inteiro não é tocado, o novo entra sozinho, e o que perdeu o programa ou o serviço é consertado. Quando o token estiver para vencer, renove-o em Configuração › Agente: o arquivo continua o mesmo.",
 	}, "\n")
 	return []Hint{
 		{Method: "powershell", Label: "PowerShell remoto (WinRM)", Command: ps, Note: note + " O instalador some ao final; nenhuma senha fica no servidor."},

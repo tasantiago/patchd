@@ -86,6 +86,11 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 		return res, err
 	}
 	people += refused
+	var recoveries int64
+	if err := exec(&recoveries, "recuperações do agente", `DELETE FROM agent_recoveries WHERE since < $1`, now.Add(-RecoveryRetention)); err != nil {
+		return res, err
+	}
+	people += recoveries
 	if r.Jobs > 0 {
 		jobs := now.Add(-r.Jobs)
 		// Só encerrados; os de campanha, só quando a campanha também acabou.

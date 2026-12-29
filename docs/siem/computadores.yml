@@ -110,6 +110,17 @@ detection:
   condition: sel
 level: high
 ---
+title: Agente do patchd parado, desativado ou apagado no computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c12
+status: stable
+description: Alguém ou algum programa (muitas vezes o antivírus, por engano) parou ou apagou o agente. Um só costuma ser manutenção; vários na mesma hora, ou o mesmo a toda hora, não.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.agente_parado}
+  condition: sel
+level: medium
+tags: [attack.defense-evasion, attack.t1685]
+---
 title: Proteção da BIOS tirada por fora do patchd
 id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c11
 status: stable

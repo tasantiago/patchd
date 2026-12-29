@@ -105,7 +105,10 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		logger.Warn("rodando dentro de container por PATCHD_ALLOW_CONTAINER=1 (só para desenvolvimento)", "evidence", why)
 	}
 
-	cred, err := credential.Load(opts.DataDir)
+	cred, damaged, err := credential.Recover(opts.DataDir)
+	if damaged {
+		logger.Error("a credencial deste computador estava estragada e saiu do caminho: abra o instalador do patchd de novo, e ele volta a ser o mesmo computador no servidor", "arquivo", credential.DamagedFile)
+	}
 	if errors.Is(err, credential.ErrNotEnrolled) {
 		cred, err = waitOfflineEnrollment(ctx, logger, opts.DataDir, info.Version, opts.FirstTry)
 		if ctx.Err() != nil {

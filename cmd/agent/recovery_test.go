@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/credential"
 	"github.com/tasantiago/patchd/internal/recovery"
 )
 
@@ -209,5 +210,32 @@ func TestRecuperacaoSemPastaDeDados(t *testing.T) {
 	}
 	if _, err := os.Stat(falta); err == nil {
 		t.Error("criou a pasta, sem a proteção que ela precisa ter")
+	}
+}
+
+// Sem credencial que sirva, pôr o agente de volta não adianta: a recuperação não conta como falha da versão. Com um registro à espera, ela segue valendo.
+func TestRecuperacaoSemCredencial(t *testing.T) {
+	dir := t.TempDir()
+	if !identityLost(dir) {
+		t.Error("sem o arquivo")
+	}
+	if err := os.WriteFile(credential.Path(dir), []byte("\x00\x00"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !identityLost(dir) {
+		t.Error("estragada")
+	}
+	if err := saveOffline(dir, offlineEnrollment{ServerURL: "https://patchd.exemplo.local", Token: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if identityLost(dir) {
+		t.Error("à espera do registro")
+	}
+	dir = t.TempDir()
+	if err := credential.Save(dir, credential.Credential{MachineID: "m", Credential: "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if identityLost(dir) {
+		t.Error("inteira")
 	}
 }

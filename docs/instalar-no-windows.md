@@ -37,13 +37,15 @@ O mesmo arquivo, com `/qn`: não pergunta e não mostra nada. O token precisa va
 | SCCM, a distribuição do ITSM e outras | O mesmo comando, como SYSTEM ou administrador |
 | WinRM | O comando pronto de cada computador sem agente está em [Descoberta](operacao.md#descoberta-de-rede-aula-237), que também instala sozinha |
 
-A linha do `instalar.cmd`:
+O `instalar.cmd`:
 
 ```bat
-if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\patchd-agente-0.90.0.msi" /qn
+if exist "%ProgramData%\patchd\credential.json" if exist "%ProgramFiles%\patchd\patchd-agent.exe" sc query patchd-agent >nul 2>&1 && exit /b 0
+msiexec /i "\\servidor\pasta\patchd-agente-0.90.0.msi" /qn
 ```
 
-**A GPO pode ficar.** O computador que já se registrou nem lê o arquivo. O novo da OU entra sozinho. Para ela, crie o token com 30 dias e **Máquinas: 0**:
+**A GPO pode ficar.** O computador em que o agente está inteiro nem lê o arquivo. O novo da OU entra sozinho, e o que perdeu o programa ou o serviço é
+[consertado](recuperacao.md#a-gpo-que-conserta) na próxima partida. Para ela, crie o token com 30 dias e **Máquinas: 0**:
 perto de vencer, o patchd avisa, e renovar é um botão, **sem trocar o arquivo** ([registros-recusados.md](registros-recusados.md)).
 
 **Como a ferramenta sabe que já está instalado:** existe o arquivo `C:\Program Files\patchd\patchd-agent.exe`. Não use o código do produto: o
@@ -83,11 +85,12 @@ agente que fica no computador tem sempre o hash do publicado, o que aparece em C
 ## Trocou a CA do servidor?
 
 Baixe o instalador de novo, depois da troca, e rode-o em todos com `msiexec /i … /qn`. Ele nota que a CA é outra e a põe no lugar da antiga; a
-identidade do computador continua a mesma. Na GPO, tire o `if not exist …` da linha até todos passarem.
+identidade do computador continua a mesma. Na GPO, tire a primeira linha (`if exist …`) até todos passarem.
 
 ## O que fica no computador
 
 - O agente, em `C:\Program Files\patchd`, igual ao publicado. É o serviço `patchd-agent`.
+- Depois do registro, a [recuperação](recuperacao.md): o serviço `patchd-recovery` e uma cópia do agente em `C:\Program Files\patchd\recuperacao`. Ela o põe de volta se alguém o parar ou apagar.
 - A identidade do computador e os registros, em `C:\ProgramData\patchd`, que só os administradores abrem.
 - O token não fica: o serviço o apaga na primeira partida. O instalador continua onde você o deixou: guarde-o como uma senha, ou apague-o.
 - Ele não aparece em *Aplicativos instalados*.
@@ -100,6 +103,8 @@ a versão. O serviço que alguém mudou (com `-no-terminal`, por exemplo) contin
 ```powershell
 & "C:\Program Files\patchd\patchd-agent.exe" service uninstall
 ```
+
+Sai a recuperação junto. Onde a GPO de instalação vale, tire antes o computador da OU: senão ela o instala de novo na próxima partida.
 
 A identidade fica: instalado de novo, o computador volta como o mesmo.
 

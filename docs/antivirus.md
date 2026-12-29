@@ -32,14 +32,17 @@ Com a exceção feita, o agente põe a Central de volta sozinho, em até um dia.
 O agente a põe de volta no máximo **uma vez por dia**, e não a cada partida, para o antivírus não acusar a cada vez que o computador liga. Uma versão
 nova do agente leva a dela na hora. Só o SYSTEM e os administradores escrevem naquela pasta: se não foi o antivírus, foi um deles.
 
-**O agente.** Se o antivírus tira o próprio `patchd-agent.exe`, o computador para de falar, e não há quem conte. Ele aparece na mesma página, em
-*Agente sem contato*, quando a Trend ou os vizinhos registram atividade posterior ([cobertura.md](cobertura.md)).
+**O agente.** Se o antivírus tira o próprio `patchd-agent.exe` e deixa a cópia da recuperação, ele volta no máximo uma vez por dia, e o servidor fica sabendo: de três computadores em diante na
+mesma semana, o canal avisa ([recuperacao.md](recuperacao.md)). Se leva os dois, o computador para de falar, e não há quem conte. Ele aparece na mesma página, em *Agente sem contato*, quando a Trend
+ou os vizinhos registram atividade posterior ([cobertura.md](cobertura.md)), e a [GPO que conserta](recuperacao.md#a-gpo-que-conserta) o traz de volta na próxima partida, depois da exceção.
 
 O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso está na console dele.
 
 ## Para a equipe de segurança
 
 - A exceção mais estável é a pasta `C:\Program Files\patchd\`: só os administradores e o SYSTEM escrevem nela, e o hash muda a cada versão.
+- São dois serviços: o `patchd-agent` e o `patchd-recovery`, que olha a cada minuto se o primeiro está funcionando e o inicia ou põe de volta quando não está. É o mesmo arquivo publicado, na
+  subpasta `recuperacao`, com nome e descrição que dizem o que ele é. Não se esconde, não tira permissão de ninguém, e `patchd-agent service uninstall` remove os dois ([recuperacao.md](recuperacao.md)).
 - Os arquivos são iguais em todos os computadores da mesma versão: nada é montado nem alterado na máquina.
 - O instalador (`.msi`) leva o token dentro, e por isso muda a cada download: libere-o pela pasta da rede. O agente que ele põe no computador é o
   publicado.
@@ -66,6 +69,7 @@ Vale para tudo o que roda nos computadores, nos três sistemas.
 | Comando do PowerShell em base64, ou com a política em *Bypass* | Quem olha os processos não consegue ler o que roda | O texto vai às claras, e a política é `RemoteSigned` |
 | Depender de ferramentas que os antivírus acusam, como o PsExec | O alarme é da ferramenta | O que o Windows já tem: a GPO, o WinRM |
 | Abrir o `bcdedit` para mexer na inicialização | É um passo conhecido de *ransomware* e *bootkit* | A função do Windows para isso, e só trocando de lugar o que a placa já tem ([bios-inicializacao.md](bios-inicializacao.md)) |
+| Voltar a toda hora depois de apagado, ou guardar uma cópia disfarçada | É como um vírus persiste | Uma cópia só, às claras, ao lado do programa; de volta no máximo uma vez por dia, e o painel conta |
 | Escrever na memória de outro programa, escutar o teclado, mexer no antivírus | Não há motivo de suporte que justifique | — |
 
 As palavras que o vigia do que inicia sozinho procura são as dos ataques. Elas vão no agente pelo resumo (SHA-256) de cada uma, com a lista por

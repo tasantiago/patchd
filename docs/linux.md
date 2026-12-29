@@ -146,6 +146,9 @@ X11 ou Wayland, e o domínio.
 O agente é um serviço do `systemd` que roda como root, com proteções na unidade: só lê `/usr`, `/etc`, `/boot` e a pasta das pessoas, e tem
 um `/tmp` que é só dele. Um defeito no agente não estraga o que ele não alcança.
 
+Se ele cair, o `systemd` o abre de novo. Se alguém o parar, desativar ou apagar, o `patchd-recovery.timer` o põe de volta em minutos ([recuperacao.md](recuperacao.md)). Para uma parada de propósito:
+`sudo patchd-agent service pause 8h`.
+
 O que a TI manda fazer no computador precisa do computador inteiro. Por isso roda **fora** dessas proteções, numa unidade passageira do
 `systemd` (`patchd-fora-...` ou `patchd-job-...`), que acaba com o comando e leva junto o que ele deixou rodando:
 

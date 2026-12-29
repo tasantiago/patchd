@@ -775,6 +775,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/pacotes-de-scripts.md](docs/pacotes-de-scripts.md) | Cadastro e execução de ZIPs e scripts avulsos, parâmetros, timeout e migração do ITOM. |
 | [docs/perfis.md](docs/perfis.md) | Os três perfis do painel: leitura, atendimento (N1) e admin. |
 | [docs/investigar.md](docs/investigar.md) | Investigar um computador suspeito: o que inicia sozinho, extensões, pastas. |
+| [docs/recuperacao.md](docs/recuperacao.md) | O agente que volta sozinho: parado, desativado, apagado, travado ou com uma versão que não funciona; o que nada no computador resolve, e a GPO que conserta. |
 | [docs/isolar.md](docs/isolar.md) | Isolar da rede um computador suspeito: o que continua, como volta e quem não pode ser isolado. |
 | [docs/segundo-fator.md](docs/segundo-fator.md) | O código do celular no login do painel: ligar, códigos de reserva e o que fazer se perder o aparelho. |
 | [docs/admin-temporario.md](docs/admin-temporario.md) | Administrador por tempo limitado: a pessoa instala o que precisa no computador dela, e o direito sai sozinho. |

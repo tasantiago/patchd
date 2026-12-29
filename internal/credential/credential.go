@@ -39,6 +39,12 @@ func (c Credential) Matches(url string) bool {
 // ErrNotEnrolled: o arquivo não existe (a máquina ainda não se registrou).
 var ErrNotEnrolled = errors.New("máquina não registrada")
 
+// ErrDamaged: o arquivo existe e foi lido, e o que há nele não é uma credencial (disco com defeito, queda de energia, alguém mexeu). Ler de novo não resolve.
+var ErrDamaged = errors.New("credencial estragada")
+
+// DamagedFile: o nome que a credencial estragada ganha quando sai do caminho.
+const DamagedFile = FileName + ".estragada"
+
 // Path devolve o caminho do arquivo na pasta de dados.
 func Path(dataDir string) string { return filepath.Join(dataDir, FileName) }
 
@@ -53,12 +59,24 @@ func Load(dataDir string) (Credential, error) {
 		return c, err
 	}
 	if err := json.Unmarshal(data, &c); err != nil {
-		return c, fmt.Errorf("%s ilegível: %w", Path(dataDir), err)
+		return Credential{}, fmt.Errorf("%s ilegível: %w: %w", Path(dataDir), ErrDamaged, err)
 	}
 	if c.MachineID == "" || c.Credential == "" {
-		return c, fmt.Errorf("%s incompleto", Path(dataDir))
+		return Credential{}, fmt.Errorf("%s incompleto: %w", Path(dataDir), ErrDamaged)
 	}
 	return c, nil
+}
+
+// Recover é o Load de quem pode registrar o computador de novo: a credencial estragada sai do caminho, com outro nome (nada é apagado), e a resposta passa a ser
+// ErrNotEnrolled. Um erro ao LER o arquivo não é isso: ele fica onde está, porque a próxima leitura pode dar certo.
+func Recover(dataDir string) (c Credential, aside bool, err error) {
+	if c, err = Load(dataDir); !errors.Is(err, ErrDamaged) {
+		return c, false, err
+	}
+	if e := os.Rename(Path(dataDir), filepath.Join(dataDir, DamagedFile)); e != nil {
+		return c, false, errors.Join(err, e)
+	}
+	return Credential{}, true, ErrNotEnrolled
 }
 
 // CheckWritable confere, ANTES do registro, que a credencial poderá ser gravada. Sem isso,
@@ -92,7 +110,7 @@ func Save(dataDir string, c Credential) error {
 // a chave da caixa da máquina. Esses ficam com a DACL própria (só SYSTEM e Administradores,
 // protegida) também na varredura da pasta (Aula 20.6).
 func Secret(name string) bool {
-	return name == FileName || name == BoxKeyFile || name == "offline-enrollment.json" || name == "enrollment-ca.crt" || name == ServerCAFile
+	return name == FileName || name == DamagedFile || name == BoxKeyFile || name == "offline-enrollment.json" || name == "enrollment-ca.crt" || name == ServerCAFile
 }
 
 // BoxKeyFile: o arquivo da chave privada da caixa (machinebox.FileName; repetido aqui para

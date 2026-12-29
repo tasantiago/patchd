@@ -89,8 +89,10 @@ Consulte apenas o campo `server_url`. Preserve o sigilo do arquivo de credenciai
 - Se **faltar o serviço ou o executável**, confira a [quarentena do antivírus](antivirus.md) e valide o arquivo com a equipe de segurança.
   Rode o [MSI atual do mesmo servidor](instalar-no-windows.md) por cima. Preserve `C:\ProgramData\patchd` e mantenha o instalador e as credenciais protegidos.
 
-Confirme no inventário que o último contato avançou. Para muitos computadores, teste primeiro uma GPO de reparo restrita aos casos confirmados.
-O exemplo de GPO para a primeira instalação pula quem já tem `credential.json`, mesmo se o serviço sumiu.
+Confirme no inventário que o último contato avançou. Para muitos computadores, a GPO de instalação conserta também quem perdeu o programa ou o serviço, na próxima partida. Confira se a linha
+dela é a nova: a antiga pulava quem já tinha a credencial ([a GPO que conserta](recuperacao.md#a-gpo-que-conserta)).
+
+Nos agentes que têm a [recuperação](recuperacao.md), o serviço parado, desativado ou apagado volta sozinho em minutos. O que houve aparece em **Agente que parou**, nesta mesma página.
 
 ### Outros casos
 

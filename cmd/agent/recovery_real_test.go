@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/recovery"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 const registroDaRecuperacao = "recuperacao.json"
@@ -169,6 +171,26 @@ func TestRecuperacaoDeVerdade(t *testing.T) {
 		t.Error("a pausa não valeu")
 	}
 	d.roda(t, installedPath(), "service", "resume")
+
+	// O servidor soube das duas vezes, e da pausa não.
+	for fim := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {
+		l, err := d.st.Recoveries(t.Context(), store.RecoveryFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(l) == 2 && l[0].FixedAt != nil && l[1].FixedAt != nil {
+			t.Logf("no servidor: %+v / %+v", l[1].RecoveryIncident, l[0].RecoveryIncident)
+			if !l[0].Ours || !l[1].Ours || l[0].Problem != protocol.RecoveryNoProgram && l[0].Problem != protocol.RecoveryNoService {
+				t.Errorf("o que o servidor sabe não é o que houve: %+v", l)
+			}
+			break
+		}
+		if time.Now().After(fim) {
+			b, _ := os.ReadFile(filepath.Join(d.dados, "logs", "recovery.log"))
+			t.Fatalf("o servidor não soube: %+v\n%s", l, b)
+		}
+		d.olha(t)
+	}
 
 	d.roda(t, d.agente, "service", "uninstall")
 	for _, p := range []string{installedPath(), recoveryPath()} {
