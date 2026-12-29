@@ -112,7 +112,7 @@ func (a *api) biosHubPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return class
 	}
-	std := biosHubCard{ID: "padrao", Title: "Padrão da casa", Text: "O que todo computador deve ter, de qualquer marca. A página mostra quem falta e corrige em lote."}
+	std := biosHubCard{ID: "padrao", Title: "Padrão da casa", Text: "O que todo HP, Dell e Lenovo deve ter, cada um com o nome que a marca usa. A página mostra quem falta e corrige em lote."}
 	for _, g := range biosstd.Goals {
 		std.Lines = append(std.Lines, biosHubLine{Label: biosstd.GoalLabel[g] + ": a corrigir", N: fix[g], Class: warn(fix[g], "nivel-atencao"), Href: admin(padraoBase + "?ver=" + g + "." + stdFix)})
 	}
