@@ -70,7 +70,7 @@ func TestImagemQueTrouxeOAgente(t *testing.T) {
 // O confere.cmd rodado pelo cmd de verdade, com cada resultado que a conferência pode dar. Só o número combinado deixa seguir; com a imagem da casa, o disco certo chega
 // ao aplica.cmd. O defeito que este teste segura: num .cmd, um "set" antes de ler o errorlevel o apaga, e tudo parava.
 func TestConferenciaDecideQuemSegue(t *testing.T) {
-	kit := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11"}
+	kit := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11", Agent: []byte("msi")}
 	propria := kit
 	propria.Own, propria.Answer.Index = true, 1
 	semSerie := propria
