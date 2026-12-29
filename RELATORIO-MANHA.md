@@ -47,22 +47,22 @@ Nas máquinas do GitHub, o teste para o agente, desativa, apaga o serviço e o p
 
 | Sistema | Resultado |
 |---|---|
-| Windows Server 2025 | passou, no código de `aec02a7f`. A rodada com os consertos seguintes está em andamento |
-| Ubuntu 24.04 | em andamento. As duas primeiras rodadas falharam: por erros do próprio teste, e por dois defeitos do programa, já corrigidos |
-| Mac com Intel | em andamento. Na primeira rodada falhou na reinstalação, já corrigida |
-| Mac com Apple Silicon | em andamento |
+| Windows Server 2025 | passou |
+| Ubuntu 24.04 | passou. Antes falhou três vezes, por erros do próprio teste, e foi investigando isso que apareceram dois defeitos do programa |
+| Mac com Intel | passou. Antes falhou na reinstalação, já corrigida |
+| Mac com Apple Silicon | passou |
 
-O teste adianta em dez minutos o relógio de cada problema, para não esperar os cinco de verdade. O Defender e o ClamAV leram os arquivos publicados e não acusaram nada.
+Os quatro resultados são do código final, `46063207`. O teste adianta em dez minutos o relógio de cada problema, para não esperar os cinco de verdade. O Defender e o ClamAV leram os arquivos publicados e não acusaram nada.
 
 Aqui, no código do último commit que mexe no programa, contra PostgreSQL 16 de teste, contando os subtestes:
 
 | | Passaram | Falharam | Pulados |
 |---|---|---|---|
-| Painel e todos os pacotes, menos o do banco | 3.546 | 0 | 22 |
+| Painel e todos os pacotes, menos o do banco | 3.549 | 0 | 22 |
 | Banco | 317 | 0 | 0 |
 
 - São 33 funções de teste novas. Dos pulados, o layout e a acessibilidade rodaram à parte, em 98 páginas cada, e passaram.
-- **Uma falha que não expliquei:** `TestRoboDeAprovacao`, do robô do Telegram, falhou uma vez na última conferência e passou em mais de 430 repetições. O robô recusou como já usado um código que devia
+- **Uma falha que não expliquei:** `TestRoboDeAprovacao`, do robô do Telegram, falhou numa das conferências e passou em mais de 430 repetições. O robô recusou como já usado um código que devia
   valer. Não mexi nessa parte. Se alguém reclamar disso, o próximo código, em 30 segundos, resolve.
 - **Não foi testado:** o Apex One, a GPO num domínio de verdade (a linha dela rodou num Windows do GitHub, fora de um domínio) e, num computador inteiro, o agente travado e a versão ruim que volta para a anterior: esses dois só foram simulados.
 
@@ -98,4 +98,5 @@ proteção do `main`.
 | `aace7eab` | test(recuperacao): o programa esvaziado conta como sumido, no Linux e no Mac |
 | `8a654c68` | docs: relatório e plano da recuperação do agente |
 | `46063207` | fix(recuperacao): o agente visto de pé por um instante não conta como recuperado, e a parada pedida fica sempre anotada |
-| (este) | docs: relatório, contexto e plano |
+| `e5ace2d2` | docs: os dois defeitos que o teste do Linux achou |
+| (este) | docs: o resultado final nos três sistemas |
