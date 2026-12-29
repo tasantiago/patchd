@@ -92,7 +92,7 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 			pen := t.TempDir()
 			arquivos := pacote(t, c.k)
 			arquivos["patchd/confere.vbs"] = fmt.Sprintf("WScript.Quit %d\r\n", c.sai)
-			arquivos["patchd/aplica.cmd"] = "@echo off\r\necho disco=%2> %1\\aplicou.txt\r\nexit 0\r\n"
+			arquivos["patchd/aplica.cmd"] = "@echo off\r\n> %1\\aplicou.txt echo disco=%2\r\nexit 0\r\n" // o redirecionamento antes: em "echo 0> x", o cmd lê "0>"
 			for p, conteudo := range arquivos {
 				p = filepath.Join(pen, filepath.FromSlash(p))
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
