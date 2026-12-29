@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 )
 
@@ -350,7 +351,7 @@ func equipment(a, b Side) Section {
 		s.Note = "Falta a leitura do equipamento de um dos dois."
 		return s
 	}
-	s.add("Modelo", strings.TrimSpace(ha.Manufacturer+" "+ha.Model), strings.TrimSpace(hb.Manufacturer+" "+hb.Model))
+	s.add("Modelo", texto.Model(ha.Manufacturer, ha.Model), texto.Model(hb.Manufacturer, hb.Model))
 	s.add("Processador", ha.CPUModel, hb.CPUModel)
 	mem := func(h *protocol.Hardware) string {
 		if h.MemoryBytes == 0 {

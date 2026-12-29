@@ -94,3 +94,50 @@ func (m *Memory) DeleteBIOSMinimum(_ context.Context, model string) (bool, error
 	delete(m.biosMinimums, model)
 	return ok, nil
 }
+
+// InheritBIOSPassword guarda, já ativa, a senha da BIOS que veio do registro anterior do mesmo computador (docs/bios-senha.md, seção 13). false: este registro já
+// tem uma em uso, pendente ou incerta, e ela não é tocada.
+func (p *Postgres) InheritBIOSPassword(ctx context.Context, b BIOSPassword) (BIOSPassword, bool, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return BIOSPassword{}, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var busy bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bios_passwords WHERE machine_id = m.id AND state IN ('ativa', 'pendente', 'incerta'))
+		FROM machines m WHERE m.id = $1 AND m.retired_at IS NULL FOR UPDATE`, b.MachineID).Scan(&busy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return BIOSPassword{}, false, ErrNoMachine
+	}
+	if err != nil || busy {
+		return BIOSPassword{}, false, err
+	}
+	b.State, b.UpdatedAt, b.Reveals, b.LastRevealedAt, b.LastRevealedBy, b.JobID = BIOSActive, b.CreatedAt, 0, nil, "", 0
+	err = tx.QueryRow(ctx, `
+		INSERT INTO bios_passwords (machine_id, state, escrow, escrow_key_id, created_at, created_by, updated_at, result)
+		VALUES ($1, $2, $3, $4, $5, $6, $5, $7) RETURNING id`,
+		b.MachineID, b.State, b.Escrow, b.EscrowKeyID, b.CreatedAt, b.CreatedBy, b.Result).Scan(&b.ID)
+	if err != nil {
+		return BIOSPassword{}, false, err
+	}
+	return b, true, tx.Commit(ctx)
+}
+
+// InheritBIOSPassword na memória.
+func (m *Memory) InheritBIOSPassword(_ context.Context, b BIOSPassword) (BIOSPassword, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if mm := m.machines[b.MachineID]; mm == nil || !mm.retiredAt.IsZero() {
+		return BIOSPassword{}, false, ErrNoMachine
+	}
+	for _, c := range m.biosPasswords {
+		if c.MachineID == b.MachineID && (c.State == BIOSActive || c.State == BIOSPending || c.State == BIOSUncertain) {
+			return BIOSPassword{}, false, nil
+		}
+	}
+	b.ID = int64(len(m.biosPasswords) + 1)
+	b.State, b.UpdatedAt, b.Reveals, b.LastRevealedAt, b.LastRevealedBy, b.JobID = BIOSActive, b.CreatedAt, 0, nil, "", 0
+	b.Escrow = slices.Clone(b.Escrow)
+	m.biosPasswords = append(m.biosPasswords, b)
+	return cloneBIOS(b), true, nil
+}

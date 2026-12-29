@@ -466,3 +466,17 @@ entrega, a senha volta a pendente e a máquina reaparece na contagem para o pró
 
 **A ordem recomendada:** 1 máquina de cada situação, conferida na frente dela (entrar na BIOS
 com a senha revelada); depois 10; depois o resto, prédio a prédio.
+
+## 13. O computador formatado
+
+Formatar não apaga a BIOS: a placa continua com a mesma senha. O que muda é o registro no patchd. O agente entra de novo, com um registro novo, e a guarda é **por
+registro**: a senha fica no de antes, e o patchd deixa de conseguir mudar a BIOS daquele computador.
+
+O administrador a traz com um clique, na aba **BIOS** do registro novo (*Trazer a senha para cá*) ou na entrega da ficha de [provisionamento](provisionamento.md#a-bios),
+junto com o padrão. O servidor abre o envelope, fecha outro para o registro novo e guarda como **ativa**.
+
+- **De onde ela vem**: do registro que foi [mesclado](operacao.md#mesclar-registros-duplicados-de-um-equipamento) a este, ou do que a ficha de provisionamento diz ser o de antes. **A série tem de ser a mesma** nos dois.
+- **Por que não sozinho**: quem diz a série é o próprio computador, ao se registrar. Um que mentisse a de outro receberia, no job seguinte, a senha dele. Por isso é um
+  ato de uma pessoa, com trilha (`bios.senha.herdar`).
+- **O registro antigo não muda**: a senha continua lá, como história.
+- **Não passa por cima**: se o registro novo já tem uma senha ativa, pendente ou incerta, nada acontece. Se a do antigo está *incerta*, resolva lá antes.

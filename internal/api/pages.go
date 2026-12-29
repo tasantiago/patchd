@@ -1890,6 +1890,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="lote"><label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}">{{.}} min</option>{{end}}</select></label>
 <label><input type="checkbox" name="ciente" value="1" required> há alguém na frente deste computador{{if .Active}}, e quem está usando sabe{{end}}</label>
 <button type="submit">Reiniciar e parar</button></div></form>{{end}}</section>{{end}}{{with .BIOSConfig}}
+{{with .Before}}<section class="card" id="bios-antes"><h2>A senha da BIOS está no registro de antes</h2><p class="muted">Este computador foi formatado e ganhou um registro novo. A placa continua com a senha, e a guarda a tem no registro <a href="/painel/maquinas/{{.From}}?aba=hardware#bios">{{.Name}}</a>, da mesma série. Sem trazê-la, o patchd não consegue mudar esta BIOS.</p>
+<form class="acao" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/herdar"><button type="submit">Trazer a senha para cá</button><span class="muted">Fica na trilha. Nada muda na placa.</span></form></section>{{end}}
 {{if .Summary}}<div class="card" id="bios-resumo"><div class="card-cab"><h2>Resumo da BIOS</h2><span class="muted">os mesmos itens para qualquer marca e modelo{{if .Vendor}} · {{.Vendor}}{{end}}</span></div>
 <div class="tabela"><table><thead><tr><th>Item</th><th>Nesta máquina</th><th>Padrão da BIOS</th></tr></thead>
 <tbody>{{range .Summary}}<tr><td><b>{{.Item}}</b>{{if .Help}}<br><small class="muted">{{.Help}}</small>{{end}}</td>

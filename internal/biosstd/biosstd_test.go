@@ -112,3 +112,32 @@ func TestNamePatternCobreOPadrao(t *testing.T) {
 		}
 	}
 }
+
+func TestLiberarOPenDrive(t *testing.T) {
+	enum := func(nome, valor string, opcoes ...string) protocol.BIOSSetting {
+		return protocol.BIOSSetting{Name: nome, Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}
+	}
+	hp, dell := enum("USB Storage Boot", "Disable", "Disable", "Enable"), enum("UsbEmu", "Disabled", "Disabled", "Enabled")
+	for nome, c := range map[string]struct {
+		s       protocol.BIOSSetting
+		para    string
+		fechado bool
+	}{
+		"HP": {hp, "Enable", true}, "Dell": {dell, "Enabled", true}, "já aberto": {enum("USB Storage Boot", "Enable", "Disable", "Enable"), "", false},
+		"outra coisa": {enum("Wake On LAN", "Disable", "Disable", "Enable"), "", false}, "sem opções": {enum("USB Storage Boot", "Disable"), "", true},
+	} {
+		ch, fechado := OpenUSBBoot([]protocol.BIOSSetting{c.s})
+		if fechado != c.fechado || (c.para == "") != (len(ch) == 0) || len(ch) == 1 && ch[0].Value != c.para {
+			t.Errorf("%s: %v %v", nome, ch, fechado)
+		}
+	}
+	// Aberto para formatar, o padrão volta a pedir o bloqueio.
+	hp.Value = "Enable"
+	if f := Evaluate(GoalUSBBoot, []protocol.BIOSSetting{hp}); f.State != StateFix || f.Changes[0].Value != "Disable" {
+		t.Errorf("%+v", f)
+	}
+	hp.ReadOnly, hp.Value = true, "Disable"
+	if ch, fechado := OpenUSBBoot([]protocol.BIOSSetting{hp, dell}); !fechado || len(ch) != 0 {
+		t.Errorf("com uma travada, liberar só a outra não adianta: %v", ch)
+	}
+}

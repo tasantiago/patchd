@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // Antes de formatar (docs/antes-de-formatar.md): o que só existe neste computador e se perde quando ele é formatado ou trocado, numa folha para
@@ -73,7 +74,7 @@ func (a *api) formatPage(w http.ResponseWriter, r *http.Request, s panel.Session
 		http.NotFound(w, r)
 		return
 	}
-	v := formatView{pageBase: a.baseFor(ctx, s, "Antes de formatar", "inventario"), ID: id, Name: cmp.Or(e.Name, short(id)), Model: strings.TrimSpace(e.Manufacturer + " " + e.Model), Serial: e.Serial,
+	v := formatView{pageBase: a.baseFor(ctx, s, "Antes de formatar", "inventario"), ID: id, Name: cmp.Or(e.Name, short(id)), Model: texto.Model(e.Manufacturer, e.Model), Serial: e.Serial,
 		Tombo: e.Asset.Tombo, User: strings.Join(whoUses(e), ", "), Local: e.localText()}
 	caps, err := a.store.MachineCapabilities(ctx, id)
 	if err != nil {

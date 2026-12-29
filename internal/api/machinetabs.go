@@ -327,7 +327,7 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 		v.Wake = wakeView(hw)           // Aula 22.1
 		v.HWSources = hw.Sources
 		v.Category = category(hw.Manufacturer, hw.Model, hw.ChassisType)
-		v.Model = strings.TrimSpace(hw.Manufacturer + " " + hw.Model)
+		v.Model = texto.Model(hw.Manufacturer, hw.Model)
 		v.Serial = serialText(hw.SerialNumber)
 	}
 	if v.Tab == "hardware" { // Aula 22.2: o botão Ligar e os pedidos

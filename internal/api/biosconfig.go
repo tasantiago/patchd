@@ -42,6 +42,7 @@ type biosConfigCard struct {
 	Admin, CanEdit       bool
 	Blocker              string // por que não dá para alterar agora ("" = dá)
 	HasRisk              bool
+	Before               *biosLegacyRecord // a senha em uso está na guarda do registro de antes
 	Recent               []biosConfigJob
 	MinReason, MaxReason int
 }
@@ -117,6 +118,11 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 			summary = append(summary, v)
 		}
 		c.Summary = summary
+	}
+	if admin {
+		if c.Before, err = a.biosBefore(ctx, id); err != nil {
+			return nil, err
+		}
 	}
 	if c.Reason == "" {
 		c.Has, c.Total = true, len(fw.Settings)
@@ -434,8 +440,13 @@ func biosConfigFlash(q map[string][]string, v *machineView) bool {
 		v.Flash = fmt.Sprintf("Alteração pedida: job %s. A máquina grava no próximo check-in (até %s); as mudanças valem no reinício seguinte.", get("job"), v.CheckinWait)
 		return true
 	}
+	if get("bios-config") == "herdada" {
+		v.Flash = "A senha da BIOS agora está na guarda deste registro. Já dá para mudar as configurações."
+		return true
+	}
 	msg, ok := map[string]string{
 		"motivo":    fmt.Sprintf("Informe o motivo da alteração (de %d a %d caracteres): chamado, ordem de serviço, o que for.", minReasonLength, maxReasonLength),
+		"herdar":    "Não há senha da BIOS a trazer: este registro já tem a dele, ou o anterior não é do mesmo computador.",
 		"bloqueada": "A alteração não pode seguir nesta máquina: o motivo está na aba BIOS.",
 		"mudou":     "As configurações da máquina mudaram desde que a página abriu: confira os valores e peça de novo.",
 		"valor":     "Um dos valores escolhidos não é aceito por esta BIOS ou pela lista fechada do patchd.",

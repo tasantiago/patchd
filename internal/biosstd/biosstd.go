@@ -216,3 +216,20 @@ func (f Finding) close(found bool, stuck, missing string) Finding {
 	}
 	return f
 }
+
+// OpenUSBBoot é o contrário do objetivo GoalUSBBoot: o que mudar para o computador voltar a iniciar por pen drive, na hora de formatar. locked: ele não inicia hoje.
+// changes vazio com locked: a configuração existe, e o patchd não consegue mudá-la.
+func OpenUSBBoot(settings []protocol.BIOSSetting) (changes []biosconfig.Change, locked bool) {
+	for _, s := range settings {
+		if !usbBootName(biosconfig.Norm(s.Name)) || !offValues[biosconfig.Norm(s.Value)] {
+			continue
+		}
+		locked = true
+		to, ok := pick(s, []string{"enable", "enabled", "on", "yes"})
+		if !ok {
+			return nil, true
+		}
+		changes = append(changes, biosconfig.Change{Name: s.Name, Value: to})
+	}
+	return changes, locked
+}

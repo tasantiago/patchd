@@ -288,6 +288,20 @@ escrito. O relatório é **guardado como estava** naquela hora: o que o computad
 
 A folha sai no papel (Ctrl+P), com o lugar das assinaturas de quem entregou e de quem recebeu.
 
+## A BIOS
+
+O [padrão da BIOS](bios-config.md) bloqueia a partida por pen drive, e a formatação precisa dela. A ficha cuida das duas pontas, nos computadores em que o patchd lê a BIOS (HP, Dell
+e Lenovo de linha corporativa):
+
+1. **Antes de formatar.** Se o computador não inicia por pen drive, o passo *Formatar* avisa e oferece **Liberar o pen drive na BIOS**. Peça antes de ir até ele: o agente grava no
+   próximo contato, e vale quando reiniciar.
+2. **Na hora.** Não acha a tecla? [Peça que ele já pare nas opções de inicialização](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla).
+3. **Na entrega.** O item **BIOS** confere três coisas: a senha está na guarda, o pen drive voltou a ser bloqueado, e o computador liga pela rede. **Aplicar o padrão** acerta o que
+   faltar de uma vez, e traz a [senha que ficou no registro de antes](bios-senha.md#13-o-computador-formatado).
+4. **A versão.** Se a casa exige uma [mínima](bios-versoes.md) daquele modelo, a entrega diz se ele está abaixo.
+
+Só o administrador muda a BIOS; quem atende vê o aviso. Uma casa sem a chave de guarda não é cobrada da senha.
+
 ## 7. O histórico de formatações
 
 **Provisionamento › Histórico** junta duas coisas:

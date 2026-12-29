@@ -123,7 +123,7 @@ func (a *api) renewalRows(ctx context.Context) ([]renewalRow, error) {
 			f.BootSeconds = x.Boot.Typical
 		}
 		place := cmp.Or(e.Loc.Building, visitNoPlace)
-		out = append(out, renewalRow{ID: e.ID, Name: cmp.Or(e.Name, short(e.ID)), Tombo: e.Asset.Tombo, Model: strings.TrimSpace(e.Manufacturer + " " + e.Model), Building: placeOrNone(place), Place: place, Room: texto.PlaceName(e.Loc.Room),
+		out = append(out, renewalRow{ID: e.ID, Name: cmp.Or(e.Name, short(e.ID)), Tombo: e.Asset.Tombo, Model: texto.Model(e.Manufacturer, e.Model), Building: placeOrNone(place), Place: place, Room: texto.PlaceName(e.Loc.Room),
 			CPU: f.CPU, Memory: f.Memory, LastSeen: e.LastSeen, Result: renew.Judge(f, a.now())})
 	}
 	slices.SortStableFunc(out, func(x, y renewalRow) int {

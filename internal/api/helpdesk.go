@@ -751,7 +751,7 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 		us = append(us, cmp.Or(u.DisplayName, u.Account))
 	}
 	add("Conectado agora", strings.Join(us, ", "))
-	add("Modelo", strings.TrimSpace(e.Manufacturer+" "+e.Model))
+	add("Modelo", texto.Model(e.Manufacturer, e.Model))
 	if h, ok, err := a.store.HostState(ctx, t.MachineID); err == nil && ok && h.State != nil {
 		for _, d := range h.State.Disks {
 			if d.TotalBytes > 0 && float64(d.FreeBytes) < 0.1*float64(d.TotalBytes) {

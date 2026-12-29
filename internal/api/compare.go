@@ -37,7 +37,7 @@ type compareView struct {
 
 func (a *api) compareSideOf(e equip) compareSide {
 	_, seen := a.presence(e)
-	return compareSide{ID: e.ID, Name: cmp.Or(e.Name, short(e.ID)), User: strings.Join(whoUses(e), ", "), Local: e.localText(), OS: e.OS, Model: strings.TrimSpace(e.Manufacturer + " " + e.Model), Seen: seen}
+	return compareSide{ID: e.ID, Name: cmp.Or(e.Name, short(e.ID)), User: strings.Join(whoUses(e), ", "), Local: e.localText(), OS: e.OS, Model: texto.Model(e.Manufacturer, e.Model), Seen: seen}
 }
 
 // alike: os computadores que mais se parecem com e: mesmo modelo, mesmo prédio, ligados.

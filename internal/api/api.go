@@ -304,6 +304,8 @@ type Store interface {
 	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
 	// As versões da BIOS (docs/bios-versoes.md).
 	BIOSMinimums(ctx context.Context) ([]store.BIOSMinimum, error)
+	// A senha da BIOS que ficou no registro de antes (docs/bios-senha.md, seção 13).
+	InheritBIOSPassword(ctx context.Context, b store.BIOSPassword) (store.BIOSPassword, bool, error)
 	SetBIOSMinimum(ctx context.Context, m store.BIOSMinimum) error
 	DeleteBIOSMinimum(ctx context.Context, model string) (bool, error)
 	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
@@ -692,6 +694,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem
 	mux.Handle("GET /painel/provisionamento/{id}/entrega", a.panelPage(a.provisionReportPage))                           // idem
 	mux.Handle("POST /painel/provisionamento/{id}/entregar", a.sameOrigin(a.supportAction(a.provisionDeliverAction)))    // idem
+	mux.Handle("POST /painel/provisionamento/{id}/bios", a.sameOrigin(a.adminAction(a.provisionBIOSAction)))             // docs/provisionamento.md, "A BIOS"
 	mux.Handle("POST /painel/provisionamento/{id}/pendrive", a.sameOrigin(a.supportAction(a.provisionMediaAction)))      // idem
 	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
 	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
@@ -945,6 +948,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                           // docs/bios-senha.md, seção 12
 	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                          // idem
 	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction)))         // docs/bios-config.md, seção 11
+	mux.Handle("POST /painel/maquinas/{id}/bios/herdar", a.sameOrigin(a.adminAction(a.inheritBIOSAction)))       // docs/bios-senha.md, seção 13
 	mux.Handle("POST /painel/maquinas/{id}/bios/configurar", a.sameOrigin(a.adminAction(a.configureBIOSAction))) // docs/bios-config.md
 	// Configuração (Aula 15.2): só admin, inclusive para ver.
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))

@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 func testarMinimas(t *testing.T, st interface {
@@ -59,4 +62,58 @@ func TestMinimasDaBIOSPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	testarMinimas(t, NewPostgres(pool))
+}
+
+// docs/bios-senha.md, seção 13: a senha que vem do registro de antes entra já em uso, e nunca por cima de outra.
+func testarHeranca(t *testing.T, st interface {
+	SaveInventory(ctx context.Context, machineID string, r protocol.InventoryReport) (bool, error)
+	RetireMachine(ctx context.Context, id, reason, by string) (bool, error)
+	InheritBIOSPassword(ctx context.Context, b BIOSPassword) (BIOSPassword, bool, error)
+	CreateBIOSPassword(ctx context.Context, b BIOSPassword) (BIOSPassword, bool, error)
+	BIOSPasswords(ctx context.Context, machineID string) ([]BIOSPassword, error)
+}) {
+	ctx, hora := t.Context(), time.Date(2026, 12, 29, 3, 0, 0, 0, time.UTC)
+	for _, id := range []string{"h-1", "h-2", "h-3"} {
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "sha256:" + id, OS: protocol.OSInfo{Hostname: id}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.RetireMachine(ctx, "h-3", "teste", "ana"); err != nil {
+		t.Fatal(err)
+	}
+	b := BIOSPassword{MachineID: "h-1", Escrow: []byte("envelope"), EscrowKeyID: "0123456789ab", CreatedAt: hora, CreatedBy: "ana", Result: "veio do registro de antes"}
+	g, ok, err := st.InheritBIOSPassword(ctx, b)
+	if err != nil || !ok || g.ID == 0 || g.State != BIOSActive {
+		t.Fatalf("%+v %v %v", g, ok, err)
+	}
+	if _, ok, err = st.InheritBIOSPassword(ctx, b); err != nil || ok {
+		t.Errorf("por cima da que está em uso: %v %v", ok, err)
+	}
+	if l, _ := st.BIOSPasswords(ctx, "h-1"); len(l) != 1 || string(l[0].Escrow) != "envelope" || l[0].Result != b.Result || l[0].CreatedBy != "ana" {
+		t.Errorf("%+v", l)
+	}
+	// Uma pendente também segura: ela pode estar a caminho da placa.
+	b.MachineID = "h-2"
+	if _, _, err := st.CreateBIOSPassword(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err = st.InheritBIOSPassword(ctx, b); err != nil || ok {
+		t.Errorf("por cima de uma pendente: %v %v", ok, err)
+	}
+	for _, id := range []string{"h-3", "nunca-existiu"} {
+		b.MachineID = id
+		if _, _, err = st.InheritBIOSPassword(ctx, b); !errors.Is(err, ErrNoMachine) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
+func TestHerancaDaSenhaDaBIOSMemoria(t *testing.T) { testarHeranca(t, NewMemory()) }
+
+func TestHerancaDaSenhaDaBIOSPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(t.Context(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	testarHeranca(t, NewPostgres(pool))
 }
