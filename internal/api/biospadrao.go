@@ -459,29 +459,36 @@ func (a *api) biosStdAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		goalNames = append(goalNames, biosstd.GoalLabel[g])
 	}
 	group := loteBuildingText(f.Building)
-	ev := store.AuditEvent{At: a.now(), Username: s.Username, Source: s.Source, Action: "bios.padrao.lote", Target: "parque",
-		Detail: texto.Clip(fmt.Sprintf("%d máquina(s): %s · %s · conferência %s · motivo: %s", len(chosen), strings.Join(goalNames, ", "), group, digest, reason), 1000),
-		Remote: remoteIP(r), RequestID: RequestID(ctx)}
+	done, skipped, err := a.sendBIOSLote(r, s, "bios.padrao.lote", "padrão da BIOS, lote "+digest, fmt.Sprintf("%s · %s · conferência %s", strings.Join(goalNames, ", "), group, digest), reason, chosen)
+	if err != nil {
+		back("erro", "auditoria")
+		return
+	}
+	http.Redirect(w, r, padraoBase+"?feitas="+strconv.Itoa(done)+"&puladas="+strconv.Itoa(skipped), http.StatusSeeOther)
+}
+
+// sendBIOSLote grava a trilha do lote e cria um job bios_settings por máquina. Sem a trilha, nada sai: o erro é só dela. what vai na trilha do lote; label, na de cada
+// máquina.
+func (a *api) sendBIOSLote(r *http.Request, s panel.Session, action, label, what, reason string, chosen []stdTarget) (done, skipped int, err error) {
+	ctx := r.Context()
+	ev := store.AuditEvent{At: a.now(), Username: s.Username, Source: s.Source, Action: action, Target: "parque",
+		Detail: texto.Clip(fmt.Sprintf("%d máquina(s): %s · motivo: %s", len(chosen), what, reason), 1000), Remote: remoteIP(r), RequestID: RequestID(ctx)}
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
 	err = a.store.RecordAudit(actx, ev)
 	cancel()
 	if err != nil {
-		a.logger.Error("padrão da BIOS não enviado: a auditoria não gravou", "error", err, "request_id", ev.RequestID)
-		back("erro", "auditoria")
-		return
+		a.logger.Error("lote da BIOS não enviado: a auditoria não gravou", "acao", action, "error", err, "request_id", ev.RequestID)
+		return 0, 0, err
 	}
-	a.logger.Warn("padrão da BIOS pedido em lote", "maquinas", len(chosen), "objetivos", strings.Join(f.Goals, ","), "conferencia", digest,
-		"username", s.Username, "request_id", ev.RequestID)
-
-	done, skipped := 0, 0
+	a.logger.Warn("BIOS: alteração pedida em lote", "acao", action, "maquinas", len(chosen), "username", s.Username, "request_id", ev.RequestID)
 	for _, t := range chosen {
 		id := t.plan.lote.row.MachineID
 		risk := false
-		var what []string
+		var changed []string
 		for _, c := range t.changes {
 			rule, _ := biosconfig.Lookup(c.Name)
 			risk = risk || rule.Risk
-			what = append(what, c.Name+" → "+c.Value)
+			changed = append(changed, c.Name+" → "+c.Value)
 		}
 		var jobID int64
 		err := errors.New("alteração de risco alto fica para a tela da máquina")
@@ -490,7 +497,7 @@ func (a *api) biosStdAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		}
 		if err != nil {
 			skipped++
-			a.logger.Warn("padrão da BIOS: máquina pulada", "machine_id", id, "error", err, "request_id", ev.RequestID)
+			a.logger.Warn("BIOS em lote: máquina pulada", "acao", action, "machine_id", id, "error", err, "request_id", ev.RequestID)
 			continue
 		}
 		done++
@@ -498,10 +505,9 @@ func (a *api) biosStdAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		if t.plan.lote.active != nil {
 			source = fmt.Sprintf("senha da guarda #%d", t.plan.lote.active.ID)
 		}
-		a.audit(r, s, "bios.config.job", id, texto.Clip(fmt.Sprintf("job %d, %s; padrão da BIOS, lote %s; motivo: %s; %s", jobID, source, digest, reason,
-			strings.Join(what, "; ")), 1000))
+		a.audit(r, s, "bios.config.job", id, texto.Clip(fmt.Sprintf("job %d, %s; %s; motivo: %s; %s", jobID, source, label, reason, strings.Join(changed, "; ")), 1000))
 	}
-	http.Redirect(w, r, padraoBase+"?feitas="+strconv.Itoa(done)+"&puladas="+strconv.Itoa(skipped), http.StatusSeeOther)
+	return done, skipped, nil
 }
 
 func stdFlash(q url.Values, v *stdView) {

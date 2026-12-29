@@ -428,7 +428,7 @@ func missingFacts(e equip, inv protocol.InventoryReport, st *protocol.MachineSta
 	rows := []paramRow{{Label: "Nome", Value: e.Name}, {Label: "Patrimônio", Value: e.Asset.Tombo, Mono: true}, {Label: "Descrição", Value: e.Asset.Description},
 		{Label: "Local", Value: e.localText()}, {Label: "Unidade", Value: e.Asset.Unit}}
 	if hw := inv.Hardware; hw != nil {
-		rows = append(rows, paramRow{Label: "Fabricante e modelo", Value: strings.TrimSpace(hw.Manufacturer + " " + hw.Model)},
+		rows = append(rows, paramRow{Label: "Fabricante e modelo", Value: texto.Model(hw.Manufacturer, hw.Model)},
 			paramRow{Label: "Categoria", Value: category(hw.Manufacturer, hw.Model, hw.ChassisType)},
 			paramRow{Label: "Número de série", Value: serialText(hw.SerialNumber), Mono: true}, paramRow{Label: "UUID", Value: hw.UUID, Mono: true})
 	}

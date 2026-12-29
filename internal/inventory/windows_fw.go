@@ -1,12 +1,14 @@
 package inventory
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/secureboot"
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
@@ -26,6 +28,8 @@ import (
 type wmiFirmware struct {
 	FirmwareType uint32 // GetFirmwareType: 1 BIOS legado, 2 UEFI; 0 não se sabe
 	SecureBoot   *bool  // HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State UEFISecureBootEnabled
+	CertStatus   string // ...\SecureBoot\Servicing UEFICA2023Status
+	CertError    uint64 // ...\SecureBoot\Servicing UEFICA2023Error; 0: nenhum
 	TPMQueried   bool   // a consulta ao Win32_Tpm rodou (sem linha: sem TPM)
 	TPM          map[string]any
 	Interface    string           // a interface do fabricante que respondeu
@@ -136,6 +140,9 @@ func windowsFirmwareInfo(w wmiFirmware) *protocol.Firmware {
 	case 2:
 		f.Mode = protocol.FirmwareUEFI
 		f.SecureBoot = w.SecureBoot
+		if f.SecureBootCerts = secureboot.FromWindows(w.CertStatus); w.CertError != 0 && f.SecureBootCerts != "" && f.SecureBootCerts != secureboot.New {
+			f.SecureBootCertsError = fmt.Sprintf("0x%08X", uint32(w.CertError)) // #nosec G115 -- um código do Windows, de 32 bits
+		}
 	}
 	if w.TPMQueried {
 		f.TPM = tpmVersion(w.TPM)

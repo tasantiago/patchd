@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -131,16 +133,31 @@ type BIOSFleetSettings struct {
 // normalizado (sem os caracteres de strip, em minúsculas) casa com a expressão pattern, e o
 // último job bios_settings.
 func (p *Postgres) BIOSFleetSettings(ctx context.Context, pattern, strip string) (map[string]BIOSFleetSettings, error) {
+	// O parque repete as mesmas centenas de nomes em cada computador. A expressão regular roda uma vez por nome, e não uma por configuração: com 3.500 computadores e uma
+	// lista de cem nomes, isso é a diferença entre um segundo e um minuto e meio.
+	found, err := p.pool.Query(ctx, `
+		SELECT name FROM (SELECT DISTINCT e.item ->> 'name' AS name
+		       FROM machines m JOIN inventory_reports i ON i.id = m.current_inventory_id
+		       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.fw_detail -> 'settings') = 'array' THEN i.fw_detail -> 'settings' ELSE '[]'::jsonb END) AS e(item)
+		       WHERE m.retired_at IS NULL OFFSET 0) n -- sem o OFFSET, o PostgreSQL leva o filtro para dentro do DISTINCT
+		WHERE translate(lower(name), $2, '') ~ $1`, pattern, strip)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(found, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
 	rows, err := p.pool.Query(ctx, `
 		SELECT m.id, coalesce(jsonb_typeof(i.fw_detail -> 'settings') = 'array', false),
 		       (SELECT coalesce(jsonb_agg(e.item ORDER BY e.ord), '[]'::jsonb)
 		        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.fw_detail -> 'settings') = 'array'
 		                                       THEN i.fw_detail -> 'settings' ELSE '[]'::jsonb END)
 		             WITH ORDINALITY AS e(item, ord)
-		        WHERE translate(lower(e.item ->> 'name'), $2, '') ~ $1)
+		        WHERE e.item ->> 'name' = ANY($1))
 		FROM machines m
 		LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id
-		WHERE m.retired_at IS NULL`, pattern, strip)
+		WHERE m.retired_at IS NULL`, names)
 	if err != nil {
 		return nil, err
 	}

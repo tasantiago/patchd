@@ -68,6 +68,12 @@ func TestPadraoPorFabricante(t *testing.T) {
 		{"um modelo com 'USB Boot'", GoalUSBBoot, []protocol.BIOSSetting{enum("USB Boot", "Enabled", "Enabled", "Disabled")}, StateFix, "USB Boot=Disabled"},
 		{"Lenovo: o suporte legado a USB não é boot", GoalUSBBoot, []protocol.BIOSSetting{enum("USBBIOSSupport", "Enable", "Disable", "Enable"),
 			enum("USBPortAccess", "Enable", "Disable", "Enable")}, StateMissing, "não informa"},
+		{"HP depois de faltar luz: como estava", GoalPower, []protocol.BIOSSetting{enum("After Power Loss", "Power Off", "Power Off", "Power On", "Previous State")}, StateFix, "After Power Loss=Previous State"},
+		{"HP que liga sempre já serve", GoalPower, []protocol.BIOSSetting{enum("After Power Loss", "Power On", "Power Off", "Power On", "Previous State")}, StateOK, ""},
+		{"Dell depois de faltar luz", GoalPower, []protocol.BIOSSetting{enum("AcPwrRcvry", "Off", "Off", "Last", "On")}, StateFix, "AcPwrRcvry=Last"},
+		{"ThinkCentre depois de faltar luz", GoalPower, []protocol.BIOSSetting{enum("AfterPowerLoss", "Power Off", "Power On", "Power Off", "Last State")}, StateFix, "AfterPowerLoss=Last State"},
+		{"sem 'como estava', liga sempre", GoalPower, []protocol.BIOSSetting{enum("After Power Loss", "Power Off", "Power Off", "Power On")}, StateFix, "After Power Loss=Power On"},
+		{"notebook não tem", GoalPower, []protocol.BIOSSetting{enum("Fast Boot", "Enable", "Disable", "Enable")}, StateMissing, "têm bateria"},
 		{"a ordem de boot não é escolha", GoalUSBBoot, []protocol.BIOSSetting{{Name: "USB Boot Order", Value: "Enabled", Kind: protocol.BIOSKindList}}, StateMissing, "não informa"},
 	}
 	for _, c := range casos {
@@ -96,7 +102,7 @@ func TestPadraoPorFabricante(t *testing.T) {
 func TestNamePatternCobreOPadrao(t *testing.T) {
 	re := regexp.MustCompile(NamePattern)
 	for _, nome := range []string{"Wake On LAN", "S5 Wake On LAN", "WakeOnLan", "DeepSleepCtrl", "S5 Maximum Power Savings", "USB Storage Boot", "UsbEmu",
-		"USB Boot", "Boot from USB"} {
+		"USB Boot", "Boot from USB", "After Power Loss", "AcPwrRcvry", "AfterPowerLoss"} {
 		if !re.MatchString(biosconfig.Norm(nome)) {
 			t.Errorf("%q fica fora do filtro", nome)
 		}
@@ -110,5 +116,34 @@ func TestNamePatternCobreOPadrao(t *testing.T) {
 		if biosconfig.Norm("a"+string(r)+"b") != "ab" {
 			t.Errorf("NormStrip tem %q, que o Norm não tira", r)
 		}
+	}
+}
+
+func TestLiberarOPenDrive(t *testing.T) {
+	enum := func(nome, valor string, opcoes ...string) protocol.BIOSSetting {
+		return protocol.BIOSSetting{Name: nome, Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}
+	}
+	hp, dell := enum("USB Storage Boot", "Disable", "Disable", "Enable"), enum("UsbEmu", "Disabled", "Disabled", "Enabled")
+	for nome, c := range map[string]struct {
+		s       protocol.BIOSSetting
+		para    string
+		fechado bool
+	}{
+		"HP": {hp, "Enable", true}, "Dell": {dell, "Enabled", true}, "já aberto": {enum("USB Storage Boot", "Enable", "Disable", "Enable"), "", false},
+		"outra coisa": {enum("Wake On LAN", "Disable", "Disable", "Enable"), "", false}, "sem opções": {enum("USB Storage Boot", "Disable"), "", true},
+	} {
+		ch, fechado := OpenUSBBoot([]protocol.BIOSSetting{c.s})
+		if fechado != c.fechado || (c.para == "") != (len(ch) == 0) || len(ch) == 1 && ch[0].Value != c.para {
+			t.Errorf("%s: %v %v", nome, ch, fechado)
+		}
+	}
+	// Aberto para formatar, o padrão volta a pedir o bloqueio.
+	hp.Value = "Enable"
+	if f := Evaluate(GoalUSBBoot, []protocol.BIOSSetting{hp}); f.State != StateFix || f.Changes[0].Value != "Disable" {
+		t.Errorf("%+v", f)
+	}
+	hp.ReadOnly, hp.Value = true, "Disable"
+	if ch, fechado := OpenUSBBoot([]protocol.BIOSSetting{hp, dell}); !fechado || len(ch) != 0 {
+		t.Errorf("com uma travada, liberar só a outra não adianta: %v", ch)
 	}
 }

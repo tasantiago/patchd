@@ -39,6 +39,7 @@ type mediaView struct {
 	Kind    string // a família do instalador
 	Where   string // para onde vão os arquivos
 	Problem string
+	Own     bool // a imagem da casa: ocupa o disco inteiro
 	CanWipe bool // só com a série: o pen drive confere o computador antes de apagar
 	Serial  string
 	Account string
@@ -51,7 +52,7 @@ func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
 	if agent == nil && problem == "" {
 		return nil
 	}
-	v := &mediaView{Kind: image.Kind, Where: whereFiles(image), CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+	v := &mediaView{Kind: image.Kind, Where: whereFiles(image), Own: image.Answer.Own, CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
 	if image.Kind == provision.KindWindows && image.Answer.Domain != "" {
 		v.Domain, v.Join, v.JoinFile = image.Answer.Domain, winmedia.JoinCommand(image.Answer.Domain, image.Answer.Unit, o.Hostname), winmedia.JoinFileName(o.Hostname)
 	}

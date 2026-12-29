@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/secureboot"
 )
 
 // O firmware no Linux (Aula 21.1), só leitura: o modo pelo /sys/firmware/efi, o Secure Boot
@@ -13,6 +14,7 @@ const (
 	efiDir         = "/sys/firmware/efi/"
 	efiPlatform    = efiDir + "fw_platform_size" // existe em toda máquina iniciada por UEFI
 	secureBootVar  = efiDir + "efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+	secureBootDB   = efiDir + "efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 	tpmVersionFile = "/sys/class/tpm/tpm0/tpm_version_major"
 	tpmDevice      = "/sys/class/tpm/tpm0/dev"
 )
@@ -25,6 +27,10 @@ func (c *linuxCollector) firmware() *protocol.Firmware {
 		if b, err := c.readFile(secureBootVar); err == nil && len(b) >= 5 {
 			on := b[4] == 1
 			f.SecureBoot = &on
+		}
+		// Os certificados em que a placa confia: 4 bytes de atributos e as listas.
+		if b, err := c.readFile(secureBootDB); err == nil && len(b) > 4 {
+			f.SecureBootCerts = secureboot.FromDB(secureboot.Names(b[4:]))
 		}
 	} else if _, err := c.readFile(dmiDir + "bios_vendor"); err == nil {
 		// Há DMI e não há EFI: a máquina iniciou pelo BIOS legado.

@@ -10,6 +10,7 @@ package biosstd
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/biosconfig"
@@ -20,15 +21,17 @@ import (
 const (
 	GoalWake    = "wol" // Wake on LAN ligado no firmware, sem a economia profunda que o impede
 	GoalUSBBoot = "usb" // boot por dispositivo de armazenamento USB desligado
+	GoalPower   = "luz" // volta a ligar depois de faltar energia
 )
 
 // Goals: os objetivos, na ordem da tela.
-var Goals = []string{GoalWake, GoalUSBBoot}
+var Goals = []string{GoalWake, GoalUSBBoot, GoalPower}
 
 // GoalLabel: o nome de cada objetivo.
 var GoalLabel = map[string]string{
 	GoalWake:    "Wake on LAN ligado",
 	GoalUSBBoot: "Boot por USB desligado",
+	GoalPower:   "Volta a ligar depois de faltar luz",
 }
 
 // O resultado de um objetivo numa máquina.
@@ -41,7 +44,7 @@ const (
 
 // NamePattern: os nomes normalizados (biosconfig.Norm) das configurações que interessam ao
 // padrão, como expressão regular. O servidor a usa para trazer do banco só essas.
-const NamePattern = `wakeonlan|deepsleep|maximumpowersaving|maxpowersaving|usbstorageboot|usbboot|bootfromusb|^usbemu$`
+const NamePattern = `wakeonlan|deepsleep|maximumpowersaving|maxpowersaving|usbstorageboot|usbboot|bootfromusb|^usbemu$|afterpowerloss|acpwrrcvry|acrecovery|acpowerrecovery`
 
 // NormStrip: os caracteres que biosconfig.Norm tira do nome (para a mesma normalização em SQL).
 const NormStrip = " -_/\\\t().,:"
@@ -65,7 +68,9 @@ var (
 	// "Boot Order" é o do ThinkCentre (acorda e segue a ordem de boot normal).
 	wakeOn = []string{"boottoharddrive", "boottonormalbootorder", "followbootorder", "bootorder", "lanonly", "aconly", "enable", "enabled", "on",
 		"primary", "automatic", "acandbattery", "lanwlan", "lanwithpxeboot", "boottonetwork"}
-	deepOn = map[string]bool{"enable": true, "enabled": true, "s5only": true, "s5": true, "s4ands5": true, "s4s5": true}
+	onOrder   = []string{"enable", "enabled", "on", "yes"}
+	powerBack = map[string]bool{"previousstate": true, "laststate": true, "last": true, "poweron": true, "on": true, "alwayson": true}
+	deepOn    = map[string]bool{"enable": true, "enabled": true, "s5only": true, "s5": true, "s4ands5": true, "s4s5": true}
 )
 
 func isWakeOn(v string) bool {
@@ -105,6 +110,8 @@ func Evaluate(goal string, settings []protocol.BIOSSetting) Finding {
 		return evalWake(settings)
 	case GoalUSBBoot:
 		return evalUSBBoot(settings)
+	case GoalPower:
+		return evalPower(settings)
 	}
 	return Finding{Goal: goal, State: StateMissing, Note: "objetivo desconhecido"}
 }
@@ -184,7 +191,7 @@ func evalUSBBoot(settings []protocol.BIOSSetting) Finding {
 	found, stuck := false, ""
 	for _, s := range settings {
 		n, v := biosconfig.Norm(s.Name), biosconfig.Norm(s.Value)
-		on := v == "enable" || v == "enabled" || v == "on" || v == "yes"
+		on := slices.Contains(onOrder, v)
 		if !usbBootName(n) || (!on && !offValues[v]) {
 			continue
 		}
@@ -202,6 +209,45 @@ func evalUSBBoot(settings []protocol.BIOSSetting) Finding {
 	return f.close(found, stuck, "este modelo não informa uma configuração que ligue ou desligue o boot por USB")
 }
 
+// USBBootOpen: a configuração é a do boot por USB (known), e está ligada (open).
+func USBBootOpen(s protocol.BIOSSetting) (open, known bool) {
+	if !usbBootName(biosconfig.Norm(s.Name)) {
+		return false, false
+	}
+	v := biosconfig.Norm(s.Value)
+	open = slices.Contains(onOrder, v)
+	return open, open || offValues[v]
+}
+
+// powerName: o que o computador faz quando a energia volta. HP e ThinkCentre: "After Power Loss"; Dell: "AcPwrRcvry".
+func powerName(n string) bool {
+	return strings.Contains(n, "afterpowerloss") || n == "acpwrrcvry" || strings.Contains(n, "acrecovery") || strings.Contains(n, "acpowerrecovery")
+}
+
+// evalPower: faltou luz, e o computador que estava ligado volta a ligar. "Como estava" vem antes de "ligar sempre": com o prédio inteiro, ligar também os que
+// estavam desligados puxa energia à toa bem na volta dela.
+func evalPower(settings []protocol.BIOSSetting) Finding {
+	f := Finding{Goal: GoalPower}
+	found, stuck := false, ""
+	for _, s := range settings {
+		n, v := biosconfig.Norm(s.Name), biosconfig.Norm(s.Value)
+		if !powerName(n) || (!powerBack[v] && v != "poweroff" && v != "off" && v != "stayoff" && v != "alwaysoff") {
+			continue
+		}
+		found = true
+		f.Evidence = append(f.Evidence, s.Name+": "+s.Value)
+		if powerBack[v] {
+			continue
+		}
+		if to, ok := pick(s, []string{"previousstate", "laststate", "last", "poweron", "on", "alwayson"}); ok {
+			f.Changes = append(f.Changes, biosconfig.Change{Name: s.Name, Value: to})
+		} else if stuck == "" {
+			stuck = stuckNote(s)
+		}
+	}
+	return f.close(found, stuck, "este modelo não informa o que faz quando a energia volta (nos notebooks é assim: eles têm bateria)")
+}
+
 // close decide o estado. Uma configuração travada vence: o objetivo não fecha só com as outras.
 func (f Finding) close(found bool, stuck, missing string) Finding {
 	switch {
@@ -215,4 +261,21 @@ func (f Finding) close(found bool, stuck, missing string) Finding {
 		f.State, f.Note = StateMissing, missing
 	}
 	return f
+}
+
+// OpenUSBBoot é o contrário do objetivo GoalUSBBoot: o que mudar para o computador voltar a iniciar por pen drive, na hora de formatar. locked: ele não inicia hoje.
+// changes vazio com locked: a configuração existe, e o patchd não consegue mudá-la.
+func OpenUSBBoot(settings []protocol.BIOSSetting) (changes []biosconfig.Change, locked bool) {
+	for _, s := range settings {
+		if !usbBootName(biosconfig.Norm(s.Name)) || !offValues[biosconfig.Norm(s.Value)] {
+			continue
+		}
+		locked = true
+		to, ok := pick(s, onOrder)
+		if !ok {
+			return nil, true
+		}
+		changes = append(changes, biosconfig.Change{Name: s.Name, Value: to})
+	}
+	return changes, locked
 }

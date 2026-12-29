@@ -42,7 +42,9 @@ type biosConfigCard struct {
 	Admin, CanEdit       bool
 	Blocker              string // por que não dá para alterar agora ("" = dá)
 	HasRisk              bool
+	Before               *biosLegacyRecord // a senha em uso está na guarda do registro de antes
 	Recent               []biosConfigJob
+	Changes              []biosChangeGroup // o que mudou, e quem mudou (docs/bios-mudancas.md)
 	MinReason, MaxReason int
 }
 
@@ -73,6 +75,7 @@ type biosSummaryRow struct {
 	Standard                 string // "conforme o padrão", "fora do padrão" ou "" (fora do padrão da BIOS)
 	StdLevel                 string
 	Detail                   string // o que a BIOS escreve, para quem precisar
+	Href                     string // onde ver mais
 }
 
 type biosConfigJob struct {
@@ -97,6 +100,12 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 	if err != nil {
 		return nil, err
 	}
+	changed, err := a.store.BIOSChanges(ctx, store.BIOSChangeFilter{MachineID: id, Limit: 60})
+	if err != nil {
+		return nil, err
+	}
+	c.Changes = a.groupBIOSChanges(changed)
+	c.Changes = c.Changes[:min(len(c.Changes), biosConfigRecent)]
 	fw := facts.Firmware
 	switch {
 	case fw == nil || fw.Interface == "":
@@ -110,7 +119,17 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 		if err != nil {
 			return nil, err
 		}
+		if v, ok, err := a.biosVersionSummary(ctx, id); err != nil {
+			return nil, err
+		} else if ok {
+			summary = append(summary, v)
+		}
 		c.Summary = summary
+	}
+	if admin {
+		if c.Before, err = a.biosBefore(ctx, id); err != nil {
+			return nil, err
+		}
 	}
 	if c.Reason == "" {
 		c.Has, c.Total = true, len(fw.Settings)
@@ -428,8 +447,13 @@ func biosConfigFlash(q map[string][]string, v *machineView) bool {
 		v.Flash = fmt.Sprintf("Alteração pedida: job %s. A máquina grava no próximo check-in (até %s); as mudanças valem no reinício seguinte.", get("job"), v.CheckinWait)
 		return true
 	}
+	if get("bios-config") == "herdada" {
+		v.Flash = "A senha da BIOS agora está na guarda deste registro. Já dá para mudar as configurações."
+		return true
+	}
 	msg, ok := map[string]string{
 		"motivo":    fmt.Sprintf("Informe o motivo da alteração (de %d a %d caracteres): chamado, ordem de serviço, o que for.", minReasonLength, maxReasonLength),
+		"herdar":    "Não há senha da BIOS a trazer: este registro já tem a dele, ou o anterior não é do mesmo computador.",
 		"bloqueada": "A alteração não pode seguir nesta máquina: o motivo está na aba BIOS.",
 		"mudou":     "As configurações da máquina mudaram desde que a página abriu: confira os valores e peça de novo.",
 		"valor":     "Um dos valores escolhidos não é aceito por esta BIOS ou pela lista fechada do patchd.",
@@ -560,6 +584,8 @@ func (a *api) biosSummary(ctx context.Context, id string, fw *protocol.Firmware)
 		biosstd.GoalWake, "Ligado", "Desligado (ou bloqueado pela economia de energia)")
 	goal("Iniciar por pendrive ou HD externo", "Desligado, ninguém inicia outro sistema por um pendrive para burlar o Windows.",
 		biosstd.GoalUSBBoot, "Bloqueado", "Permitido")
+	goal("Depois de faltar luz", "Volta a ligar sozinho quando a energia volta, sem alguém ir até ele. Notebooks não têm: usam a bateria.",
+		biosstd.GoalPower, "Volta a ligar", "Fica desligado")
 
 	// O resto, informativo.
 	sb := biosSummaryRow{Item: "Inicialização segura (Secure Boot)", Help: "Impede o computador de iniciar um sistema não reconhecido."}
@@ -591,8 +617,8 @@ func (a *api) biosSummary(ctx context.Context, id string, fw *protocol.Firmware)
 	default:
 		tpm.State = "Não se sabe"
 	}
-	out = append(out, sb, mode, tpm)
-	for _, k := range []struct{ key, item string }{{biosplain.KeyVirt, "Virtualização"}, {biosplain.KeyPowerLoss, "Quando a energia volta depois de uma queda"}} {
+	out = append(out, sb, certSummary(fw), mode, tpm)
+	for _, k := range []struct{ key, item string }{{biosplain.KeyVirt, "Virtualização"}} {
 		r := biosSummaryRow{Item: k.item, State: "Este modelo não informa"}
 		for _, st := range fw.Settings {
 			if e, ok := biosplain.Describe(st.Name); ok && e.Key == k.key {

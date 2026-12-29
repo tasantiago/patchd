@@ -448,7 +448,7 @@ func (a *api) provisionForm(ctx context.Context, o provision.Order, all []equip,
 	osNow := ""
 	for _, e := range all {
 		if o.MachineID != "" && e.ID == o.MachineID {
-			f.Known = strings.Join(slices.DeleteFunc([]string{e.Name, e.OS, strings.TrimSpace(e.Manufacturer + " " + e.Model), e.localText()}, func(s string) bool { return s == "" }), " · ")
+			f.Known = strings.Join(slices.DeleteFunc([]string{e.Name, e.OS, texto.Model(e.Manufacturer, e.Model), e.localText()}, func(s string) bool { return s == "" }), " · ")
 			osNow = strings.ToLower(e.OS)
 		}
 	}
@@ -838,6 +838,7 @@ type provisionView struct {
 	Image   provision.Image
 	Machine string // o endereço da página do computador de antes
 	Format  string // a folha "Antes de formatar" dele
+	BIOS    *orderBIOS
 	Facts   []paramRow
 	Target  []paramRow
 	Events  []provisionEventRow
@@ -909,7 +910,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Report = reportPath(o.ID)
 	}
 	before := cmp.Or(o.Previous, "não estava no parque")
-	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: strings.TrimSpace(e.Manufacturer + " " + e.Model)},
+	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: texto.Model(e.Manufacturer, e.Model)},
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
 		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "No lugar do", Value: o.Replaces}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
@@ -931,6 +932,12 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	if v.Authorized && v.Support {
 		v.Media = a.mediaView(o, v.Image)
 		_, v.ConfirmLabel = confirmText(o)
+		if known && o.InstalledAt == nil {
+			if v.BIOS, err = a.orderBIOSView(ctx, e.ID, v.Admin); err != nil {
+				a.internalError(w, r, "ler a BIOS", err)
+				return
+			}
+		}
 	}
 	if v.Edit {
 		if v.Checks, err = a.provisionChecks(ctx, o); err != nil {
@@ -956,6 +963,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Error = "Nada mudou: a ficha já passou do ponto de alterar. Cancele e abra outra, se for o caso."
 	case q.Get("erro") != "":
 		v.Error = "Nada mudou: " + shortError(q.Get("erro"), 200) + "."
+	case q.Get("feito") == "bios" && v.Authorized:
+		v.Flash = "Pedido feito. O computador libera o pen drive no próximo contato, e isso vale quando ele reiniciar."
 	case q.Get("feito") == "criada":
 		v.Flash = "Ficha pronta. Falta autorizar a formatação."
 	case q.Get("feito") == "passos":
@@ -1230,13 +1239,13 @@ func init() {
 </aside></div>
 {{template "fim"}}`))
 
-	template.Must(pages.New("pv-formatar").Parse(`{{define "pv-boot"}}<li><b>Ligue o computador pelo pen drive.</b> O menu de inicialização abre com F12 na maioria deles; em outros, F9, F11 ou Esc.{{if .}} Ou <a href="{{.}}?aba=bios#parar">peça daqui</a> que ele já pare nas opções de inicialização.{{end}} Com o cabo de rede, a ficha acompanha sozinha: a instalação começou, o sistema está no disco, o computador voltou.</li>{{end}}
-{{define "pv-formatar"}}{{$pen := false}}{{with .Media}}{{if not .Problem}}{{$pen = true}}{{end}}{{end}}{{if $pen}}<form class="formulario pv-pen" id="pendrive" method="post" action="{{.Row.Href}}/pendrive"{{if .Media.Join}} enctype="multipart/form-data"{{end}}>{{end}}
+	template.Must(pages.New("pv-formatar").Parse(`{{define "pv-boot"}}<li><b>Ligue o computador pelo pen drive.</b> O menu de inicialização abre com F12 na maioria deles; em outros, F9, F11 ou Esc.{{if .}} Se o Windows ainda liga, segure Shift e clique em Reiniciar, na tela de entrada. Ou <a href="{{.}}?aba=bios#parar">peça daqui</a> que ele pare na tela da BIOS.{{end}} Com o cabo de rede, a ficha acompanha sozinha: a instalação começou, o sistema está no disco, o computador voltou.</li>{{end}}
+{{define "pv-formatar"}}{{with .BIOS}}<div class="aviso atencao pv-bios" id="bios"><p>{{.Text}}</p>{{if .CanOpen}}<form method="post" action="{{$.Row.Href}}/bios"><input type="hidden" name="acao" value="liberar"><button class="sec" type="submit">Liberar o pen drive na BIOS</button></form>{{else}}<p><a href="{{.Href}}">Ver a BIOS deste computador</a></p>{{end}}</div>{{end}}{{$pen := false}}{{with .Media}}{{if not .Problem}}{{$pen = true}}{{end}}{{end}}{{if $pen}}<form class="formulario pv-pen" id="pendrive" method="post" action="{{.Row.Href}}/pendrive"{{if .Media.Join}} enctype="multipart/form-data"{{end}}>{{end}}
 <ol class="pv-passos"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}
 {{if not $pen}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>{{with .Media}}{{if .Problem}}<p class="aviso atencao" id="pendrive">Há um pen drive que faz isso sozinho. Não dá para gerar agora: {{.Problem}}.</p>{{end}}{{end}}
 {{else}}{{with .Media}}<li><b>Baixe os arquivos da ficha.</b> Eles respondem às perguntas do instalador, dão o nome <code>{{$.Row.Hostname}}</code> e põem o agente.{{if .Serial}} Antes de tocar no disco, conferem se é mesmo o computador de série <code>{{.Serial}}</code>.{{end}}{{if not .Account}} A imagem não tem conta local: o instalador vai pedir para criar uma.{{end}}
-<div class="pv-passo-corpo"><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>O instalador mostra os discos e as partições.</small></span></label>
+<div class="pv-passo-corpo"><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>{{if .Own}}A tela mostra os discos, e o escolhido é apagado inteiro.{{else}}O instalador mostra os discos e as partições.{{end}}</small></span></label>
 {{if .CanWipe}}<label class="opcao"><input type="radio" name="disco" value="apagar"><span>Apagar o disco interno inteiro, sem perguntar<small>Só no computador desta ficha, e só se ele tiver um disco só: com mais de um, a instalação para e avisa.</small></span></label></fieldset>
 <div class="campo so-apagar"><label for="pv-apaga">Para apagar sem perguntar, escreva o {{$.ConfirmLabel}} do computador</label><input type="text" id="pv-apaga" name="confirma" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>{{else}}</fieldset><p class="muted">Sem o número de série na ficha, o pen drive não tem como conferir o computador, e por isso não apaga o disco sem perguntar.</p>{{end}}
 {{if .Join}}<details class="pv-mais" id="dominio"><summary>Já entrar no domínio {{.Domain}} (opcional)</summary><p class="muted">Num computador do domínio, com a conta de quem pode criar computadores nele, rode o comando e escolha aqui o arquivo que ele gravar. Vai no pacote, e o patchd não guarda cópia.</p><pre class="comando copiar">{{.Join}}</pre>
@@ -1265,8 +1274,8 @@ func init() {
 <div class="so-windows"><fieldset class="escolhas pv-imagens"><legend>Que imagem</legend><label class="opcao"><input type="radio" name="midia" value="microsoft"{{if not .Answer.Own}} checked{{end}}><span><b>A da Microsoft, como veio</b><small>A ISO, ou o pen drive da ferramenta deles.</small></span></label>
 <label class="opcao"><input type="radio" name="midia" value="propria"{{if .Answer.Own}} checked{{end}}><span><b>A nossa, já personalizada (.wim)</b><small>Capturada de um computador com os programas de vocês.</small></span></label></fieldset>
 <div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label><input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{or .Answer.Index 1}}"><small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>
-<details class="pv-mais"><summary>Como fazer a imagem de vocês, para dar certo aqui</summary><ol class="pv-passos"><li><b>Prepare um computador de referência</b> com o Windows e os programas. <b>Não instale o agente do patchd</b> nem ponha no domínio: a ficha faz os dois em cada computador, com a identidade dele.</li><li><b>Desligue a criptografia do disco</b>, se estiver ligada, e tire o cabo de rede: a loja do Windows, atualizando um aplicativo no meio, faz o sysprep recusar.</li><li><b>Devolva o ambiente de recuperação à imagem, generalize e desligue</b>, num Prompt de administrador:<pre class="comando copiar">reagentc /disable
-C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>Sem o primeiro, o instalador do Windows 11 recusa a imagem com um erro que não diz por quê. Sem o segundo, todos os computadores saem com a mesma identidade.</li><li><b>Capture</b> ligando por um pen drive do Windows, com Shift+F10:<pre class="comando copiar">dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity</pre>Confira as letras antes: no instalador, elas mudam.</li></ol></details></div></div>
+<details class="pv-mais"><summary>Como fazer a imagem de vocês, para dar certo aqui</summary><ol class="pv-passos"><li><b>Prepare um computador de referência</b> com o Windows e os programas. <b>Não instale o agente do patchd</b> nem ponha no domínio: a ficha faz os dois em cada computador, com a identidade dele.</li><li><b>Trabalhe sem internet</b>, com os instaladores num pen drive, e com a criptografia do disco desligada. Conectado, o Windows atualiza a loja e o Edge por conta própria: a loja faz o sysprep recusar, e o Edge recém-atualizado faz a captura parar.</li><li><b>Devolva o ambiente de recuperação à imagem, generalize e desligue</b>, num Prompt de administrador:<pre class="comando copiar">reagentc /disable
+C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>O primeiro guarda o ambiente de recuperação dentro da imagem: sem ele, os computadores ficam sem o <i>Restaurar o PC</i>. Sem o segundo, todos saem com a mesma identidade.</li><li><b>Capture</b> ligando por um pen drive do Windows, com Shift+F10:<pre class="comando copiar">dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity</pre>Confira as letras antes: no instalador, elas mudam.</li></ol></details></div></div>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
 <div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div></section>
 <section class="card so-pen" id="im-pendrive"><h2>O que o pen drive responde ao instalador</h2><p class="muted">O que ficar em branco, o instalador pergunta na hora.</p>

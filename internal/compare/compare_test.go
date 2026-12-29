@@ -36,7 +36,7 @@ func achaSecao(t *testing.T, l []Section, titulo string) Section {
 	return Section{}
 }
 
-func texto(s Section) string {
+func textoDe(s Section) string {
 	out := ""
 	for _, r := range s.Rows {
 		out += fmt.Sprintf("%s: %s | %s\n", r.What, r.A, r.B)
@@ -64,7 +64,7 @@ func TestSoAsDiferencas(t *testing.T) {
 		"Segurança":               "SMB1: exposto | ok\n",
 		"Sistema e equipamento":   "Memória: 8 GB | 16 GB\n",
 	} {
-		if got := texto(achaSecao(t, l, titulo)); got != quer {
+		if got := textoDe(achaSecao(t, l, titulo)); got != quer {
 			t.Errorf("%s:\n%s\nqueria:\n%s", titulo, got, quer)
 		}
 	}

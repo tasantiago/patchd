@@ -6,10 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/secureboot"
 )
 
 // InventorySchemaVersion é a versão do formato do relatório de inventário.
@@ -138,6 +141,10 @@ type Firmware struct {
 	Mode       string `json:"mode,omitempty"`        // FirmwareUEFI ou FirmwareLegacy
 	SecureBoot *bool  `json:"secure_boot,omitempty"` // Secure Boot ligado
 	TPM        string `json:"tpm,omitempty"`         // "2.0", "1.2" ou TPMNone
+	// SecureBootCerts (docs/bios-certificados.md): em que certificados a placa confia, um dos valores de internal/secureboot; vazio: não se sabe.
+	// SecureBootCertsError: o erro que o Windows anotou ao trocá-los, em hexadecimal; vazio: nenhum.
+	SecureBootCerts      string `json:"secure_boot_certs,omitempty"`
+	SecureBootCertsError string `json:"secure_boot_certs_error,omitempty"`
 	// Interface: a interface do fabricante que respondeu (FirmwareHP, FirmwareDell,
 	// FirmwareLenovo); vazio: nenhuma, e as senhas ficam sem informação.
 	Interface       string `json:"interface,omitempty"`
@@ -234,6 +241,8 @@ const (
 	FirmwareLenovo = "lenovo"
 )
 
+var certErrorPattern = regexp.MustCompile(`^(0x[0-9A-F]{8})?$`)
+
 // Check confere os valores fechados: o painel mostra o que passou daqui.
 func (f Firmware) Check() error {
 	switch f.Mode {
@@ -245,6 +254,12 @@ func (f Firmware) Check() error {
 	case "", "1.2", "2.0", TPMNone:
 	default:
 		return fmt.Errorf("versão de TPM desconhecida %q", f.TPM)
+	}
+	if !secureboot.Valid(f.SecureBootCerts) {
+		return fmt.Errorf("certificados do Secure Boot: situação desconhecida %q", f.SecureBootCerts)
+	}
+	if !certErrorPattern.MatchString(f.SecureBootCertsError) {
+		return fmt.Errorf("certificados do Secure Boot: erro fora do formato %q", f.SecureBootCertsError)
 	}
 	switch f.Interface {
 	case "", FirmwareHP, FirmwareDell, FirmwareLenovo:

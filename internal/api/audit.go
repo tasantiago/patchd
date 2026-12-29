@@ -234,6 +234,10 @@ var auditActions = []struct{ Key, Label string }{
 	// As que ficaram sem rótulo (a trilha mostrava a chave crua); o teste das ações confere.
 	{"alerta.reconhecer", "Alerta reconhecido"},
 	{"bios.config.job", "Configurações da BIOS: alteração pedida"},
+	{"bios.senha.herdar", "Senha da BIOS trazida do registro anterior"},
+	{"bios.iguais.lote", "BIOS dos iguais ajustada à de um computador"},
+	{"bios.minima.definir", "Versão mínima da BIOS definida"},
+	{"bios.minima.retirar", "Versão mínima da BIOS retirada"},
 	{"bios.padrao.lote", "Senha padrão da BIOS aplicada em lote"},
 	{"bios.senha.lote", "Senhas da BIOS sorteadas em lote"},
 	{"bios.senha.padrao", "Senha padrão da BIOS definida"},

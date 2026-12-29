@@ -241,5 +241,5 @@ func (a *api) provisionArrival(ctx context.Context, o provision.Order, all map[s
 
 // previousText: o que o computador era, para a ficha guardar.
 func previousText(e equip) string {
-	return texto.Clip(strings.Join(slices.DeleteFunc([]string{e.Name, e.OS, strings.TrimSpace(e.Manufacturer + " " + e.Model)}, func(s string) bool { return s == "" }), " · "), 400)
+	return texto.Clip(strings.Join(slices.DeleteFunc([]string{e.Name, e.OS, texto.Model(e.Manufacturer, e.Model)}, func(s string) bool { return s == "" }), " · "), 400)
 }

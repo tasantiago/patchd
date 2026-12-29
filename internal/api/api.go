@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/aftereffect"
+	"github.com/tasantiago/patchd/internal/bioschange"
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/canal"
@@ -302,6 +303,15 @@ type Store interface {
 	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
 	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
 	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
+	// As versões da BIOS (docs/bios-versoes.md).
+	BIOSMinimums(ctx context.Context) ([]store.BIOSMinimum, error)
+	// O que mudou na BIOS (docs/bios-mudancas.md).
+	AddBIOSChanges(ctx context.Context, machineID string, at time.Time, changes []bioschange.Change) error
+	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
+	// A senha da BIOS que ficou no registro de antes (docs/bios-senha.md, seção 13).
+	InheritBIOSPassword(ctx context.Context, b store.BIOSPassword) (store.BIOSPassword, bool, error)
+	SetBIOSMinimum(ctx context.Context, m store.BIOSMinimum) error
+	DeleteBIOSMinimum(ctx context.Context, model string) (bool, error)
 	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
 	PinnedNotes(ctx context.Context) ([]store.MachineNote, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
@@ -688,6 +698,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem
 	mux.Handle("GET /painel/provisionamento/{id}/entrega", a.panelPage(a.provisionReportPage))                           // idem
 	mux.Handle("POST /painel/provisionamento/{id}/entregar", a.sameOrigin(a.supportAction(a.provisionDeliverAction)))    // idem
+	mux.Handle("POST /painel/provisionamento/{id}/bios", a.sameOrigin(a.adminAction(a.provisionBIOSAction)))             // docs/provisionamento.md, "A BIOS"
 	mux.Handle("POST /painel/provisionamento/{id}/pendrive", a.sameOrigin(a.supportAction(a.provisionMediaAction)))      // idem
 	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
 	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
@@ -933,12 +944,21 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/revelar", a.sameOrigin(a.adminAction(a.revealBIOSAction)))   // Aula 21.4
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/gravar", a.sameOrigin(a.adminAction(a.writeBIOSAction)))     // Aula 21.5
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/resolver", a.sameOrigin(a.adminAction(a.resolveBIOSAction))) // Aula 21.5
-	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                               // docs/bios-config.md, seção 9
-	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction)))                              // idem
-	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                                // docs/bios-senha.md, seção 12
-	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                               // idem
-	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction)))              // docs/bios-config.md, seção 11
-	mux.Handle("POST /painel/maquinas/{id}/bios/configurar", a.sameOrigin(a.adminAction(a.configureBIOSAction)))      // docs/bios-config.md
+	mux.Handle("GET /painel/bios/versoes", a.panelPage(a.biosVersionPage))                                            // docs/bios-versoes.md
+	mux.Handle("GET /painel/bios/mudancas", a.panelPage(a.biosChangesPage))                                           // docs/bios-mudancas.md
+	mux.Handle("GET /painel/bios/certificados", a.panelPage(a.biosCertsPage))                                         // docs/bios-certificados.md
+	mux.Handle("GET /painel/bios/certificados.csv", a.panelPage(a.biosCertsPage))
+	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
+	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
+	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                  // docs/bios-config.md, seção 9
+	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction)))                 // idem
+	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                   // docs/bios-senha.md, seção 12
+	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                  // idem
+	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction))) // docs/bios-config.md, seção 11
+	mux.Handle("GET /painel/maquinas/{id}/bios/iguais", a.adminAction(a.biosEqualPage))                  // docs/bios-config.md, seção 12
+	mux.Handle("POST /painel/maquinas/{id}/bios/iguais", a.sameOrigin(a.adminAction(a.biosEqualAction)))
+	mux.Handle("POST /painel/maquinas/{id}/bios/herdar", a.sameOrigin(a.adminAction(a.inheritBIOSAction)))       // docs/bios-senha.md, seção 13
+	mux.Handle("POST /painel/maquinas/{id}/bios/configurar", a.sameOrigin(a.adminAction(a.configureBIOSAction))) // docs/bios-config.md
 	// Configuração (Aula 15.2): só admin, inclusive para ver.
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))
 	mux.Handle("GET /painel/configuracao/auditoria.csv", a.adminAction(a.auditCSV))
@@ -1065,6 +1085,14 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 			"entradas", n, "agent_version", rep.AgentVersion)
 	}
 
+	var before protocol.InventoryReport
+	if rep.Hardware != nil && rep.Hardware.Firmware != nil {
+		var err error
+		if before, _, err = a.store.LatestInventory(r.Context(), id); err != nil {
+			a.internalError(w, r, "ler o inventário anterior", err)
+			return
+		}
+	}
 	stored, err := a.store.SaveInventory(r.Context(), id, rep)
 	if err != nil {
 		a.internalError(w, r, "gravar inventário", err)
@@ -1078,6 +1106,7 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 	a.checkClock(r, id, rep.CollectedAt)
 	if stored {
 		a.checkSoftwarePolicy(r.Context(), id, rep)
+		a.noteBIOSChanges(r.Context(), id, before, rep)
 	}
 
 	status, code := "unchanged", http.StatusOK

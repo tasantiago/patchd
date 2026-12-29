@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -42,28 +44,51 @@ func newRestart(run platform.Runner) func(ctx context.Context, jobID int64, dela
 	}
 }
 
-// newRestartInto agenda o reinício que para numa tela. /fw deixa um recado à placa (UEFI): na próxima partida, abrir a configuração dela. /o abre as
-// opções de inicialização do Windows, onde se escolhe o pen drive ou a rede sem procurar a tecla. Os dois são do próprio shutdown.
-func newRestartInto(_ context.Context, run platform.Runner) (into func(ctx context.Context, jobID int64, delay time.Duration, screen string) error, stayOut func(ctx context.Context, screen string) error) {
-	into = func(ctx context.Context, jobID int64, delay time.Duration, screen string) error {
-		flag, where := "/fw", "na tela da BIOS"
-		if screen == jobs.RebootIntoOptions {
-			flag, where = "/o", "nas opções de inicialização"
-		}
-		msg := fmt.Sprintf("patchd (job %d): este computador vai reiniciar em %d minuto(s) e parar %s, para o atendimento da TI. Salve seu trabalho.", jobID, int(delay/time.Minute), where)
-		_, err := run.Run(ctx, shutdownExe(), "/r", flag, "/t", fmt.Sprint(int(delay/time.Second)), "/d", "p:2:4", "/c", msg)
-		if err != nil && flag == "/fw" {
-			return fmt.Errorf("a placa deste computador não aceitou o pedido de abrir a BIOS (em modo antigo, sem UEFI, isso não existe): %w", err)
-		}
-		return err
+// O que o shutdown devolve, conferido no Windows 11, no Server 2022 e no 2025 (docs/bios-config.md, seção 11).
+const (
+	shutdownNoVariable = 203  // a placa nunca tinha recebido um recado: ele o grava, e não marca o reinício. Na segunda vez, marca
+	shutdownNone       = 1116 // nenhum reinício marcado para cancelar. Com /fw, o recado sai do mesmo jeito
+	shutdownAlready    = 1190 // já há um reinício marcado, de outro programa. O recado é gravado do mesmo jeito
+)
+
+func shutdownCode(err error) int {
+	var e *exec.ExitError
+	if errors.As(err, &e) {
+		return e.ExitCode()
 	}
-	// Com /a, o /fw apaga o recado.
-	stayOut = func(ctx context.Context, screen string) error {
-		if screen != jobs.RebootIntoBIOS {
-			return nil
+	return 0
+}
+
+// newRestartInto agenda o reinício que para na tela da BIOS. O /fw do próprio shutdown deixa um recado à placa (UEFI): na próxima partida, abrir a configuração dela.
+// O recado fica mesmo quando o shutdown falha, e aí o próximo reinício, por outro motivo, pararia na BIOS sem ninguém na frente: quem não conseguiu marcar o apaga.
+func newRestartInto(_ context.Context, run platform.Runner) (into func(ctx context.Context, jobID int64, delay time.Duration, screen string) error, stayOut func(ctx context.Context, screen string) error) {
+	stayOut = func(ctx context.Context, _ string) error {
+		if _, err := run.Run(ctx, shutdownExe(), "/a", "/fw"); err != nil && shutdownCode(err) != shutdownNone {
+			return err
 		}
-		_, err := run.Run(ctx, shutdownExe(), "/a", "/fw")
-		return err
+		return nil
+	}
+	into = func(ctx context.Context, jobID int64, delay time.Duration, screen string) error {
+		if screen != jobs.RebootIntoBIOS {
+			return fmt.Errorf("%w: o reinício só sabe parar na tela da BIOS", jobs.ErrRefused)
+		}
+		msg := fmt.Sprintf("patchd (job %d): este computador vai reiniciar em %d minuto(s) e parar na tela da BIOS, para o atendimento da TI. Salve seu trabalho.", jobID, int(delay/time.Minute))
+		mark := func() error {
+			_, err := run.Run(ctx, shutdownExe(), "/r", "/fw", "/t", fmt.Sprint(int(delay/time.Second)), "/d", "p:2:4", "/c", msg)
+			return err
+		}
+		err := mark()
+		if shutdownCode(err) == shutdownNoVariable {
+			err = mark()
+		}
+		if shutdownCode(err) == shutdownAlready { // quem pediu está na frente do computador: este toma o lugar do outro
+			_, _ = run.Run(ctx, shutdownExe(), "/a")
+			err = mark()
+		}
+		if err != nil {
+			return errors.Join(fmt.Errorf("a placa deste computador não aceitou o pedido de abrir a BIOS (em modo antigo, sem UEFI, isso não existe): %w", err), stayOut(ctx, screen))
+		}
+		return nil
 	}
 	return into, stayOut
 }

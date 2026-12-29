@@ -437,7 +437,7 @@ func TestImagemDaCasaVaiPeloDISM(t *testing.T) {
 			t.Errorf("%+v: escolher o disco: %v", c, escolhe)
 		}
 		// Nada é apagado antes de a imagem abrir; e nada segue depois de um erro.
-		ordem := []string{"/Get-ImageInfo", "/Index:2 >nul || goto semindice", "select disk %2", "diskpart /s %RECEITA% || goto falhou", "/Apply-Image", "/Index:2 /ApplyDir:W:\\ || goto falhou",
+		ordem := []string{"/Get-ImageInfo", "/Index:2 >nul || goto semindice", "select disk %2", "diskpart /s %RECEITA% > %RECEITA%.log 2>&1 || (type %RECEITA%.log & goto falhou)", "/Apply-Image", "/Index:2 /ApplyDir:W:\\ || goto falhou",
 			`resposta.xml W:\Windows\Panther\unattend.xml >nul || goto falhou`, "/f UEFI || goto falhou", "wpeutil reboot"}
 		at := 0
 		for _, s := range ordem {
