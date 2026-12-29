@@ -76,6 +76,9 @@ Os três primeiros eram meus, e só as provas em máquina virtual os mostraram:
 - **"HP HP ProDesk"** virou "HP ProDesk", em todas as telas.
 - **Em Campanhas, um prédio de nome comprido alargava a página inteira**, no celular e no computador. As telas da BIOS entraram no teste que pega isso; nenhuma estava lá.
 - **O painel deixaria alguém pôr uma tela da própria placa antes do disco**, e o computador ficaria parado nela. A prova no Linux mostrou. Agora o painel e o agente recusam.
+- **"Acertar o relógio" não funcionava justo em quem estava com a hora errada.** O pedido vale meia hora, e quem confere o prazo é o relógio do computador: adiantado, ele recusava
+  por "vencido". Agora esse pedido não depende da hora, e as outras recusas dizem que horas o computador acha que são.
+- **Sem o fuso definido no painel, o Windows da ficha entrava no fuso do Pacífico**, em silêncio. A ficha agora avisa, com o caminho para acertar.
 
 ## O que tirei, e o que ficou por fazer
 
@@ -97,6 +100,3 @@ reinício seguinte voltou ao sistema.
 
 A parada na BIOS, no Windows e no Linux: o pedido no painel, o aviso na tela, o computador parado na BIOS e a volta ao sistema. O cancelamento foi conferido com o comando de verdade
 em dois Windows do CI: o recado sai da placa.
-
-**O que não rodou:** a verificação em Mac com Apple Silicon, nas últimas junções. O GitHub não tinha máquina livre, e o teste nem começou. Por isso o `main` pode aparecer com um X
-vermelho em `mac-apple-silicon`. O Mac com Intel passou.
