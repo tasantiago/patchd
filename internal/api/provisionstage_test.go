@@ -11,6 +11,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -95,7 +96,7 @@ func TestEtapasDaInstalacao(t *testing.T) {
 	n.tem("copiado", n.ver(sessaoAdmin, p), "O sistema está no disco", "Falta a primeira partida")
 
 	// Horas sem sinal: o canal avisa uma vez, numa mensagem nova; o próximo sinal volta a mudar no lugar.
-	if _, _, _, err := r.st.StageProvisionOrder(ctx, hash, provision.StageStarted, "", time.Now().Add(-4*time.Hour)); err != nil {
+	if _, _, _, err := r.st.StageProvisionOrder(ctx, hash, provision.Signal{Stage: provision.StageStarted}, time.Now().Add(-4*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	antes := len(r.todas())
@@ -151,5 +152,78 @@ func TestFichaAlteradaDerrubaOPenDrive(t *testing.T) {
 	autoriza("50300")
 	if _, r := sinal(h, tok, provision.StageStarted, "ABC1200"); r != provision.StageMayNot {
 		t.Errorf("o pen drive do computador de antes ouve %q", r)
+	}
+}
+
+// O pen drive de apagar sem perguntar, ligado de novo: o servidor diz que já foi, a ficha e o canal mostram, e alguém libera.
+func TestPenDriveApagaUmaVez(t *testing.T) {
+	ctx := context.Background()
+	defer api.SetTelegramResultsEvery(0)()
+	const canal = "@alertas_exemplo"
+	r := novoRoboNoCanal(t, canal)
+	abreSessaoDe(t, r.st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, r.h}
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := r.st.CreateProvisionToken(ctx, 1, hash, "ficha 1", time.Now().Add(48*time.Hour), 3); err != nil {
+		t.Fatal(err)
+	}
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"1"}, "ciente": {"sim"}})
+	pede := func(partida string) string {
+		t.Helper()
+		req := httptest.NewRequest("POST", provision.StagePath, strings.NewReader(url.Values{"etapa": {provision.StageStarted}, "serie": {"ABC1200"}, "apaga": {"sim"}, "partida": {partida}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("sinal: %d", w.Code)
+		}
+		return strings.TrimSpace(w.Body.String())
+	}
+	const uma, outra = "11111111-2222-4333-8444-555555555555", "99999999-2222-4333-8444-555555555555"
+	if s := pede(uma); s != provision.StageMay {
+		t.Fatalf("a primeira vez: %q", s)
+	}
+	if s := pede(uma); s != provision.StageMay {
+		t.Errorf("o mesmo pedido, repetido: %q", s)
+	}
+	r.diz(t, "/ajuda")
+	if s := pede(outra); s != provision.StageMayOnce {
+		t.Fatalf("a segunda partida: %q", s)
+	}
+	antes := len(r.todas())
+	r.diz(t, "/ajuda")
+	if novas, _ := doCanal(r.todas()[antes:], canal); len(novas) != 1 || !strings.Contains(tgTexto(novas), "ia apagar o computador outra vez") {
+		t.Errorf("no canal: %s", tgTexto(novas))
+	}
+	n.tem("a ficha", n.ver(sessaoN1, p), "O pen drive ia apagar o computador outra vez", "tire-o e ligue de novo", "Liberar para apagar outra vez", "Desta vez, nada foi apagado")
+	if b := n.ver(sessaoTeste, p); strings.Contains(b, "Liberar para apagar") {
+		t.Error("a leitura vê o botão de liberar")
+	}
+	n.tem("a bancada", n.ver(sessaoAdmin, "/painel/provisionamento/bancada"), "ia apagar outra vez")
+	if c, _, _ := n.manda(sessaoTeste, p+"/liberar", url.Values{"confirma": {"41200"}}); c != http.StatusForbidden {
+		t.Errorf("a leitura liberou: %d", c)
+	}
+	if _, loc, _ := n.manda(sessaoN1, p+"/liberar", url.Values{"confirma": {"99999"}}); !strings.Contains(loc, "erro") {
+		t.Errorf("liberou com o tombo errado: %s", loc)
+	}
+	if s := pede(outra); s != provision.StageMayOnce {
+		t.Errorf("antes de liberar: %q", s)
+	}
+	if _, loc, _ := n.manda(sessaoN1, p+"/liberar", url.Values{"confirma": {"41200"}}); !strings.Contains(loc, "feito=liberada") {
+		t.Fatalf("liberar: %s", loc)
+	}
+	if b := n.ver(sessaoN1, p); strings.Contains(b, `id="liberar"`) {
+		t.Error("a ficha ainda pede para liberar")
+	}
+	if _, loc, _ := n.manda(sessaoN1, p+"/liberar", url.Values{"confirma": {"41200"}}); !strings.Contains(loc, "erro") {
+		t.Errorf("liberou duas vezes: %s", loc)
+	}
+	if s := pede(outra); s != provision.StageMay {
+		t.Errorf("liberado: %q", s)
+	}
+	if l, _ := r.st.AuditEvents(ctx, store.AuditFilter{Action: "provisionamento.liberar"}); len(l) != 1 || l[0].Username != "ana.souza" {
+		t.Errorf("auditoria: %+v", l)
 	}
 }

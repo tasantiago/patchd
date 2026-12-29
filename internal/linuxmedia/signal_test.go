@@ -21,13 +21,14 @@ func TestSinalDoPenDrive(t *testing.T) {
 		t.Skip("o script é do Linux")
 	}
 	var mu sync.Mutex
-	var pedidos []string
+	var pedidos, partidas []string
 	responde := "pode\n"
 	com := func(f func()) { mu.Lock(); defer mu.Unlock(); f() }
 	chegaram := func() (l []string) { com(func() { l, pedidos = pedidos, nil }); return l }
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		com(func() {
 			pedidos = append(pedidos, r.Header.Get("Authorization")+" "+r.PostFormValue("etapa")+" "+r.PostFormValue("serie"))
+			partidas = append(partidas, r.PostFormValue("apaga")+" "+r.PostFormValue("partida"))
 			_, _ = io.WriteString(w, responde)
 		})
 	}))
@@ -70,6 +71,15 @@ func TestSinalDoPenDrive(t *testing.T) {
 			t.Errorf("wget: %q %q", o, l)
 		}
 	}
+	// Quem apaga sem perguntar diz isso, e em que partida o computador está: a mesma, por mais que ele repita o pedido.
+	esta, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	roda(os.Getenv("PATH"), "sinal.sh", "comecou", "A", "apaga")
+	com(func() {
+		if l := partidas; len(esta) == 0 || l[len(l)-1] != "sim "+strings.TrimSpace(string(esta)) || !strings.HasPrefix(l[0], "nao ") {
+			t.Errorf("a partida: %q", l)
+		}
+	})
+	chegaram()
 	// A conferência pergunta antes de liberar o disco.
 	if o := roda(os.Getenv("PATH"), "confere.sh"); o != "" {
 		t.Errorf("autorizada: %s", o)

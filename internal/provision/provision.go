@@ -316,6 +316,8 @@ type Order struct {
 	Channel             ChannelPost // a mensagem dela no canal do Telegram
 	Stage               string      // o último sinal que o pen drive deu, e quando
 	StageAt             *time.Time
+	WipeAt              *time.Time // quando o pen drive gastou a permissão de apagar sem perguntar, e em que partida do computador
+	WipeBoot            string
 	Steps               []Tick  // os passos do roteiro da casa já feitos
 	ReplacesID          string  // a troca: o registro do computador que este substitui
 	Replaces            string  // e o que ele era quando a ficha foi feita
@@ -347,7 +349,8 @@ const (
 	EventArrived    = "instalada"
 	EventDelivered  = "entregue"
 	EventSteps      = "roteiro"
-	EventImage      = "imagem" // a imagem da ficha mudou antes de alguém autorizar
+	EventImage      = "imagem"   // a imagem da ficha mudou antes de alguém autorizar
+	EventReleased   = "liberada" // apagar sem perguntar, mais uma vez
 )
 
 // Os sinais que o pen drive da ficha dá durante a instalação. Guardados com o prefixo EventStage.
@@ -356,6 +359,8 @@ const (
 	StageCopied  = "copiado"          // o sistema está no disco; falta a primeira partida
 	StageWrong   = "outro-computador" // a série não é a da ficha: parou sem tocar no disco
 	StageHalted  = "parou"            // não dava para apagar sem perguntar: parou sem tocar no disco
+	// O servidor guarda este no lugar do "comecou" quando o pen drive de apagar sem perguntar já apagou este computador uma vez.
+	StageAgain = "repetida"
 
 	EventStage = "etapa:"
 )
@@ -365,7 +370,49 @@ const (
 	StagePath   = "/api/v1/provision/stage"
 	StageMay    = "pode"
 	StageMayNot = "nao"
+	// StageMayOnce: o pen drive já apagou uma vez. Só para os que disseram que apagam sem perguntar: os de antes não conhecem esta resposta.
+	StageMayOnce = "repetida"
 )
+
+// Signal é o que o pen drive conta.
+type Signal struct {
+	Stage, Detail string
+	Wipe          bool   // ele vai apagar o disco sem perguntar a ninguém
+	Boot          string // a partida do computador: o mesmo pedido, repetido por falta de resposta, vem com a mesma
+}
+
+// signalAgain: o mesmo sinal só conta de novo depois deste tempo: a instalação refeita aparece, e a repetição, não.
+const signalAgain = 10 * time.Minute
+
+// Take aplica à ficha um sinal do pen drive dela. alive: o token dele ainda vale. answer: o que se responde. stage: o que vai para a história (vazio: nada).
+//
+// Apagar sem perguntar vale uma vez: a permissão é gasta antes de o disco ser tocado. Se a energia cai no meio, ou se o pen drive fica esquecido no computador, a
+// partida seguinte é outra, e ele não apaga de novo sem alguém liberar.
+func (o *Order) Take(s Signal, alive bool, at time.Time) (answer, stage string) {
+	if !alive {
+		return StageMayNot, ""
+	}
+	if answer = StageMayNot; o.MayFormat(at) {
+		answer = StageMay
+	}
+	stage = s.Stage
+	if answer == StageMay && s.Wipe && stage == StageStarted {
+		switch {
+		case o.WipeAt == nil:
+			o.WipeAt, o.WipeBoot = &at, s.Boot
+		case s.Boot == "" || s.Boot != o.WipeBoot:
+			answer, stage = StageMayOnce, StageAgain
+		}
+	}
+	if o.ClosedAt != nil || o.Stage == stage && o.StageAt != nil && (stage == StageAgain || at.Sub(*o.StageAt) < signalAgain) {
+		return answer, ""
+	}
+	if o.State == Authorized && o.MayFormat(at) && (stage == StageStarted || stage == StageCopied) {
+		o.State = Installing
+	}
+	o.Stage, o.StageAt, o.UpdatedAt = stage, &at, at
+	return answer, stage
+}
 
 // Stages: os sinais que valem.
 var Stages = []string{StageStarted, StageCopied, StageWrong, StageHalted}
@@ -381,6 +428,8 @@ func StageLabel(stage string) string {
 		return "O pen drive foi ligado em outro computador"
 	case StageHalted:
 		return "O pen drive parou antes de tocar no disco"
+	case StageAgain:
+		return "O pen drive ia apagar o computador outra vez, e parou"
 	}
 	return stage
 }
@@ -407,6 +456,8 @@ func EventLabel(kind string) string {
 		return "Roteiro da casa"
 	case EventImage:
 		return "A imagem mudou"
+	case EventReleased:
+		return "Liberado para apagar outra vez"
 	}
 	if s, ok := strings.CutPrefix(kind, EventStage); ok {
 		return StageLabel(s)

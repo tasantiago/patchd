@@ -28,7 +28,8 @@ type contratoProvisionamento interface {
 	SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error
 	TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (string, error)
 	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
-	StageProvisionOrder(ctx context.Context, hash []byte, stage, detail string, at time.Time) (int64, bool, bool, error)
+	StageProvisionOrder(ctx context.Context, hash []byte, s provision.Signal, at time.Time) (int64, string, bool, error)
+	ReleaseProvisionWipe(ctx context.Context, id int64, by string, at time.Time) (bool, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMachine) ([]protocol.IdentityLink, error)
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
@@ -399,11 +400,11 @@ func testarTokenDaFicha(t *testing.T, st contratoProvisionamento) {
 	// As etapas: o sinal do pen drive, com o token dele.
 	sinal := func(h []byte, etapa string, em time.Time) (may, known bool) {
 		t.Helper()
-		o, may, known, err := st.StageProvisionOrder(ctx, h, etapa, "série ABC", em)
+		o, resposta, known, err := st.StageProvisionOrder(ctx, h, provision.Signal{Stage: etapa, Detail: "série ABC"}, em)
 		if err != nil || known && o != id {
 			t.Fatalf("%s: %d %v", etapa, o, err)
 		}
-		return may, known
+		return resposta == provision.StageMay, known
 	}
 	ficha := func() provision.Order {
 		t.Helper()
@@ -465,6 +466,7 @@ func TestProvisionamentoMemoria(t *testing.T) {
 	testarAutorizacao(t, st)
 	testarTokenDaFicha(t, st)
 	testarRevisoes(t, st)
+	testarApagarUmaVez(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -477,6 +479,7 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	testarAutorizacao(t, st)
 	testarTokenDaFicha(t, st)
 	testarRevisoes(t, st)
+	testarApagarUmaVez(t, st)
 	for _, sql := range []string{`UPDATE provision_image_revisions SET by = 'outro'`, `DELETE FROM provision_image_revisions`} {
 		if _, err := pool.Exec(context.Background(), sql); err == nil {
 			t.Errorf("o banco deixou: %s", sql)
@@ -577,4 +580,110 @@ func testarRevisoes(t *testing.T, st contratoProvisionamento) {
 	if l, err := st.ProvisionRevisions(ctx, 99999); len(l) != 0 || err != nil {
 		t.Errorf("imagem que não existe: %v %v", l, err)
 	}
+}
+
+// Apagar sem perguntar vale uma vez por partida do computador, mesmo com pedidos ao mesmo tempo; liberar, ou outro pen drive, dá outra.
+func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Uma vez só", OS: provision.Linux, Kind: provision.KindDebian, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: "ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "53001", Serial: "S53001", ImageID: img, ImageName: "x", Hostname: "PC-53001", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ficha := func() provision.Order {
+		l, err := st.ProvisionOrders(ctx, ProvisionFilter{ID: id})
+		if err != nil || len(l) != 1 {
+			t.Fatalf("ficha: %v %v", l, err)
+		}
+		return l[0]
+	}
+	token := func() []byte {
+		_, h := identity.NewSecret(identity.EnrollmentPrefix)
+		if n, err := st.CreateProvisionToken(ctx, id, h, "ficha", agora.Add(48*time.Hour), 3); n == 0 || err != nil {
+			t.Fatal(n, err)
+		}
+		return h
+	}
+	h := token()
+	pede := func(apaga bool, partida string, em time.Time) string {
+		_, r, known, err := st.StageProvisionOrder(ctx, h, provision.Signal{Stage: provision.StageStarted, Wipe: apaga, Boot: partida}, em)
+		if err != nil || !known {
+			t.Errorf("sinal: %v %v", known, err)
+		}
+		return r
+	}
+	quer := func(quando, veio, certo string) {
+		t.Helper()
+		if veio != certo {
+			t.Errorf("%s: %q, quero %q", quando, veio, certo)
+		}
+	}
+	quer("sem autorização", pede(true, "p0", agora), provision.StageMayNot)
+	if ficha().WipeAt != nil {
+		t.Error("gastou a permissão sem ter autorização")
+	}
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", agora, agora.Add(24*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	// Dois computadores com o mesmo pen drive, no mesmo instante: um só ouve que pode.
+	respostas := make(chan string, 8)
+	for i := range 8 {
+		go func() {
+			respostas <- pede(true, []string{"p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"}[i], agora.Add(time.Minute))
+		}()
+	}
+	podem := 0
+	for range 8 {
+		if <-respostas == provision.StageMay {
+			podem++
+		}
+	}
+	if podem != 1 {
+		t.Fatalf("%d partidas podem apagar ao mesmo tempo", podem)
+	}
+	partida := ficha().WipeBoot
+	quer("o mesmo pedido, repetido", pede(true, partida, agora.Add(2*time.Minute)), provision.StageMay)
+	quer("outra partida", pede(true, "outra", agora.Add(3*time.Minute)), provision.StageMayOnce)
+	quer("sem dizer a partida", pede(true, "", agora.Add(3*time.Minute)), provision.StageMayOnce)
+	quer("quem escolhe o disco na tela", pede(false, "outra", agora.Add(20*time.Minute)), provision.StageMay)
+	quer("e de novo a outra", pede(true, "outra", agora.Add(21*time.Minute)), provision.StageMayOnce)
+	antes, _ := st.ProvisionEvents(ctx, id)
+	if o := ficha(); o.Stage != provision.StageAgain || antes[len(antes)-1].Kind != provision.EventStage+provision.StageAgain {
+		t.Errorf("a ficha não diz que ele parou: %s %+v", o.Stage, antes[len(antes)-1])
+	}
+	quer("ele pergunta de novo, sozinho", pede(true, "outra", agora.Add(3*time.Hour)), provision.StageMayOnce)
+	if depois, _ := st.ProvisionEvents(ctx, id); len(depois) != len(antes) {
+		t.Error("cada pergunta virou uma linha na história")
+	}
+	// Liberar dá mais uma, e só uma.
+	if ok, err := st.ReleaseProvisionWipe(ctx, id, "bia", agora.Add(4*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, _ := st.ReleaseProvisionWipe(ctx, id, "bia", agora.Add(4*time.Hour)); ok {
+		t.Error("liberou o que não tinha sido usado")
+	}
+	quer("liberada", pede(true, "outra", agora.Add(4*time.Hour)), provision.StageMay)
+	quer("a de antes, depois de liberar", pede(true, partida, agora.Add(4*time.Hour)), provision.StageMayOnce)
+	// Depois de o computador voltar, o pen drive esquecido também não apaga, e o estado da ficha fica.
+	if ok, err := st.ArriveProvisionOrder(ctx, id, "nova", "", "", agora.Add(5*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	quer("pen drive esquecido", pede(true, "p9", agora.Add(6*time.Hour)), provision.StageMayOnce)
+	if o := ficha(); o.State != provision.Installed {
+		t.Errorf("o pen drive esquecido mexeu no estado: %s", o.State)
+	}
+	// Outro pen drive é outra permissão.
+	h = token()
+	if o := ficha(); o.WipeAt != nil || o.Stage != "" {
+		t.Errorf("o pen drive novo: %+v", o)
+	}
+	quer("pen drive novo", pede(true, "p10", agora.Add(7*time.Hour)), provision.StageMay)
+	if ok, _ := st.ReleaseProvisionWipe(ctx, id, "bia", agora.Add(25*time.Hour)); ok {
+		t.Error("liberou com a autorização vencida")
+	}
+	quer("vencida", pede(true, "p10", agora.Add(25*time.Hour)), provision.StageMayNot)
 }

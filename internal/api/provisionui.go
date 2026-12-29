@@ -132,7 +132,7 @@ func (a *api) orderPath(o provision.Order) []pathStep {
 			l[i].Label, l[i].Class, l[i].When, l[i].Who = "Cancelada", "parou", at(o.ClosedAt), o.ClosedBy
 		case i == done:
 			l[i].Class = "agora"
-			if expired || o.Stage == provision.StageWrong || o.Stage == provision.StageHalted || a.provisionQuiet(o) {
+			if expired || o.Stage == provision.StageWrong || o.Stage == provision.StageHalted || o.Stage == provision.StageAgain || a.provisionQuiet(o) {
 				l[i].Class = "parou"
 			}
 		}

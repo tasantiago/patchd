@@ -50,7 +50,8 @@ formatação**. Vale por alguns dias. Também dá pelo Telegram, com o código d
 
 ### 3. Fazer o pen drive (técnico)
 
-1. Na ficha, em *Baixe os arquivos da ficha*, escolha o disco: *o técnico escolhe na tela*, ou *apagar o disco interno inteiro, sem perguntar*.
+1. Na ficha, em *Baixe os arquivos da ficha*, escolha o disco: *o técnico escolhe na tela*, ou *apagar o disco interno inteiro, sem perguntar*. Este último vale **uma vez**; no Linux, o
+   computador precisa estar na rede.
 2. Clique em **Baixar os arquivos (.zip)**.
 3. Extraia e copie o `autounattend.xml` e a pasta `patchd` para a **raiz** do pen drive de instalação.
 

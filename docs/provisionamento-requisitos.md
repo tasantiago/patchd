@@ -38,7 +38,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | B03 Vínculo da sessão | [x] | Token da ficha, por pen drive; o novo derruba o anterior |
 | B04 Inspeção do destino | [~] | Bloqueia mais de um disco, removível e nenhum disco. Falta dizer qual disco é |
 | B05 Verificação dos arquivos | [ ] | Falta conferir o que foi copiado para o pen drive |
-| B06 Autorização de escrita | [ ] | Falta prender ao disco, consumir uma vez só e parar sem resposta do servidor |
+| B06 Autorização de escrita | [~] | Vale uma vez, gasta antes de o disco ser tocado, e sem resposta do servidor não apaga sozinho. Falta prender ao disco |
 | B07 Integração com instaladores | [~] | A conferência roda antes do particionamento nos três; a prova em máquina virtual depende do CI |
 | B08 Entrega protegida | [x] | A resposta vai no pen drive, sem segredo na linha de partida nem em endereço |
 
@@ -46,7 +46,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 
 | Item | Estado | Onde está, ou o que falta |
 |---|---|---|
-| C01 Operações destrutivas | [ ] | Um pen drive de *apagar sem perguntar* esquecido no computador apagaria outra vez, no Linux |
+| C01 Operações destrutivas | [x] | Apagar sem perguntar vale uma vez (`Order.Take`); a repetição pede uma pessoa. No Windows, sem rede, quem guarda é o pen drive |
 | C02 a C06 Windows | [x] | Provado em máquina virtual em 29/12/2026 (`docs/provisionamento.md`, "A nossa") |
 | DEB01 a DEB03 | [~] | `internal/linuxmedia`; falta o instalador dizer que falhou |
 | UBU01 a UBU03 | [~] | Idem; falta `error-commands` |
@@ -58,7 +58,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 |---|---|---|
 | D01 Retomada autenticada | [x] | O agente se registra com o token da ficha e troca por uma credencial própria |
 | D02 Aplicativos | [x] | Grupos da [Padronização](padronizacao.md) |
-| D03 Falhas e repetição | [~] | Ver C01 |
+| D03 Falhas e repetição | [x] | O pedido repetido na mesma partida vale; outra partida não apaga (C01) |
 | D04 Progresso e cancelamento | [~] | Aviso depois de 3 horas sem sinal. Falta separar *cancelada sem tocar no disco* de *interrompida* |
 | D05 Verificação final | [x] | O relatório de entrega; o que não se sabe aparece como *não conferido* |
 | D06 Eventos equivalentes | [~] | Falta o sinal de falha, com o que o instalador escreveu |

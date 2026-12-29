@@ -27,7 +27,7 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Pronta: MP1 (revisões da imagem). Em andamento: MP2.
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem) e MP2 (apagar uma vez só). Em andamento: MP3 (o disco autorizado).
 
 ## Decisões
 
@@ -35,4 +35,6 @@ Linha de base verde em `c134c623`. Plano escrito. Pronta: MP1 (revisões da imag
 |---|---|
 | Evoluir o módulo que existe, sem criar outro serviço | O documento manda validar o reuso do patchd; quase metade já estava pronta |
 | A imagem que muda atualiza a hora das fichas ainda não autorizadas | É o que faz a autorização de quem leu a versão antiga ser recusada, sem mudar a assinatura das funções |
+| A permissão de apagar sem perguntar é gasta por partida do computador (`boot_id`) | O pedido repetido por falta de resposta não pode travar a instalação, e o reinício não pode apagar de novo |
+| Pen drive antigo continua como era | Ele só entende *nao*; uma resposta nova seria lida como *pode* |
 | Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |

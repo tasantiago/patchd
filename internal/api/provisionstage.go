@@ -3,10 +3,13 @@ package api
 import (
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -14,8 +17,12 @@ import (
 // maxStageCalls: quantos sinais um endereço dá em 15 minutos. Uma sala inteira formatada atrás do mesmo NAT cabe.
 const maxStageCalls = 600
 
-// provisionStage: o sinal do pen drive de uma ficha (etapa, serie), com o token dela. A resposta diz se a formatação ainda está autorizada: antes de tocar no
-// disco, o pen drive pergunta, e para se ouvir que não. Sem resposta ele segue: a rede de uma sala nova pode não estar pronta, e quem autorizou já autorizou.
+// bootID: o que o Linux dá a cada partida (/proc/sys/kernel/random/boot_id).
+var bootID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
+
+// provisionStage: o sinal do pen drive de uma ficha (etapa, serie; apaga=sim e partida, do que apaga sem perguntar), com o token dela. A resposta diz se a
+// formatação ainda está autorizada: antes de tocar no disco, o pen drive pergunta, e para se ouvir que não. Sem resposta, o que apaga sem perguntar espera; o
+// outro segue, porque quem escolhe o disco está na frente dele.
 func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 	tok, ok := identity.BearerToken(r.Header.Get("Authorization"))
 	if !ok || !strings.HasPrefix(tok, identity.EnrollmentPrefix) {
@@ -37,7 +44,11 @@ func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 	if s := texto.Clip(provision.Line(r.PostFormValue("serie")), 80); s != "" && stage != provision.StageCopied {
 		detail = "série " + s
 	}
-	id, may, known, err := a.store.StageProvisionOrder(r.Context(), identity.Hash(tok), stage, detail, a.now())
+	sig := provision.Signal{Stage: stage, Detail: detail, Wipe: r.PostFormValue("apaga") == "sim"}
+	if s := r.PostFormValue("partida"); bootID.MatchString(s) {
+		sig.Boot = s
+	}
+	id, answer, known, err := a.store.StageProvisionOrder(r.Context(), identity.Hash(tok), sig, a.now())
 	if err != nil {
 		a.internalError(w, r, "guardar a etapa da instalação", err)
 		return
@@ -47,8 +58,37 @@ func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.provisionStale()
-	a.logger.Info("provisionamento: sinal do pen drive", "ficha", id, "etapa", stage, "autorizada", may, "remote", remoteIP(r), "request_id", RequestID(r.Context()))
+	a.logger.Info("provisionamento: sinal do pen drive", "ficha", id, "etapa", stage, "resposta", answer, "remote", remoteIP(r), "request_id", RequestID(r.Context()))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = io.WriteString(w, map[bool]string{true: provision.StageMay, false: provision.StageMayNot}[may]+"\n")
+	_, _ = io.WriteString(w, answer+"\n")
+}
+
+// provisionReleaseAction: POST /painel/provisionamento/{id}/liberar (confirma): o pen drive que já apagou este computador pode apagar mais uma vez. É a mesma
+// confirmação de baixar o pen drive, sem precisar fazer outro.
+func (a *api) provisionReleaseAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	o, ok := a.provisionOrder(w, r)
+	if !ok || !parseProvisionForm(w, r) {
+		return
+	}
+	refuse := func(why string) {
+		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {why}}.Encode(), http.StatusSeeOther)
+	}
+	if !confirms(o, r.PostFormValue("confirma")) {
+		_, label := confirmText(o)
+		refuse("o " + label + " escrito não é o desta ficha")
+		return
+	}
+	done, err := a.store.ReleaseProvisionWipe(r.Context(), o.ID, s.Username, a.now())
+	a.provisionStale()
+	if err != nil {
+		a.internalError(w, r, "liberar o pen drive", err)
+		return
+	}
+	if !done {
+		refuse("não há o que liberar, ou a autorização venceu")
+		return
+	}
+	a.audit(r, s, "provisionamento.liberar", o.MachineID, texto.Clip(provisionAudit(o), 900))
+	http.Redirect(w, r, provisionPath(o.ID)+"?feito=liberada", http.StatusSeeOther)
 }

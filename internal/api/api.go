@@ -218,7 +218,8 @@ type Store interface {
 	CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error)
 	RevokeProvisionTokens(ctx context.Context, order int64) error
 	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
-	StageProvisionOrder(ctx context.Context, hash []byte, stage, detail string, at time.Time) (id int64, may, known bool, err error)
+	StageProvisionOrder(ctx context.Context, hash []byte, s provision.Signal, at time.Time) (id int64, answer string, known bool, err error)
+	ReleaseProvisionWipe(ctx context.Context, id int64, by string, at time.Time) (bool, error)
 	ProvisionPlaybook(ctx context.Context) (provision.Playbook, error)
 	SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error
 	TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (string, error)
@@ -685,6 +686,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/{id}/cancelar", a.sameOrigin(a.supportAction(a.provisionCancelAction)))     // idem
 	mux.Handle("POST /painel/provisionamento/{id}/autorizar", a.sameOrigin(a.supportAction(a.provisionAuthorizeAction))) // idem
 	mux.Handle("POST /painel/provisionamento/{id}/desautorizar", a.sameOrigin(a.supportAction(a.provisionRevokeAction))) // idem
+	mux.Handle("POST /painel/provisionamento/{id}/liberar", a.sameOrigin(a.supportAction(a.provisionReleaseAction)))     // idem: apagar sem perguntar, mais uma vez
 	mux.Handle("POST /painel/provisionamento/{id}/pronto", a.sameOrigin(a.supportAction(a.provisionLinkAction)))         // idem
 	mux.Handle("GET /painel/provisionamento/lote", a.supportAction(a.provisionBatchPage))                                // idem
 	mux.Handle("POST /painel/provisionamento/lote", a.sameOrigin(a.supportAction(a.provisionBatchAction)))               // idem

@@ -154,7 +154,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	}
 	_, h3 := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateProvisionToken(ctx, 3, h3, "ficha", agora.Add(72*time.Hour), 3)
-	_, _, _, _ = st.StageProvisionOrder(ctx, h3, provision.StageWrong, "série "+longo[:80], agora)
+	_, _, _, _ = st.StageProvisionOrder(ctx, h3, provision.Signal{Stage: provision.StageWrong, Detail: "série " + longo[:80]}, agora)
 	_ = st.SaveProvisionPlaybook(ctx, provision.Playbook{Before: []string{longo[:200]}, After: []string{longo[:199], longo[:198]}, Terms: "{pessoa} " + longo + longo, UpdatedAt: agora, UpdatedBy: longo[:60]})
 	_, _ = st.TickProvisionSteps(ctx, 2, []string{longo[:199]}, nil, longo[:60], agora)
 	m := "/painel/maquinas/" + maq.MachineID

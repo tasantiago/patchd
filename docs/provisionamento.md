@@ -263,15 +263,35 @@ Se a rede já funciona durante a instalação, o pen drive conta ao servidor em 
 | **O sistema está no disco** | Falta a primeira partida, em que o agente se instala |
 | **Ligado em outro computador** | A série não é a da ficha. Ele parou sem tocar no disco, e a ficha diz qual era a série. Sai uma mensagem nova no canal |
 | **Parou antes de tocar no disco** | Era para apagar sem perguntar, e o computador tem mais de um disco, ou nenhum |
+| **Ia apagar o computador outra vez, e parou** | O pen drive já apagou este computador uma vez. Veja [Apagar sem perguntar vale uma vez](#apagar-sem-perguntar-vale-uma-vez) |
 
 Antes de tocar no disco, o pen drive confere também **se a formatação ainda está autorizada**:
 
 - **pelo relógio do computador**, em todos: vencida há mais de um dia, ele para e avisa;
 - **perguntando ao servidor**, no Linux: se a autorização foi desfeita, a ficha foi cancelada ou entregue, ou há um pen drive mais novo dela, ele para. Sem
-  resposta ele segue: a rede de uma sala nova pode não estar pronta, e a autorização já foi dada.
+  resposta, depende de quem escolhe o disco: com **uma pessoa escolhendo na tela**, ele segue, porque a rede de uma sala nova pode não estar pronta; para
+  **apagar sem perguntar**, ele avisa na tela, espera e pergunta de novo a cada 10 segundos. O disco fica como estava até o servidor responder.
 
 O instalador do **Windows** ainda não tem rede nessa hora. Por isso, nele, a ficha só sabe da instalação quando o sistema já está no disco, e o computador errado
 aparece na tela dele, e não na ficha. No Windows 10 nem esse sinal costuma chegar: a ficha vai direto para *voltou*.
+
+### Apagar sem perguntar vale uma vez
+
+O pen drive esquecido no computador é o caso comum: ele reinicia, liga de novo pelo pen drive, e apagaria o que acabou de ser instalado. Por isso a permissão
+para apagar **sem perguntar** é gasta antes de o disco ser tocado, e vale uma vez.
+
+- **No Linux**, quem guarda isso é o servidor. O mesmo pedido, repetido porque a resposta se perdeu, continua valendo: ele vem da mesma partida do computador. Se o
+  computador reiniciou, é outra partida, e o pen drive para, avisa na tela e espera. A ficha e o canal dizem *ia apagar o computador outra vez*.
+- **No Windows**, sem rede nessa hora, quem guarda é o próprio pen drive (`patchd\inicio.txt`, escrito antes de apagar). Na vez seguinte ele pergunta a quem está
+  na frente, com o *Não* já escolhido. Um pen drive protegido contra gravação não apaga sozinho.
+
+O que fazer quando a ficha avisar:
+
+1. **A instalação terminou?** Tire o pen drive e ligue de novo. Nada foi apagado.
+2. **Faltou energia no meio, ou é para refazer?** Na ficha, escreva o tombo e use **Liberar para apagar outra vez**. O pen drive que está esperando segue sozinho em
+   alguns segundos. Baixar outro pen drive, ou autorizar de novo, também dá uma permissão nova.
+
+Os pen drives baixados antes desta versão continuam como eram: eles não dizem ao servidor que vão apagar sem perguntar. Baixe outro.
 
 ## 5. O computador volta
 
@@ -404,10 +424,11 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Marcar os passos do roteiro | não | sim | sim |
 | Escrever o roteiro da casa e o termo | não | não | sim |
 | Baixar o pen drive de um computador já autorizado | não | sim | sim |
+| Liberar o pen drive para apagar outra vez, com a formatação autorizada | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.roteiro`,
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.liberar`, `provisionamento.roteiro`,
 `provisionamento.passos`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.

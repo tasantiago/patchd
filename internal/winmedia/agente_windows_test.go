@@ -73,6 +73,8 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 	kit := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11", Agent: []byte("msi")}
 	propria := kit
 	propria.Own, propria.Answer.Index = true, 1
+	apaga, apagaPropria := kit, propria
+	apaga.Answer.WipeDisk0, apagaPropria.Answer.WipeDisk0 = true, true
 	semSerie := propria
 	semSerie.Serial = ""
 	for _, c := range []struct {
@@ -81,11 +83,13 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 		sai   int
 		disco string // o que chega ao aplica.cmd; vazio: não chega
 		segue bool   // o instalador da Microsoft segue
+		marca bool   // o pen drive guardou que ia apagar, antes de seguir
 	}{
-		{"mídia da Microsoft, conferido", kit, 77, "", true}, {"mídia da Microsoft, recusado", kit, 1, "", false}, {"mídia da Microsoft não conhece o 100", kit, 100, "", false},
-		{"imagem da casa, disco 0", propria, 77, "0", false}, {"imagem da casa, escolheu o 0", propria, 100, "0", false}, {"imagem da casa, escolheu o 3", propria, 103, "3", false},
-		{"imagem da casa, recusado", propria, 1, "", false}, {"imagem da casa, sem o cscript", propria, 9009, "", false}, {"imagem da casa, tudo certo não basta", propria, 0, "", false},
-		{"sem série, escolheu o 1", semSerie, 101, "1", false}, {"sem série, recusado", semSerie, 1, "", false},
+		{"mídia da Microsoft, conferido", kit, 77, "", true, false}, {"mídia da Microsoft, recusado", kit, 1, "", false, false}, {"mídia da Microsoft não conhece o 100", kit, 100, "", false, false},
+		{"apagar sem perguntar", apaga, 77, "", true, true}, {"apagar sem perguntar, recusado", apaga, 1, "", false, false}, {"apagar com a imagem da casa", apagaPropria, 77, "0", false, true},
+		{"imagem da casa, disco 0", propria, 77, "0", false, false}, {"imagem da casa, escolheu o 0", propria, 100, "0", false, false}, {"imagem da casa, escolheu o 3", propria, 103, "3", false, false},
+		{"imagem da casa, recusado", propria, 1, "", false, false}, {"imagem da casa, sem o cscript", propria, 9009, "", false, false}, {"imagem da casa, tudo certo não basta", propria, 0, "", false, false},
+		{"sem série, escolheu o 1", semSerie, 101, "1", false, false}, {"sem série, recusado", semSerie, 1, "", false, false},
 	} {
 		t.Run(strings.ReplaceAll(c.nome, ",", ""), func(t *testing.T) { // a vírgula iria para o nome da pasta, e o cmd corta nela
 			t.Parallel()
@@ -115,6 +119,9 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 			cmd.Stdin = tecla
 			out, err := cmd.CombinedOutput()
 			b, _ := os.ReadFile(filepath.Join(pen, "aplicou.txt"))
+			if _, err := os.Stat(filepath.Join(pen, "patchd", "inicio.txt")); (err == nil) != c.marca {
+				t.Errorf("a marca de que ia apagar: %v, quero %v", err, c.marca)
+			}
 			quer := ""
 			if c.disco != "" {
 				quer = "disco=" + c.disco

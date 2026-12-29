@@ -33,18 +33,21 @@ type Kit struct {
 
 const folder = "patchd"
 
-// signalScript conta ao servidor em que ponto a instalação está, e escreve a resposta: sinal.sh <etapa> <série>. Sem rede, ele desiste calado.
+// signalScript conta ao servidor em que ponto a instalação está, e escreve a resposta: sinal.sh <etapa> <série> [apaga]. Sem rede, ele desiste calado. Com
+// "apaga", ele diz também em que partida o computador está: a permissão para apagar sem perguntar é gasta nela.
 const signalScript = `#!/bin/sh
 # Conta ao patchd em que ponto a instalacao esta. A resposta diz se a formatacao ainda esta autorizada.
 A=$(dirname "$0")
 [ -s "$A/token" ] || exit 0
 CA=; [ -s "$A/ca.crt" ] && CA=$A/ca.crt
 S=$(echo "$2" | tr -cd 'A-Za-z0-9._ -' | tr ' ' '+') # o wget nao codifica o que envia
+W=nao; [ "$3" = apaga ] && W=sim
+P=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 for i in 1 2 3; do
   if command -v curl >/dev/null 2>&1; then
-    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" '{{SINAL}}' 2>/dev/null)
+    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" --data-urlencode "apaga=$W" --data-urlencode "partida=$P" '{{SINAL}}' 2>/dev/null)
   else
-    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S" '{{SINAL}}' 2>/dev/null)
+    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S&apaga=$W&partida=$P" '{{SINAL}}' 2>/dev/null)
   fi
   [ -n "$R" ] && { echo "$R"; exit 0; }
   sleep 4
@@ -54,22 +57,24 @@ exit 0
 
 // stopScript: ler a série e parar com um aviso, no sh de cada instalador.
 const stopScript = `arruma() { tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' | tr -s ' \t\n' ' ' | sed 's/^ //; s/ $//'; }
-para() {
-  {
-    echo; echo; echo "  $1"; echo; echo "  $2"; echo
-    echo "  Nada foi apagado. Desligue, tire o pen drive e {{CONFIRA}}."; echo
-  } > /tmp/patchd-aviso
+# mostra: o aviso na tela, em $1, $2 e $3. No instalador do Debian, quem manda na tela e o debconf: o aviso sai pela janela dele, e so volta quando alguem continua.
+mostra() {
+  { echo; echo; echo "  $1"; echo; echo "  $2"; echo; echo "  $3"; echo; } > /tmp/patchd-aviso
   for t in /dev/tty8 /dev/tty1 /dev/console; do cat /tmp/patchd-aviso > $t 2>/dev/null; done
   chvt 8 2>/dev/null
   cat /tmp/patchd-aviso >&2
-  # No instalador do Debian, quem manda na tela e o debconf: o aviso sai pela janela dele, e volta se alguem continuar.
   if command -v debconf-loadtemplate >/dev/null 2>&1; then
-    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n Nada foi apagado. Desligue, tire o pen drive e {{CONFIRA}}.\n' "$1" "$2" > /tmp/patchd.templates
+    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n %s\n' "$1" "$2" "$3" > /tmp/patchd.templates
     debconf-loadtemplate patchd /tmp/patchd.templates
-    . /usr/share/debconf/confmodule
-    while :; do db_fset patchd/aviso seen false; db_input critical patchd/aviso; db_go; sleep 1; done
+    [ -n "$JANELA" ] || { JANELA=1; . /usr/share/debconf/confmodule; }
+    db_fset patchd/aviso seen false; db_input critical patchd/aviso; db_go
   fi
-  while :; do sleep 60; done
+}
+para() {
+  while :; do
+    mostra "$1" "$2" "Nada foi apagado. Desligue, tire o pen drive e {{CONFIRA}}."
+    [ -n "$JANELA" ] && sleep 1 || sleep 60
+  done
 }
 `
 
@@ -84,9 +89,22 @@ if [ -n "$CERTA" ] && [ "$SERIE" != "$CERTA" ]; then
   sh "$A/sinal.sh" outro-computador "$SERIE" >/dev/null
   para "ESTE NAO E O COMPUTADOR DA FICHA {{FICHA}}." "A ficha e do {{NOME}}, de serie $CERTA. Este computador diz: ${SERIE:-nada}."
 fi
+# Pergunta ao servidor. Quem escolhe o disco na tela segue mesmo sem resposta; quem apaga sem perguntar so segue ouvindo que pode, e a permissao vale uma vez.
 comeca() {
-  [ "$(sh "$A/sinal.sh" comecou "$SERIE")" = nao ] && para "A FORMATACAO NAO ESTA MAIS AUTORIZADA." "Ela venceu ou foi desfeita, ou ha um pen drive mais novo desta ficha. Baixe os arquivos de novo no painel."
-  exit 0
+  ANTES=; TELA=$(cat /sys/class/tty/tty0/active 2>/dev/null)
+  while :; do
+    R=$(sh "$A/sinal.sh" comecou "$SERIE" $1)
+    case $R in
+    pode) [ -n "$ANTES" ] && chvt "${TELA#tty}" 2>/dev/null; exit 0 ;;
+    nao) para "A FORMATACAO NAO ESTA MAIS AUTORIZADA." "Ela venceu ou foi desfeita, ou ha um pen drive mais novo desta ficha. Baixe os arquivos de novo no painel." ;;
+    repetida) set -- "$1" "ESTE PEN DRIVE JA APAGOU ESTE COMPUTADOR UMA VEZ." "Se a instalacao terminou, tire o pen drive e ligue de novo. Para apagar e instalar outra vez, libere na ficha {{FICHA}}." ;;
+    *) [ "$1" = apaga ] || exit 0
+       set -- "$1" "O SERVIDOR DO PATCHD NAO RESPONDE." "Sem ele, o disco nao e apagado sem perguntar. Confira o cabo de rede. Para instalar sem rede, baixe os arquivos com o disco escolhido na tela." ;;
+    esac
+    [ "$ANTES" = "$2" ] && ! command -v debconf-loadtemplate >/dev/null 2>&1 || mostra "$2" "$3" "Nada foi apagado agora. Ele pergunta de novo sozinho, e segue quando puder."
+    ANTES=$2
+    sleep 10
+  done
 }
 # O prazo, pelo relogio do computador, com um dia de folga: vale tambem quando nao ha rede para perguntar.
 if [ "$(date +%s)" -gt {{LIMITE}} ] 2>/dev/null; then
@@ -106,7 +124,7 @@ done
 [ "$N" = 0 ] && { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "O INSTALADOR NAO ENXERGA NENHUM DISCO INTERNO." "Na configuracao da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe). O disco pode tambem estar com defeito."; }
 [ "$N" = 1 ] || { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
 echo "$DISCO" > /tmp/patchd-disco
-comeca
+comeca apaga
 `
 
 // firstDir: onde o pacote do agente espera a primeira partida do sistema novo. Instalá-lo ainda dentro do instalador registraria um computador
@@ -193,6 +211,7 @@ func (k Kit) readme() string {
 	}
 	if k.Answer.WipeOnlyDisk {
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
+		p("   Isso vale UMA VEZ, e com o computador na rede: antes de apagar, ele pergunta ao servidor. Para apagar de novo, libere na ficha.")
 	} else {
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
@@ -255,6 +274,8 @@ func (k Kit) files() ([]file, error) {
 		return nil, errors.New("o pacote precisa do instalador do agente")
 	case !safeInShell(k.Serial):
 		return nil, errors.New("o número de série tem um caractere que o instalador não entende")
+	case k.Answer.WipeOnlyDisk && k.Signal == "":
+		return nil, errors.New("sem o endereço do servidor, o pen drive não tem a quem perguntar, e não pode apagar o disco sem perguntar")
 	case k.Answer.WipeOnlyDisk && k.Serial == "":
 		return nil, errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	}

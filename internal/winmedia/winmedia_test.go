@@ -470,3 +470,29 @@ func TestImagemDaCasaVaiPeloDISM(t *testing.T) {
 		t.Error("com a imagem da Microsoft, quem segue é o instalador")
 	}
 }
+
+// Antes de apagar sem perguntar, o pen drive escreve nele mesmo que vai fazer isso; na partida seguinte, quem decide é uma pessoa. O TestConferenciaDecideQuemSegue roda o
+// arquivo no cmd de verdade; aqui se confere a ordem, e que quem escolhe o disco na tela não passa por isso.
+func TestApagarSemPerguntarDeixaMarca(t *testing.T) {
+	for _, propria := range []bool{false, true} {
+		k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11", Agent: []byte("msi"), Own: propria}
+		segue := "exit /b 0"
+		if propria {
+			k.Answer.Index, segue = 1, "aplica.cmd"
+		}
+		if s := pacote(t, k)["patchd/confere.cmd"]; strings.Contains(s, `>> %1\patchd\inicio.txt`) {
+			t.Errorf("quem escolhe o disco na tela deixou marca:\n%s", s)
+		}
+		k.Answer.WipeDisk0 = true
+		p := pacote(t, k)
+		s := p["patchd/confere.cmd"]
+		pergunta, marca, segueEm := strings.Index(s, "cscript"), strings.Index(s, `>> %1\patchd\inicio.txt`), strings.LastIndex(s, segue)
+		if pergunta < 0 || marca < pergunta || segueEm < marca {
+			t.Errorf("a ordem (%d, %d, %d):\n%s", pergunta, marca, segueEm, s)
+		}
+		vbs := deUTF16(t, p["patchd/confere.vbs"])
+		if i, j := strings.Index(vbs, "If inicio Then"), strings.Index(vbs, "If True Then"); i < 0 || j < i || !strings.Contains(vbs[i:j], "vbDefaultButton2") {
+			t.Errorf("a pergunta da segunda vez (%d, %d):\n%s", i, j, vbs)
+		}
+	}
+}

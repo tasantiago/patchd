@@ -3,6 +3,7 @@ package linuxmedia
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -45,7 +46,7 @@ func abre(t *testing.T, dados []byte) map[string]string {
 
 func kit(f Family) Kit {
 	k := Kit{Answer: Answer{Family: f, Computer: "PC-041200", Language: "pt_BR", Keyboard: "br", TimeZone: "America/Porto_Velho", Account: "suporte", PasswordHash: HashPassword("senha-de-teste")},
-		Password: "senha-de-teste", Order: 7, Tombo: "41200", Serial: "ABC 1200", Image: "Linux", Agent: []byte("pacote"), Format: "deb", At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
+		Password: "senha-de-teste", Order: 7, Tombo: "41200", Serial: "ABC 1200", Image: "Linux", Agent: []byte("pacote"), Format: "deb", Signal: "https://patchd.exemplo.local/api/v1/provision/stage", Token: "patchd_enr_teste", At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
 	if f == Kickstart {
 		k.Format = "rpm"
 	}
@@ -196,7 +197,7 @@ func TestConferencia(t *testing.T) {
 				}
 			}
 			s := strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela").Replace(map[bool]string{true: vencido, false: script}[c.arg == "vencida"])
-			escreve(t, raiz, map[string]string{"confere.sh": s})
+			escreve(t, raiz, map[string]string{"confere.sh": s, "sinal.sh": "#!/bin/sh\necho pode\n"})
 			cmd := exec.Command("sh", filepath.Join(raiz, "confere.sh"), c.arg)
 			cmd.Env = append(os.Environ(), "PATH="+raiz+"/bin:"+os.Getenv("PATH"))
 			o, err := cmd.CombinedOutput()
@@ -222,6 +223,7 @@ func TestPrimeiraPartida(t *testing.T) {
 	for _, f := range []Family{Ubuntu, Kickstart} {
 		raiz := t.TempDir()
 		k := kit(f)
+		k.Signal = "" // aqui não há servidor a quem contar
 		p := pacote(t, k)
 		for n, d := range p {
 			escreve(t, filepath.Join(raiz, "pendrive"), map[string]string{n: d})
@@ -280,5 +282,70 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 			escreve(t, filepath.Join(dir, string(f)), map[string]string{nome: d})
 		}
 		escreve(t, filepath.Join(dir, string(f)+"-varios"), pacoteDeVarios(t, bancada(f)))
+	}
+}
+
+// Apagar sem perguntar só com um "pode" do servidor: enquanto ele não responde, ou diz que já foi, o pen drive avisa, espera e pergunta de novo. Quem escolhe o disco na
+// tela não espera por ninguém.
+func TestApagarEsperaOServidor(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("o script é do Linux")
+	}
+	k := kit(Debian)
+	k.Answer.WipeOnlyDisk = true
+	script := pacote(t, k)["patchd/confere.sh"]
+	for nome, c := range map[string]struct {
+		arg       string
+		respostas []string // uma por pergunta; acabaram: "nao"
+		segue     bool
+		perguntas int
+		tela      []string
+	}{
+		"pode":                     {"um-disco", []string{"pode"}, true, 1, nil},
+		"sem resposta, e volta":    {"um-disco", []string{"", "", "pode"}, true, 3, []string{"NAO RESPONDE", "chvt 3"}},
+		"já apagou, e liberam":     {"um-disco", []string{"repetida", "repetida", "pode"}, true, 3, []string{"JA APAGOU ESTE COMPUTADOR UMA VEZ", "libere na ficha 7"}},
+		"já apagou, e desfazem":    {"um-disco", []string{"repetida"}, false, 2, []string{"NAO ESTA MAIS AUTORIZADA"}},
+		"uma página no meio":       {"um-disco", []string{"<html>entre na rede</html>", "nao"}, false, 2, []string{"NAO RESPONDE", "NAO ESTA MAIS AUTORIZADA"}},
+		"escolher, sem resposta":   {"", []string{""}, true, 1, nil},
+		"escolher, não autorizada": {"", []string{"nao"}, false, 1, []string{"NAO ESTA MAIS AUTORIZADA"}},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			raiz := t.TempDir()
+			m := map[string]string{"sys/class/dmi/id/product_serial": "ABC 1200\n", "sys/class/tty/tty0/active": "tty3\n", "tmp/x": "", "n": "0",
+				"bin/sleep": "#!/bin/sh\n[ $1 = 60 ] && kill $PPID\nexit 0\n", "bin/chvt": "#!/bin/sh\necho chvt $1\n",
+				"sys/block/sda/removable": "0\n", "sys/block/sda/size": "1000\n",
+				"sinal.sh": "#!/bin/sh\nN=$(cat RAIZ/n); N=$((N + 1)); echo $N > RAIZ/n\necho \"$*\" >> RAIZ/pedidos\n[ -f RAIZ/r$N ] && cat RAIZ/r$N || echo nao\n"}
+			for i, r := range c.respostas {
+				m[fmt.Sprintf("r%d", i+1)] = r
+			}
+			m["sinal.sh"] = strings.ReplaceAll(m["sinal.sh"], "RAIZ", raiz)
+			m["confere.sh"] = strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela").Replace(script)
+			escreve(t, raiz, m)
+			cmd := exec.Command("sh", filepath.Join(raiz, "confere.sh"), c.arg)
+			cmd.Env = append(os.Environ(), "PATH="+raiz+"/bin:"+os.Getenv("PATH"))
+			o, err := cmd.CombinedOutput()
+			if (err == nil) != c.segue {
+				t.Errorf("segue: %v\n%s", err, o)
+			}
+			n, _ := os.ReadFile(filepath.Join(raiz, "n"))
+			if strings.TrimSpace(string(n)) != fmt.Sprint(c.perguntas) {
+				t.Errorf("perguntou %s vezes, quero %d", n, c.perguntas)
+			}
+			tem(t, "a tela", string(o), c.tela...)
+			if n := strings.Count(string(o), "JA APAGOU"); n > 1 {
+				t.Errorf("o mesmo aviso saiu %d vezes", n)
+			}
+			quer := "comecou ABC 1200"
+			if c.arg != "" {
+				quer += " apaga"
+			}
+			if p, _ := os.ReadFile(filepath.Join(raiz, "pedidos")); !strings.HasPrefix(string(p), quer+"\n") {
+				t.Errorf("o pedido: %s", p)
+			}
+		})
+	}
+	k.Signal = ""
+	if err := k.Write(io.Discard); err == nil || !strings.Contains(err.Error(), "não tem a quem perguntar") {
+		t.Errorf("sem servidor: %v", err)
 	}
 }

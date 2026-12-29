@@ -50,6 +50,7 @@ func (a *api) provisionQuiet(o provision.Order) bool {
 type stageView struct {
 	Text, When         string
 	Bad, Quiet, Copied bool
+	Again              bool // ele ia apagar o computador pela segunda vez
 }
 
 // provisionClass: a cor do estado.
@@ -861,6 +862,7 @@ type provisionView struct {
 	Steps        []stepGroup
 	Path         []pathStep
 	Linux        bool
+	Again        bool // o pen drive ia apagar de novo, e espera alguém liberar
 	ImageOld     bool // a imagem já tem uma versão mais nova que a autorizada
 	ImageRetired bool // e a que saiu de uso depois de autorizada
 	CanTick      bool
@@ -956,8 +958,11 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Authorized = (o.State == provision.Authorized || o.State == provision.Installing) && !v.Edit
 	if o.StageAt != nil && v.Authorized {
-		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted,
+		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted, Again: o.Stage == provision.StageAgain,
 			Quiet: a.provisionQuiet(o), Copied: o.Stage == provision.StageCopied}
+	}
+	if v.Again = o.Stage == provision.StageAgain && o.MayFormat(a.now()); v.Again {
+		_, v.ConfirmLabel = confirmText(o)
 	}
 	if v.Authorized && v.Support {
 		v.Media = a.mediaView(o, v.Image)
@@ -1001,6 +1006,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = "Roteiro gravado."
 	case q.Get("feito") == "alterada":
 		v.Flash = "Ficha gravada."
+	case q.Get("feito") == "liberada":
+		v.Flash = "Liberado: o pen drive que está esperando segue sozinho em alguns segundos, e apaga o computador."
 	case q.Get("feito") == "autorizada" && v.Authorized:
 		v.Flash = "Formatação autorizada até " + v.Row.Expires + "."
 	case q.Get("feito") == "pronto" && v.Arrival != nil:
@@ -1323,9 +1330,13 @@ func init() {
 {{template "pv-trilha" .Path}}
 <div class="pv-duas"><div class="pv-principal-col">
 {{if not .Open}}<div class="card pv-agora" id="encerrada"><p class="pv-vez">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}</p>{{with .Row.CloseNote}}<p>{{.}}</p>{{end}}{{if .Report}}<p class="acoes"><a class="btn pv-principal" href="{{.Report}}">Relatório de entrega</a></p>{{end}}</div>{{end}}
-{{if .Authorized}}<div class="card pv-agora{{with .Stage}}{{if or .Bad .Quiet}} pv-atencao{{end}}{{end}}" id="formatar"><p class="pv-vez">{{if .Stage}}{{if .Stage.Bad}}Alguém precisa ver{{else if .Stage.Quiet}}Alguém precisa ver{{else}}É só esperar{{end}}{{else}}É a vez do técnico{{end}}</p><div class="pv-titulo"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>
+{{if .Again}}<div class="card pv-agora pv-atencao" id="liberar"><p class="pv-vez">Alguém precisa ver</p><div class="pv-titulo"><h2>O pen drive ia apagar o computador outra vez</h2></div>
+<p>Ele parou, e o disco ficou como estava. Quase sempre é o pen drive esquecido no computador: <b>tire-o e ligue de novo</b>. Se a instalação foi interrompida, ou se é para refazer, libere.</p>
+{{if .Support}}<form class="formulario separado" method="post" action="{{.Row.Href}}/liberar"><div class="campo"><label for="pv-libera">Para apagar e instalar de novo, escreva o {{.ConfirmLabel}} do computador</label><input type="text" id="pv-libera" name="confirma" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="120" required></div>
+<p class="acoes"><button class="perigo" type="submit">Liberar para apagar outra vez</button></p></form>{{end}}</div>{{end}}
+{{if .Authorized}}<div class="card pv-agora{{with .Stage}}{{if or .Bad .Quiet .Again}} pv-atencao{{end}}{{end}}" id="formatar"><p class="pv-vez">{{if .Stage}}{{if or .Stage.Bad .Stage.Again}}Alguém precisa ver{{else if .Stage.Quiet}}Alguém precisa ver{{else}}É só esperar{{end}}{{else}}É a vez do técnico{{end}}</p><div class="pv-titulo"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>
 {{if .ImageRetired}}<p class="aviso atencao">A imagem saiu de uso depois da autorização. Se não é para instalá-la, desfaça a autorização e escolha outra.</p>{{else if .ImageOld}}<p class="aviso atencao" id="imagem-mudou">A imagem mudou depois da autorização. Esta ficha continua com a revisão {{.Row.ImageRevision}}; para usar a {{.Row.ImageLatest}}, desfaça a autorização e autorize de novo.</p>{{end}}
-{{with .Stage}}<p class="aviso {{if or .Bad .Quiet}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Bad}} Nada foi apagado: veja a história.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
+{{with .Stage}}<p class="aviso {{if or .Bad .Quiet .Again}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Again}} Desta vez, nada foi apagado.{{else if .Bad}} Nada foi apagado: veja a história.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}
 {{if and .Stage (not .Stage.Bad)}}<details class="pv-mais"><summary>Os passos e o pen drive, outra vez</summary>{{template "pv-formatar" .}}</details>{{else}}{{template "pv-formatar" .}}{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card{{if $.Open}} pv-agora{{end}}" id="volta">{{if $.Open}}<p class="pv-vez">É a vez de quem entrega</p>{{end}}<div class="pv-titulo"><h2>O computador voltou</h2><span class="muted">{{.When}}</span></div>
 {{if .Notes}}<ul class="pv-checks">{{range .Notes}}<li class="n-{{.Level}}">{{template "pv-nivel" .Level}}<span><b>{{.Label}}</b> {{.Text}}</span></li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>

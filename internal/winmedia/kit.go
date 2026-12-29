@@ -62,13 +62,15 @@ wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
 rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
 set FEITO=
+set MOTIVO=a conferencia do computador nao deu certo.
+if exist %1\patchd\inicio.txt set FEITO=inicio
 if exist %1\patchd\instalacao.txt set FEITO=feito
 cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
-{{SEGUE}}cls
+{{MARCA}}{{SEGUE}}cls
 echo.
 echo   A INSTALACAO PAROU. NADA FOI APAGADO.
 echo.
-echo   Este pen drive e do {{NOME}}, da ficha {{FICHA}}, e a conferencia do computador nao deu certo.
+echo   Este pen drive e do {{NOME}}, da ficha {{FICHA}}: %MOTIVO%
 echo   Desligue, tire o pen drive e confira a ficha.
 echo.
 :fica
@@ -76,18 +78,28 @@ pause >nul
 goto fica
 `
 
+// markStep escreve no pen drive, antes de o disco ser tocado, que ele vai ser apagado sem perguntar. Se a energia cair no meio, a partida seguinte encontra o
+// registro, e quem decide é uma pessoa. Sem conseguir escrever, ele não apaga. O 77 da conferência é posto de volta: o instalador só segue com ele.
+const markStep = `if not %errorlevel%==77 goto decide
+echo %date% %time% vai apagar o disco do {{NOME}}, ficha {{FICHA}} >> %1\patchd\inicio.txt
+if exist %1\patchd\inicio.txt (cmd /c exit 77) else (set MOTIVO=ele esta protegido contra gravacao, e assim nao apaga o disco sozinho.& cmd /c exit 1)
+:decide
+`
+
 // checkVBS é a conferência: o número de série, o prazo da autorização pelo relógio do computador (o instalador ainda não tem rede para perguntar) e, para apagar
 // sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
 const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
 Option Explicit
-Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite, vez, bios, feito
+Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite, vez, bios, feito, inicio
 certa = "{{SERIE}}"
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")
 bios = False
 feito = False
+inicio = False
 For Each item In WScript.Arguments
   If item = "bios" Then bios = True
   If item = "feito" Then feito = True
+  If item = "inicio" Then inicio = True
 Next
 
 Sub Para(motivo)
@@ -126,6 +138,11 @@ If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu
 ' O computador que da a partida pelo pen drive primeiro volta para ca no meio da instalacao: sem perguntar, ela recomecaria do zero.
 If feito Then
   If MsgBox("Este pen drive já instalou o Windows neste computador. Instalar de novo?" & vbCrLf & vbCrLf & "Se ele só reiniciou e voltou para cá, responda Não.", vbYesNo + vbQuestion + vbDefaultButton2 + vbSystemModal, "patchd: ficha {{FICHA}}") <> vbYes Then Para "A instalação não foi refeita."
+End If
+
+' O registro de que ele ia apagar, sem o de que terminou: faltou energia, ou o computador reiniciou e voltou para o pen drive.
+If inicio Then
+  If MsgBox("Este pen drive já começou a apagar este computador uma vez, e a instalação não chegou ao fim. Apagar e instalar de novo?" & vbCrLf & vbCrLf & "Se ele só reiniciou e voltou para cá, responda Não, tire o pen drive e ligue de novo.", vbYesNo + vbQuestion + vbDefaultButton2 + vbSystemModal, "patchd: ficha {{FICHA}}") <> vbYes Then Para "A instalação não foi refeita."
 End If
 
 If {{APAGA}} Then
@@ -270,6 +287,7 @@ func (k Kit) readme() string {
 	switch {
 	case k.Answer.WipeDisk0:
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
+		p("   Se ela for interrompida, da próxima vez ele pergunta antes de apagar de novo.")
 	case k.Own:
 		p("   A tela mostra os discos. O que você escolher é APAGADO INTEIRO: com a imagem de vocês, não dá para escolher só uma partição.")
 	default:
@@ -386,12 +404,12 @@ func (k Kit) files() ([]file, error) {
 		if u := k.Until; !u.IsZero() {
 			limit = fmt.Sprintf("DateSerial(%d, %d, %d) + TimeSerial(%d, %d, 0)", u.Year(), u.Month(), u.Day(), u.Hour(), u.Minute())
 		}
-		wipe := "False"
+		wipe, mark := "False", ""
 		if wipes {
-			wipe = "True"
+			wipe, mark = "True", strings.NewReplacer("{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order)).Replace(markStep)
 		}
 		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
-		pairs = append(pairs, "{{SEGUE}}", follow, "{{DISCO}}", choose)
+		pairs = append(pairs, "{{MARCA}}", mark, "{{SEGUE}}", follow, "{{DISCO}}", choose)
 		k.Answer.Check = checkOnStick("confere.cmd")
 		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
 	case wipes:

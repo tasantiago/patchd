@@ -129,6 +129,7 @@ func (b Bench) readme() string {
 	p("4. Um computador de cada vez por pen drive. Para fazer vários ao mesmo tempo, faça outros iguais.")
 	if k.Answer.WipeOnlyDisk {
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
+		p("   Isso vale UMA VEZ por computador, e com ele na rede. Para apagar de novo, libere na ficha dele.")
 	} else {
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
