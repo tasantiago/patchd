@@ -266,6 +266,14 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		k, _ := strconv.Atoi(get("n"))
 		b.Error = fmt.Sprintf("Há %d %s na máquina agora. Para reiniciar mesmo assim, marque \"sei que há gente conectada\"; ou escolha a janela do prédio. Nada foi pedido.",
 			max(k, 1), plural(max(k, 1), "sessão ativa", "sessões ativas"))
+	case get("erro") == "parar-form":
+		b.Error = "Escolha a tela e o aviso (2, 5, 15 ou 30 minutos). Nada foi pedido."
+	case get("erro") == "parar-nao-da":
+		b.Error = "Esta máquina não sabe parar nessa tela. Nada foi pedido."
+	case get("erro") == "parar-ciente":
+		b.Error = "Marque que há alguém na frente do computador: ele fica parado na tela, fora da rede, até alguém sair dela. Nada foi pedido."
+	case intoScreens[get("parar")] != "" && n > 0:
+		b.Flash = fmt.Sprintf("Pedido (job %d): no próximo contato, o computador avisa, reinicia e %s. Tem 20 minutos para começar.", n, intoScreens[get("parar")])
 	case get("erro") == "reinicio-form":
 		b.Error = "Escolha o aviso (5, 15, 30 ou 60 minutos) e quando."
 	case get("erro") == "cancelar" && n > 0:

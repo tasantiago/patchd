@@ -162,6 +162,7 @@ type acceptedReboot struct {
 	quiet bool // não reinicia no meio de uma reunião
 	asked bool // a TI pediu, com ou sem reinício pendente (docs/macos.md)
 	force bool
+	into  string // a tela em que o computador para
 }
 
 type acceptedUpdate struct {
@@ -213,7 +214,7 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 				continue
 			}
 			a.Logger.Info("job aceito: reiniciar com aviso", "job_id", j.ID, "delay", delay.String())
-			acc.reboots = append(acc.reboots, acceptedReboot{id: j.ID, delay: delay, quiet: p.Quiet, asked: p.Asked, force: p.Force})
+			acc.reboots = append(acc.reboots, acceptedReboot{id: j.ID, delay: delay, quiet: p.Quiet, asked: p.Asked, force: p.Force, into: p.Into})
 		case jobs.TypeThirdParty:
 			p, _ := jobs.ParseThirdPartyParams(j.Params) // o Verify já conferiu
 			if a.ThirdParty == nil {
@@ -846,13 +847,20 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 			a.queueJobResult(state, r.id, protocol.JobResultRejected, why)
 		}
 		restart := a.Restart
-		if r.asked && a.RestartAsked != nil {
+		if r.into != "" && a.RestartInto != nil {
+			restart = func(ctx context.Context, id int64, delay time.Duration) error {
+				return a.RestartInto(ctx, id, delay, r.into)
+			}
+		} else if r.asked && a.RestartAsked != nil {
 			restart = func(ctx context.Context, id int64, delay time.Duration) error {
 				return a.RestartAsked(ctx, id, delay, r.force)
 			}
 		}
 		switch {
-		case r.asked && a.RestartAsked == nil:
+		case r.into != "" && a.RestartInto == nil:
+			reject("este agente não sabe parar na tela da BIOS")
+			continue
+		case r.into == "" && r.asked && a.RestartAsked == nil:
 			reject("este sistema só reinicia pelo patchd quando há um reinício pendente")
 			continue
 		case restart == nil && a.RestartAsked != nil:
@@ -900,6 +908,7 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 				continue
 			}
 			a.Logger.Info("reinício anterior cancelado: o novo é mais cedo", "job_id", r.id, "anterior", replaced.JobID)
+			a.stayOut(ctx, replaced)
 			a.queueJobResult(state, replaced.JobID, protocol.JobResultRejected, jobs.RebootAlreadyScheduled)
 			state.PendingReboot = nil
 		}
@@ -911,7 +920,7 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 			a.queueJobResult(state, r.id, protocol.JobResultFailed, "não foi possível agendar o reinício: "+err.Error())
 			continue
 		}
-		state.PendingReboot = &PendingReboot{JobID: r.id, BootBefore: st.LastBoot.UTC(), At: a.now().UTC().Add(r.delay), Quiet: r.quiet}
+		state.PendingReboot = &PendingReboot{JobID: r.id, BootBefore: st.LastBoot.UTC(), At: a.now().UTC().Add(r.delay), Quiet: r.quiet, Into: r.into}
 		a.watchReboot(state.PendingReboot)
 		a.Logger.Warn("reinício agendado", "job_id", r.id, "at", state.PendingReboot.At.Format(time.RFC3339), "delay", r.delay.String())
 	}
@@ -947,10 +956,21 @@ func (a *Agent) resolveReboot(ctx context.Context, state *State) int64 {
 	if a.now().After(pr.At.Add(rebootLate)) {
 		why := fmt.Sprintf("o reinício marcado para %s UTC não aconteceu (cancelado na máquina com shutdown -c?)", pr.At.Format("2006-01-02 15:04"))
 		a.Logger.Error("reinício não aconteceu", "job_id", pr.JobID)
+		a.stayOut(ctx, pr)
 		a.queueJobResult(state, pr.JobID, protocol.JobResultFailed, why)
 		state.PendingReboot = nil
 	}
 	return 0
+}
+
+// stayOut desfaz o recado à placa de um reinício que não vai mais acontecer.
+func (a *Agent) stayOut(ctx context.Context, pr *PendingReboot) {
+	if pr.Into == "" || a.StayOut == nil {
+		return
+	}
+	if err := a.StayOut(ctx, pr.Into); err != nil {
+		a.Logger.Warn("o reinício foi cancelado, mas o próximo ainda pode parar na tela da BIOS", "job_id", pr.JobID, "error", err)
+	}
 }
 
 // rebootSettled: o servidor ainda mostra um reinício pendente que já não é o de agora, porque alguém reiniciou o

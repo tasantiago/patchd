@@ -69,7 +69,7 @@ func TestReinicioPertoAvisaUmaVezSo(t *testing.T) {
 			t.Errorf("%v: %v %q", d, err, b.avisos)
 		}
 	}
-	if g := Notice(aBancada().hora, aBancada().hora.Add(time.Minute)); !strings.Contains(g, "vai reiniciar em 1 minuto,") {
+	if g := Notice(aBancada().hora, aBancada().hora.Add(time.Minute), forUpdates); !strings.Contains(g, "vai reiniciar em 1 minuto,") {
 		t.Errorf("%q", g)
 	}
 }
