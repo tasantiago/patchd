@@ -20,6 +20,7 @@ import (
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
+	"github.com/tasantiago/patchd/internal/ui"
 	"github.com/tasantiago/patchd/internal/winmedia"
 )
 
@@ -1155,25 +1156,39 @@ func checkImageAnswer(i provision.Image) error {
 }
 
 func init() {
-	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Do pedido à entrega: onde está cada computador e qual é o próximo passo dele.</p></div></header>
+	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "inicio")}}
-{{if and .Support .Images}}<form class="pv-preparar" method="get" action="/painel/provisionamento/nova"><label for="pv-q">Preparar um computador</label><input type="search" id="pv-q" name="q" maxlength="120" required placeholder="Tombo, número de série ou nome"><button type="submit">Continuar</button><a class="btn sec" href="/painel/provisionamento/lote">Vários, por planilha</a></form>{{end}}
+<header class="pv-hero">
+<div><h1>{{.Title}}</h1>
+{{if and .Support .Images}}
+<p>Prepare um computador ou acompanhe uma ficha até a entrega.</p>
+<div class="pv-start">
+<form class="pv-preparar" method="get" action="/painel/provisionamento/nova">
+<label class="sr" for="pv-q">Preparar um computador pelo tombo, número de série ou nome</label>
+` + ui.IcBusca + `
+<input type="search" id="pv-q" name="q" maxlength="120" required autocomplete="off" spellcheck="false" placeholder="Tombo, série ou nome">
+<button type="submit">Continuar</button></form>
+<a href="/painel/provisionamento/lote">` + ui.IcInventario + `Preparar vários</a></div>
+{{else}}<p>Acompanhe a preparação dos computadores, da autorização à entrega.</p>{{end}}
+</div>{{template "pv-desenho"}}</header>
 {{if and .Support (not .Images)}}<div class="card pv-comeco"><h2>Para começar</h2><ol class="pv-guia"><li><b>Cadastre a imagem</b> que vocês usam: o Windows, o Linux, ou os dois.{{if .Admin}} <a class="btn pv-principal" href="/painel/imagens">Cadastrar a primeira</a>{{else}} Quem cadastra é o administrador do painel.{{end}}</li><li><b>Prepare um computador</b> pelo tombo, pela série ou pelo nome. O patchd completa o que já sabe.</li><li><b>Autorize e instale</b> com o pen drive que a ficha dá. O computador volta sozinho, e você confere e entrega.</li></ol></div>{{end}}
-{{if .Total}}<nav class="pv-funil" aria-label="Em que etapa estão">{{range .Stages}}<div class="pv-etapa{{if .On}} ativa{{end}}{{if not .N}} vazia{{end}}"><a class="pv-etapa-link" href="/painel/provisionamento{{if not .On}}?etapa={{.ID}}{{end}}"{{if .On}} aria-current="true"{{end}}><span class="pv-ic">{{.Icon}}</span><span class="pv-num">{{.N}}</span><span class="pv-rot">{{.Label}}</span>{{if .Alerts}}<span class="pv-alerta">{{if eq .Alerts 1}}1 pede atenção{{else}}{{.Alerts}} pedem atenção{{end}}</span>{{else}}<span class="pv-dica">{{.Hint}}</span>{{end}}</a>{{with .Act}}<a class="pv-etapa-acao" href="{{.Href}}">{{.Label}}</a>{{end}}</div>{{end}}</nav>
-<div class="card"><div class="card-cab"><h2>{{if .Stage}}{{range .Stages}}{{if .On}}{{.Label}}{{end}}{{end}}{{else}}Em andamento{{end}} <span class="muted">({{len .Open}})</span></h2>{{if .Stage}}<a class="btn sec" href="/painel/provisionamento">Ver todos</a>{{else}}<a class="btn sec" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}</div>
+{{if .Total}}<nav class="pv-funil" aria-label="Filtrar computadores por etapa">{{range .Stages}}<div class="pv-etapa{{if .On}} ativa{{end}}{{if not .N}} vazia{{end}}"><a class="pv-etapa-link" href="/painel/provisionamento{{if not .On}}?etapa={{.ID}}{{end}}"{{if .On}} aria-current="true"{{end}}><span class="pv-ic">{{.Icon}}</span><span class="pv-num">{{.N}}</span><span class="pv-rot">{{.Label}}</span>{{if .Alerts}}<span class="pv-alerta">{{if eq .Alerts 1}}1 pede atenção{{else}}{{.Alerts}} pedem atenção{{end}}</span>{{else}}<span class="pv-dica">{{.Hint}}</span>{{end}}</a></div>{{end}}</nav>
+<div class="card"><div class="card-cab"><h2>{{if .Stage}}{{range .Stages}}{{if .On}}{{.Label}}{{end}}{{end}}{{else}}Em andamento{{end}} <span class="muted">({{len .Open}})</span></h2><div class="maq-acoes">
+{{if .Stage}}<a class="btn sec" href="/painel/provisionamento">Ver todos</a>{{else}}<a class="btn sec" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}
+{{range .Stages}}{{if or (not $.Stage) .On}}{{with .Act}}<a class="btn" href="{{.Href}}">{{.Label}}</a>{{end}}{{end}}{{end}}
+</div></div>
 {{if .Open}}<ul class="pv-lista">{{range .Open}}{{template "pv-linha" .}}{{end}}</ul>{{else}}<p class="vazio"><strong>Nenhum computador nesta etapa.</strong><a href="/painel/provisionamento">Ver todos os que estão em andamento</a></p>{{end}}</div>
 {{else if or .Images (not .Support)}}<div class="card"><p class="vazio"><strong>Nenhum computador em andamento</strong>Os que estão para formatar ou entregar aparecem aqui, cada um com o próximo passo.</p></div>{{end}}
 {{if .StillInUse}}<div class="card" id="trocados"><div class="card-cab"><h2>Trocados, e ainda em uso <span class="muted">({{len .StillInUse}})</span></h2></div><p class="muted">A pessoa já recebeu o novo, e o antigo continua ligado na rede. Falta recolher, ou alguém o está usando.</p><div class="tabela"><table><thead><tr><th>O antigo</th><th>Trocado por</th><th>Visto</th><th>Quem usa</th></tr></thead><tbody>
 {{$s := .Support}}{{range .StillInUse}}<tr><td><a href="{{.Href}}">{{.Name}}</a>{{if $s}}<br><small><a href="{{.Prepare}}">Preparar para outra pessoa</a></small>{{end}}</td><td><a href="{{.NewHref}}">{{.New}}</a><br><small class="muted">em {{.When}}</small></td><td class="nowrap">{{.Seen}}</td><td>{{if .Who}}{{.Who}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if .Closed}}<div class="card"><div class="card-cab"><h2>Últimas encerradas</h2><a class="btn sec" href="/painel/provisionamento/historico">Histórico completo</a></div><ul class="pv-fim">{{range .Closed}}<li><a href="{{.Href}}">{{.Hostname}}</a><span class="nivel-pill {{.Class}}">{{.StateText}}</span><span class="pv-para">{{with .Delivery}}{{if .To}}a {{.To}}{{end}}{{end}}{{if and .Delivery .Place}} · {{end}}{{.Place}}</span><small class="muted">{{.Closed}} · {{.ClosedBy}}</small></li>{{end}}</ul></div>{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 
 	template.Must(pages.New("prov-busca").Parse(`{{define "prov-busca"}}<form class="busca" method="get" action="/painel/provisionamento/nova">{{if .SwapID}}<input type="hidden" name="substitui" value="{{.SwapID}}">{{end}}<label class="sr" for="prov-q">Tombo, número de série ou nome do computador{{if .SwapID}} novo{{end}}</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Tombo, número de série ou nome"{{if not .Hits}} autofocus{{end}}><button type="submit">Continuar</button></form>{{end}}`))
 
-	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1>{{if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p>{{end}}</div></header>
+	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "inicio")}}
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1>{{if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p>{{else if .Form}}<p class="muted">Confira o equipamento, o sistema e o destino. A autorização para formatar é uma etapa separada.</p>{{end}}</div></header>
 {{if .NoImage}}<div class="card"><p class="vazio"><strong>Falta a imagem de instalação.</strong>{{if .Admin}}Diga o que vocês usam para instalar o Windows ou o Linux, e depois prepare o computador. <a href="/painel/imagens?nova=1">Cadastrar uma imagem</a>{{else}}Quem cadastra é o administrador do painel.{{end}}</p></div>
 {{else if .Hits}}<div class="card"><div class="card-cab"><h2>Qual destes?</h2><span class="muted">Combinam com “{{.Q}}”{{if .More}}. São os primeiros: escreva mais para achar o certo{{end}}</span></div>
 <ul class="pv-lista pv-achados">{{range .Hits}}<li class="pv-item">{{template "pv-sistema" .Linux}}<div class="pv-quem"><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a><small class="muted">{{if .Asset.Tombo}}tombo {{.Asset.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></div><div class="pv-para"><span>{{.Local}}</span>{{if .Who}}<small class="muted">{{.Who}}</small>{{end}}</div><div class="pv-fazer"><a class="btn sec" href="{{.Href}}" aria-label="Escolher {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}">É este</a></div></li>{{end}}</ul></div>
@@ -1203,9 +1218,10 @@ func init() {
 {{else}}<div class="card pv-achar"><h2>{{if .SwapID}}Qual computador vai no lugar dele?{{else}}Qual computador?{{end}}</h2>{{template "prov-busca" .}}
 <ul class="pv-tipos"><li><b>Já está no parque</b><span>O que o patchd sabe dele vem preenchido: a série, o setor, a sala e quem usa.</span></li><li><b>Só no patrimônio</b><span>O tombo está na plaqueta. O lugar vem do cadastro; falta a série da etiqueta.</span></li><li><b>Novo, ainda na caixa</b><span>Escreva a série da etiqueta do fabricante, ou o tombo que ele vai receber.</span></li></ul></div>
 {{if not .SwapID}}<p class="muted">Chegaram muitos? <a href="/painel/provisionamento/lote">Prepare vários por planilha</a>.</p>{{end}}{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 
-	template.Must(pages.New("provisionamento-ficha").Parse(`{{template "topo" .}}
+	template.Must(pages.New("provisionamento-ficha").Parse(`{{template "topo" .}}<div class="pv-area">
+{{template "pv-abas" (abasProvisionamento "inicio")}}
 <header class="pv-cab">{{template "pv-sistema" .Linux}}<div class="maq-id"><h1>{{.Row.Hostname}} <span class="nivel-pill {{.Row.Class}}">{{.Row.StateText}}</span></h1>
 <p class="muted">{{.Row.ImageName}}{{with .Row.Place}} · {{.}}{{end}}{{with .Row.Person}} · {{.}}{{end}}</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas?ficha={{.Row.ID}}">Etiqueta</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
 {{template "pv-trilha" .Path}}
@@ -1237,7 +1253,7 @@ func init() {
 {{if .Authorized}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}
 <details><summary>Cancelar a ficha</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/cancelar"><div class="campo"><label for="pv-fim">Por que</label><textarea id="pv-fim" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: não vai mais ser formatado."></textarea></div><p class="acoes"><button class="perigo" type="submit">Cancelar a ficha</button></p></form></details></div>{{end}}
 </aside></div>
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 
 	template.Must(pages.New("pv-formatar").Parse(`{{define "pv-boot"}}<li><b>Ligue o computador pelo pen drive.</b> O menu de inicialização abre com F12 na maioria deles; em outros, F9, F11 ou Esc.{{if .}} Ou <a href="{{.}}?aba=bios#parar">peça daqui</a> que ele já pare nas opções de inicialização.{{end}} Com o cabo de rede, a ficha acompanha sozinha: a instalação começou, o sistema está no disco, o computador voltou.</li>{{end}}
 {{define "pv-formatar"}}{{with .BIOS}}<div class="aviso atencao pv-bios" id="bios"><p>{{.Text}}</p>{{if .CanOpen}}<form method="post" action="{{$.Row.Href}}/bios"><input type="hidden" name="acao" value="liberar"><button class="sec" type="submit">Liberar o pen drive na BIOS</button></form>{{else}}<p><a href="{{.Href}}">Ver a BIOS deste computador</a></p>{{end}}</div>{{end}}{{$pen := false}}{{with .Media}}{{if not .Problem}}{{$pen = true}}{{end}}{{end}}{{if $pen}}<form class="formulario pv-pen" id="pendrive" method="post" action="{{.Row.Href}}/pendrive"{{if .Media.Join}} enctype="multipart/form-data"{{end}}>{{end}}
@@ -1254,15 +1270,15 @@ func init() {
 <li><b>Ponha no pen drive.</b> {{.Where}} O LEIA-ME explica passo a passo.{{with $.Image.Source}} A mídia de {{$.Row.ImageName}} está em <span class="pv-caminho">{{.}}</span>.{{end}}</li>{{end}}
 {{template "pv-boot" .Machine}}</ol></form>{{end}}{{end}}`))
 
-	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
+	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "imagens")}}
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Gerencie as mídias do Windows e do Linux. Os arquivos continuam no local de origem.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
 {{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
 <dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
-<footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
+<footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>Alterada em {{.Changed}} por {{.UpdatedBy}}</span>{{if $admin}}<a class="btn" href="{{.Href}}" aria-label="Editar {{.Name}}">Editar</a>{{end}}</footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
 {{with .Form}}<form class="formulario pv-ficha im-form" method="post" action="/painel/imagens">{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
-<section class="card"><h2>O que é</h2>
+<section class="card"><h2>Identificação da imagem</h2>
 <fieldset class="escolhas pv-imagens"><legend>Instalador</legend>{{$k := .Kind}}{{range .Kinds}}<label class="opcao"><input type="radio" name="instalador" value="{{.ID}}" required{{if eq .ID $k}} checked{{end}}>{{if .OS}}{{template "pv-sistema" (eq .OS "linux")}}{{else}}<span class="pv-so" aria-hidden="true">` + icDisco + `</span>{{end}}<span><b>{{.Label}}</b></span></label>
 {{end}}</fieldset>
 <div class="campo so-outra"><label for="im-sistema">Que sistema ela instala</label><select id="im-sistema" name="sistema"><option value="windows"{{if eq .OS "windows"}} selected{{end}}>Windows</option><option value="linux"{{if eq .OS "linux"}} selected{{end}}>Linux</option></select><small class="muted">Destas o patchd acompanha a ficha, e não gera pen drive.</small></div>
@@ -1270,7 +1286,7 @@ func init() {
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
 <div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>
-<section class="card"><h2>O arquivo</h2>
+<section class="card"><h2>Local e verificação do arquivo</h2>
 <div class="so-windows"><fieldset class="escolhas pv-imagens"><legend>Que imagem</legend><label class="opcao"><input type="radio" name="midia" value="microsoft"{{if not .Answer.Own}} checked{{end}}><span><b>A da Microsoft, como veio</b><small>A ISO, ou o pen drive da ferramenta deles.</small></span></label>
 <label class="opcao"><input type="radio" name="midia" value="propria"{{if .Answer.Own}} checked{{end}}><span><b>A nossa, já personalizada (.wim)</b><small>Capturada de um computador com os programas de vocês.</small></span></label></fieldset>
 <div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label><input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{or .Answer.Index 1}}"><small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>
@@ -1288,5 +1304,5 @@ C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>O prime
 <section class="card"><h2>Para quem usa</h2><div class="campo"><label for="im-notas">Observações</label><textarea id="im-notas" name="notas" rows="3" maxlength="1000" placeholder="O que ela já traz, o que falta fazer depois. Não escreva senhas.">{{.Notes}}</textarea></div>
 <p><label><input type="checkbox" name="em-uso" value="sim"{{if .Active}} checked{{end}}> Em uso: aparece para escolher na ficha</label></p></section>
 <div class="pv-gravar"><button type="submit">Salvar</button> <a href="/painel/imagens">Voltar sem gravar</a></div></form>{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }
