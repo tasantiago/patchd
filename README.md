@@ -804,6 +804,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/linux.md](docs/linux.md) | Computadores com Linux: as distribuições conferidas, o que o agente faz em cada uma e o que fica de fora. |
 | [docs/macos.md](docs/macos.md) | Macs sem o Apple Business nem MDM: atualizar o macOS pelo agente, o que a Apple exige e os limites. |
 | [docs/relatorio-do-mes.md](docs/relatorio-do-mes.md) | O mês em uma página, para a chefia: o que foi atualizado, resolvido e protegido, ao lado do mês anterior. |
+| [docs/fog.md](docs/fog.md) | O que aproveitamos do FOG Project, o que ficou de fora, e o estudo de instalar sem pen drive. |
 | [docs/bios-certificados.md](docs/bios-certificados.md) | Os certificados do Secure Boot, que venceram em 2026: quem já recebeu os novos, quem falta e onde a troca falhou. |
 | [docs/bios-mudancas.md](docs/bios-mudancas.md) | O que mudou na BIOS de cada computador, e se foi o patchd ou alguém por fora; o aviso no canal quando uma proteção é tirada. |
 | [docs/bios-versoes.md](docs/bios-versoes.md) | Versões da BIOS: quem está atrasado em relação aos iguais, e a mínima que a casa exige de cada modelo. |

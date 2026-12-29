@@ -260,19 +260,20 @@ pacote confere que o mesmo assunto tem o mesmo nome em cada marca.
 
 ## 11. Abrir a BIOS sem procurar a tecla
 
-F2, F10, F12, Del ou Esc? Cada marca tem a sua, e a janela para apertar dura dois segundos. Na aba **BIOS** do equipamento, **Abrir a BIOS sem procurar a
-tecla** reinicia o computador e o deixa parado na tela escolhida:
-
-| Onde parar | Serve para | Em que computador |
-|---|---|---|
-| **Na tela da BIOS** | no lugar de F2, F10 ou Del | Windows e Linux em UEFI |
-| **Nas opções de inicialização do Windows** | em *Usar um dispositivo*, escolher o pen drive ou a rede, no lugar de F12 | Windows, também em modo antigo |
+F2, F10, Del ou Esc? Cada marca tem a sua, e a janela para apertar dura dois segundos. Na aba **BIOS** do equipamento, **Abrir a BIOS sem procurar a
+tecla** reinicia o computador e o deixa parado na tela da BIOS. Vale no Windows e no Linux, em UEFI.
 
 É para quem está **na frente do computador**: ele fica fora da rede até alguém sair da tela. Por isso o pedido exige essa confirmação e vale só por 20
 minutos. Quem está usando recebe o aviso de sempre, com o prazo.
 
-- **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` e `/r /o` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
-- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
+**Quer só escolher o pen drive, no lugar de F12?** O Windows já faz isso: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*.
+O patchd não consegue pedir essa tela por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
+
+- **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
+- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa, em até 20 minutos. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
+- **Três coisas que o `shutdown /fw` não conta**, conferidas no Windows 11, no Server 2022 e no 2025: numa placa que nunca recebeu o recado, a primeira tentativa dá o erro
+  203, *mas grava o recado* (o agente tenta de novo, e aí funciona); se ele falha de vez, o recado fica (o agente o apaga); e cancelar sem haver reinício marcado dá o erro
+  1116, *mas apaga o recado* (não é falha).
 - **BitLocker**: abrir a BIOS não pede nada. Mudar o Secure Boot ou a ordem de inicialização pode fazer o Windows pedir a chave de recuperação: a página avisa.
 - A senha da BIOS continua valendo: a tela a pede. Ela está na guarda ([bios-senha.md](bios-senha.md)).
 - O job é o `reboot`, com um campo novo (`tela`). Só vai a agentes que anunciam `reiniciar-tela-v1`; os anteriores recusariam o campo.

@@ -69,7 +69,7 @@ Microsoft documenta para esse caso, com os programas que já estão na mídia de
 
 **Conferido em 29/12/2026, numa máquina virtual**: um Windows 11 Pro 25H2 com um programa a mais, generalizado, capturado com o DISM (7 GB) e dividido em dois arquivos no
 pen drive. Do pen drive ao computador registrado, com o nome da ficha: 16 minutos. O programa veio junto, e não sobrou no disco nem a senha da ficha nem a do computador de
-referência. Num computador de verdade, ainda não.
+referência. Com o agente dentro da imagem, por engano, a ficha tirou a identidade dele antes de pôr a nova. Num computador de verdade, ainda não.
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 
@@ -330,7 +330,7 @@ e Lenovo de linha corporativa):
 
 1. **Antes de formatar.** Se o computador não inicia por pen drive, o passo *Formatar* avisa e oferece **Liberar o pen drive na BIOS**. Peça antes de ir até ele: o agente grava no
    próximo contato, e vale quando reiniciar.
-2. **Na hora.** Não acha a tecla? [Peça que ele já pare nas opções de inicialização](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla).
+2. **Na hora.** Não acha a tecla? Se o Windows ainda liga, segure Shift e clique em Reiniciar, na tela de entrada; ou [peça que ele pare na tela da BIOS](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla).
 3. **Na entrega.** O item **BIOS** confere: a senha está na guarda, o pen drive voltou a ser bloqueado, o computador liga pela rede e volta a ligar depois de faltar luz. **Aplicar o padrão** acerta o que
    faltar de uma vez, e traz a [senha que ficou no registro de antes](bios-senha.md#13-o-computador-formatado).
 4. **A versão.** Se a casa exige uma [mínima](bios-versoes.md) daquele modelo, a entrega diz se ele está abaixo.

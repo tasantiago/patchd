@@ -61,8 +61,8 @@ No Ubuntu, no Fedora e no RHEL, os arquivos vão num segundo pen drive; a ficha 
 *A ficha diz que a BIOS não inicia por pen drive?* O administrador clica em **Liberar o pen drive na BIOS** antes de alguém ir até o computador.
 
 1. Confira o tombo e a série na plaqueta.
-2. Ligue o cabo de rede e o pen drive, e abra o menu de inicialização: F12 na maioria; F9, F11 ou Esc em outros. Ou peça pela ficha que ele
-   já pare nas opções de inicialização.
+2. Ligue o cabo de rede e o pen drive, e abra o menu de inicialização: F12 na maioria; F9, F11 ou Esc em outros.
+   Se o Windows ainda liga, é mais fácil: na tela de entrada, segure **Shift**, clique em **Reiniciar** e escolha *Usar um dispositivo*.
 3. Espere. Se for o computador errado, ele para **antes de tocar no disco** e avisa na tela.
    Com a imagem de vocês, a janela do instalador pode ficar em branco por alguns minutos: não feche. Ele reinicia sozinho.
 
