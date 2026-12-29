@@ -290,7 +290,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"provisionamento.grupos", "Computador provisionado entrou em grupos da Padronização"},
 	{"provisionamento.roteiro", "Roteiro da casa ou termo de entrega alterado"},
 	{"provisionamento.passos", "Passos do roteiro da casa marcados numa ficha"},
-	{"provisionamento.liberar", "Pen drive liberado para apagar o computador outra vez"},
+	{"provisionamento.liberar", "Pen drive liberado para apagar o computador (outra vez, ou outro disco)"},
 	{"provisionamento.pendrive", "Pen drive de instalação baixado, com um token da ficha"},
 	{"provisionamento.pronto", "Computador de uma ficha apontado como pronto"},
 	{"provisionamento.entregar", "Entrega de um computador registrada"},

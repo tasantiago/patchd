@@ -12,6 +12,7 @@ import (
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -225,5 +226,56 @@ func TestPenDriveApagaUmaVez(t *testing.T) {
 	}
 	if l, _ := r.st.AuditEvents(ctx, store.AuditFilter{Action: "provisionamento.liberar"}); len(l) != 1 || l[0].Username != "ana.souza" {
 		t.Errorf("auditoria: %+v", l)
+	}
+}
+
+// O disco que o patchd conhecia aparece antes de autorizar; o pen drive que acha outro para, e o que se libera é aquele.
+func TestPenDriveComOutroDisco(t *testing.T) {
+	ctx := context.Background()
+	r := novoRobo(t)
+	st, h := r.st, r.h
+	n := navegador{t, h}
+	pc := n.registraComo(st, "inst-disco", "uuid-disco", "ABC1200", "PC-041200")
+	n.inventario(pc, "Windows 11 Pro", "PC-041200", "ABC1200")
+	const gb = 1000 * 1000 * 1000
+	if err := st.SaveHostState(ctx, pc.id, &protocol.MachineState{Disks: []protocol.Disk{
+		{Mount: "C:", Model: "NVMe SAMSUNG MZVLB512HBJQ-000L7", Bus: "NVMe", TotalBytes: 500 * gb}, {Mount: "E:", Model: "Cruzer", Bus: "USB", TotalBytes: 16 * gb}}}, "192.0.2.10"); err != nil {
+		t.Fatal(err)
+	}
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	b := n.ver(sessaoAdmin, p)
+	n.tem("antes de autorizar", b, "NVMe SAMSUNG MZVLB512HBJQ-000L7 (ao menos 500 GB)")
+	if strings.Contains(b, "Cruzer") {
+		t.Error("o pen drive da pessoa entrou como disco do computador")
+	}
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"1"}, "ciente": {"sim"}})
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateProvisionToken(ctx, 1, hash, "ficha 1", time.Now().Add(48*time.Hour), 3); err != nil {
+		t.Fatal(err)
+	}
+	pede := func(modelo, id string) string {
+		t.Helper()
+		req := httptest.NewRequest("POST", provision.StagePath, strings.NewReader(url.Values{"etapa": {provision.StageStarted}, "serie": {"ABC1200"}, "apaga": {"sim"}, "partida": {"11111111-2222-4333-8444-555555555555"},
+			"disco": {id}, "modelo": {modelo}, "tamanho": {"512000000000"}, "vazio": {"nao"}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return strings.TrimSpace(w.Body.String())
+	}
+	if s := pede("KINGSTON <b>SA400", "naa.2"); s != provision.StageMayDisk {
+		t.Fatalf("outro disco: %q", s)
+	}
+	b = n.ver(sessaoAdmin, p)
+	n.tem("a ficha", b, "O disco não é o que se esperava", "KINGSTON &lt;b&gt;SA400, 512 GB, identificador naa.2", "conhecia neste computador", "Liberar para apagar este disco")
+	n.tem("a bancada", n.ver(sessaoAdmin, "/painel/provisionamento/bancada"), "o disco não é o que se esperava")
+	if _, loc, _ := n.manda(sessaoAdmin, p+"/liberar", url.Values{"confirma": {"41200"}}); !strings.Contains(loc, "feito=liberada") {
+		t.Fatalf("liberar: %s", loc)
+	}
+	if l, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "provisionamento.liberar"}); len(l) != 1 || !strings.Contains(l[0].Detail, "naa.2") {
+		t.Errorf("a auditoria não diz qual disco: %+v", l)
+	}
+	if s := pede("SAMSUNG MZVLB512HBJQ-000L7", "eui.9"); s != provision.StageMayDisk {
+		t.Errorf("liberou um disco, e outro passou: %q", s)
 	}
 }

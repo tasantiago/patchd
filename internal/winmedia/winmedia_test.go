@@ -494,5 +494,12 @@ func TestApagarSemPerguntarDeixaMarca(t *testing.T) {
 		if i, j := strings.Index(vbs, "If inicio Then"), strings.Index(vbs, "If True Then"); i < 0 || j < i || !strings.Contains(vbs[i:j], "vbDefaultButton2") {
 			t.Errorf("a pergunta da segunda vez (%d, %d):\n%s", i, j, vbs)
 		}
+		if !strings.Contains(vbs, `In Array("")`) {
+			t.Error("sem conhecer os discos, a conferência perguntaria sempre")
+		}
+		k.Disks = []string{"NVMe SAMSUNG MZVL-1", `KING"STON & <x> %1 {{SERIE}}`}
+		if vbs = deUTF16(t, pacote(t, k)["patchd/confere.vbs"]); !strings.Contains(vbs, `In Array("NVMe SAMSUNG MZVL-1", "KINGSTON  x 1 SERIE")`) || !strings.Contains(vbs, "O conhecido: NVMe SAMSUNG MZVL-1; KINGSTON") {
+			t.Errorf("os discos conhecidos:\n%s", vbs)
+		}
 	}
 }

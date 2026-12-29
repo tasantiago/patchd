@@ -224,7 +224,7 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 	}
 	t, err := tx.Exec(ctx, `
 		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
-		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL, image_revision = 0, wipe_at = NULL, wipe_boot = '',
+		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL, image_revision = 0, wipe_at = NULL, wipe_boot = '', disks = '[]', disk_id = '', disk_seen = NULL,
 		       replaces_id = $17, replaces = $18
 		WHERE id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $14)`,
 		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous, ids(o.Standards),
@@ -240,12 +240,20 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 
 // AuthorizeProvisionOrder autoriza a formatação até expires. seen: a última mudança da ficha que a pessoa leu; se ela mudou desde então, nada acontece
 // (ok falso), porque quem autorizou viu outra coisa.
-func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error) {
+func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, disks []provision.Disk, at, expires time.Time) (bool, error) {
+	texto.CleanAll(&disks)
+	if disks == nil {
+		disks = []provision.Disk{}
+	}
+	known, err := json.Marshal(disks)
+	if err != nil {
+		return false, err
+	}
 	return p.moveProvision(ctx, id, at, provision.EventAuthorized, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 			UPDATE provision_orders SET state = 'autorizada', authorized_at = $2, authorized_by = $3, expires_at = $4, updated_at = $2,
-			       image_revision = (SELECT i.revision FROM provision_images i WHERE i.id = image_id)
-			WHERE id = $1 AND updated_at = $5 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $2)`, id, at, texto.Clean(by), expires, seen)
+			       image_revision = (SELECT i.revision FROM provision_images i WHERE i.id = image_id), disks = $6, disk_id = '', disk_seen = NULL
+			WHERE id = $1 AND updated_at = $5 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $2)`, id, at, texto.Clean(by), expires, seen, known)
 	})
 }
 
@@ -253,7 +261,8 @@ func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen t
 func (p *Postgres) RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error) {
 	return p.moveProvision(ctx, id, at, provision.EventRevoked, note, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
-			UPDATE provision_orders SET state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, stage = '', stage_at = NULL, image_revision = 0, wipe_at = NULL, wipe_boot = '', updated_at = $2
+			UPDATE provision_orders SET state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, stage = '', stage_at = NULL, image_revision = 0, wipe_at = NULL, wipe_boot = '',
+			       disks = '[]', disk_id = '', disk_seen = NULL, updated_at = $2
 			WHERE id = $1 AND state IN ('autorizada', 'instalando')`, id, at)
 	})
 }
@@ -329,7 +338,7 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, coalesce(r.content->>'sistema', i.os), coalesce(r.content->>'instalador', i.kind), o.image_revision, i.revision, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
 		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery,
-		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.wipe_at, o.wipe_boot, o.standards, coalesce(o.replaces_id, ''), o.replaces, o.steps
+		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.wipe_at, o.wipe_boot, o.disks, o.disk_id, o.disk_seen, o.standards, coalesce(o.replaces_id, ''), o.replaces, o.steps
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id LEFT JOIN provision_image_revisions r ON r.image_id = o.image_id AND r.number = o.image_revision
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8) AND ($9 = '' OR o.replaces_id = $9)
@@ -338,15 +347,18 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
-		var doc, steps []byte
+		var doc, steps, disks, diskSeen []byte
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.ImageRevision, &o.ImageLatest, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
 			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc,
-			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.WipeAt, &o.WipeBoot, &o.Standards, &o.ReplacesID, &o.Replaces, &steps)
+			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.WipeAt, &o.WipeBoot, &disks, &o.DiskID, &diskSeen, &o.Standards, &o.ReplacesID, &o.Replaces, &steps)
 		if err == nil && doc != nil {
 			err = json.Unmarshal(doc, &o.Delivery)
 		}
 		if err == nil {
 			err = json.Unmarshal(steps, &o.Steps)
+		}
+		if err == nil {
+			err = readDisks(&o, disks, diskSeen)
 		}
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
 		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt, o.Channel.At = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt), utc(o.Channel.At)
@@ -374,10 +386,12 @@ func (p *Postgres) CreateProvisionToken(ctx context.Context, order int64, hash [
 		hash, texto.Clean(note), expires, uses, order).Scan(&id); err != nil {
 		return 0, err
 	}
-	// Outro pen drive é outra permissão para apagar: quem o baixou confirmou de novo de que computador é.
-	if _, err := tx.Exec(ctx, `
-		UPDATE provision_orders SET wipe_at = NULL, wipe_boot = '', stage_at = CASE WHEN stage = $2 THEN NULL ELSE stage_at END, stage = CASE WHEN stage = $2 THEN '' ELSE stage END WHERE id = $1`,
-		order, provision.StageAgain); err != nil {
+	o, err := lockProvision(ctx, tx, order)
+	if err != nil {
+		return 0, err
+	}
+	o.NewStick()
+	if _, err := saveProvisionStage(ctx, tx, o); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit(ctx)
@@ -408,18 +422,18 @@ func (p *Postgres) StageProvisionOrder(ctx context.Context, hash []byte, s provi
 		return 0, "", false, err
 	}
 	defer tx.Rollback(ctx)
-	var o provision.Order
+	var order int64
 	var alive bool
-	err = tx.QueryRow(ctx, `
-		SELECT o.id, o.state, o.expires_at, o.closed_at, o.stage, o.stage_at, o.updated_at, o.wipe_at, o.wipe_boot, t.revoked_at IS NULL AND t.expires_at > $2
-		FROM enrollment_tokens t JOIN provision_orders o ON o.id = t.provision_order_id WHERE t.token_hash = $1 FOR UPDATE OF o`, hash, at).
-		Scan(&o.ID, &o.State, &o.ExpiresAt, &o.ClosedAt, &o.Stage, &o.StageAt, &o.UpdatedAt, &o.WipeAt, &o.WipeBoot, &alive)
+	if err := tx.QueryRow(ctx, `SELECT provision_order_id, revoked_at IS NULL AND expires_at > $2 FROM enrollment_tokens WHERE token_hash = $1 AND provision_order_id IS NOT NULL`, hash, at).
+		Scan(&order, &alive); err != nil {
+		return 0, "", false, ignoreNoRows(err)
+	}
+	o, err := lockProvision(ctx, tx, order)
 	if err != nil {
 		return 0, "", false, ignoreNoRows(err)
 	}
 	answer, stage := o.Take(s, alive, at)
-	if _, err := tx.Exec(ctx, `UPDATE provision_orders SET state = $2, stage = $3, stage_at = $4, updated_at = $5, wipe_at = $6, wipe_boot = $7 WHERE id = $1`,
-		o.ID, o.State, o.Stage, o.StageAt, o.UpdatedAt, o.WipeAt, o.WipeBoot); err != nil {
+	if _, err := saveProvisionStage(ctx, tx, o); err != nil {
 		return 0, "", false, err
 	}
 	if stage != "" {
@@ -432,11 +446,49 @@ func (p *Postgres) StageProvisionOrder(ctx context.Context, hash []byte, s provi
 
 // ReleaseProvisionWipe deixa o pen drive da ficha apagar sem perguntar mais uma vez. ok falso: não havia o que liberar, ou a autorização venceu.
 func (p *Postgres) ReleaseProvisionWipe(ctx context.Context, id int64, by string, at time.Time) (bool, error) {
-	return p.moveProvision(ctx, id, at, provision.EventReleased, "", by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
-		return tx.Exec(ctx, `
-			UPDATE provision_orders SET wipe_at = NULL, wipe_boot = '', stage = '', stage_at = NULL, updated_at = $2
-			WHERE id = $1 AND wipe_at IS NOT NULL AND state IN ('autorizada', 'instalando', 'instalada') AND expires_at > $2`, id, at)
+	at = at.UTC().Truncate(time.Microsecond)
+	return p.moveProvision(ctx, id, at, provision.EventReleased, "", by, func(tx pgx.Tx) (tag pgconn.CommandTag, err error) {
+		o, err := lockProvision(ctx, tx, id)
+		if err != nil || !o.Release(at) {
+			return tag, ignoreNoRows(err)
+		}
+		return saveProvisionStage(ctx, tx, o)
 	})
+}
+
+// lockProvision lê da ficha o que o pen drive muda, e a prende até o fim da transação.
+func lockProvision(ctx context.Context, tx pgx.Tx, id int64) (o provision.Order, err error) {
+	var disks, seen []byte
+	if err = tx.QueryRow(ctx, `
+		SELECT o.id, o.state, o.expires_at, o.closed_at, o.stage, o.stage_at, o.updated_at, o.wipe_at, o.wipe_boot, o.disks, o.disk_id, o.disk_seen
+		FROM provision_orders o WHERE o.id = $1 FOR UPDATE`, id).
+		Scan(&o.ID, &o.State, &o.ExpiresAt, &o.ClosedAt, &o.Stage, &o.StageAt, &o.UpdatedAt, &o.WipeAt, &o.WipeBoot, &disks, &o.DiskID, &seen); err != nil {
+		return o, err
+	}
+	return o, readDisks(&o, disks, seen)
+}
+
+func readDisks(o *provision.Order, disks, seen []byte) error {
+	if err := json.Unmarshal(disks, &o.Disks); err != nil {
+		return err
+	}
+	if seen == nil {
+		return nil
+	}
+	return json.Unmarshal(seen, &o.DiskSeen)
+}
+
+func saveProvisionStage(ctx context.Context, tx pgx.Tx, o provision.Order) (pgconn.CommandTag, error) {
+	var seen []byte
+	if o.DiskSeen != nil {
+		var err error
+		if seen, err = json.Marshal(o.DiskSeen); err != nil {
+			return pgconn.CommandTag{}, err
+		}
+	}
+	return tx.Exec(ctx, `
+		UPDATE provision_orders SET state = $2, stage = $3, stage_at = $4, updated_at = $5, wipe_at = $6, wipe_boot = $7, disk_id = $8, disk_seen = $9 WHERE id = $1`,
+		o.ID, o.State, o.Stage, o.StageAt, o.UpdatedAt, o.WipeAt, o.WipeBoot, o.DiskID, seen)
 }
 
 // ProvisionPlaybook: o roteiro da casa (vazio: ninguém o escreveu).
@@ -737,13 +789,14 @@ func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, deta
 	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC().Truncate(time.Microsecond)
 	old.Standards, old.ReplacesID, old.Replaces = slices.Clone(o.Standards), o.ReplacesID, o.Replaces
 	old.Previous, old.Stage, old.StageAt, old.ImageRevision = o.Previous, "", nil, 0
-	old.WipeAt, old.WipeBoot = nil, ""
+	old.WipeAt, old.WipeBoot, old.Disks, old.DiskID, old.DiskSeen = nil, "", nil, "", nil
 	old.State, old.AuthorizedAt, old.AuthorizedBy, old.ExpiresAt = provision.Prepared, nil, "", nil
 	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)
 	return true, nil
 }
 
-func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error) {
+func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.Time, by, detail string, disks []provision.Disk, at, expires time.Time) (bool, error) {
+	texto.CleanAll(&disks)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	o := m.provisionOrder(id)
@@ -753,6 +806,7 @@ func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.
 	at, expires = at.UTC().Truncate(time.Microsecond), expires.UTC().Truncate(time.Microsecond)
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Authorized, &at, texto.Clean(by), &expires, at
 	o.ImageRevision = m.provision.images[o.ImageID-1].Revision
+	o.Disks, o.DiskID, o.DiskSeen = slices.Clone(disks), "", nil
 	m.provisionEvent(id, at, provision.EventAuthorized, detail, by)
 	return true, nil
 }
@@ -795,6 +849,7 @@ func (m *Memory) RevokeProvisionOrder(_ context.Context, id int64, by, note stri
 		return false, nil
 	}
 	o.Stage, o.StageAt, o.ImageRevision, o.WipeAt, o.WipeBoot = "", nil, 0, nil, ""
+	o.Disks, o.DiskID, o.DiskSeen = nil, "", nil
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Prepared, nil, "", nil, at.UTC().Truncate(time.Microsecond)
 	m.provisionEvent(id, at, provision.EventRevoked, note, by)
 	return true, nil
@@ -856,9 +911,7 @@ func (m *Memory) CreateProvisionToken(ctx context.Context, order int64, hash []b
 		if t.ID == id {
 			t.Order = order
 			if o := m.provisionOrder(order); o != nil {
-				if o.WipeAt, o.WipeBoot = nil, ""; o.Stage == provision.StageAgain {
-					o.Stage, o.StageAt = "", nil
-				}
+				o.NewStick()
 			}
 		}
 	}
@@ -916,10 +969,9 @@ func (m *Memory) ReleaseProvisionWipe(_ context.Context, id int64, by string, at
 	defer m.mu.Unlock()
 	o := m.provisionOrder(id)
 	at = at.UTC().Truncate(time.Microsecond)
-	if o == nil || o.WipeAt == nil || !o.MayFormat(at) {
+	if o == nil || !o.Release(at) {
 		return false, nil
 	}
-	o.WipeAt, o.WipeBoot, o.Stage, o.StageAt, o.UpdatedAt = nil, "", "", nil, at
 	m.provisionEvent(id, at, provision.EventReleased, "", by)
 	return true, nil
 }

@@ -264,6 +264,7 @@ Se a rede já funciona durante a instalação, o pen drive conta ao servidor em 
 | **Ligado em outro computador** | A série não é a da ficha. Ele parou sem tocar no disco, e a ficha diz qual era a série. Sai uma mensagem nova no canal |
 | **Parou antes de tocar no disco** | Era para apagar sem perguntar, e o computador tem mais de um disco, ou nenhum |
 | **Ia apagar o computador outra vez, e parou** | O pen drive já apagou este computador uma vez. Veja [Apagar sem perguntar vale uma vez](#apagar-sem-perguntar-vale-uma-vez) |
+| **O disco não é o que se esperava, e o pen drive parou** | O modelo ou o tamanho não é o que o patchd conhecia neste computador. Veja [O disco autorizado](#o-disco-autorizado) |
 
 Antes de tocar no disco, o pen drive confere também **se a formatação ainda está autorizada**:
 
@@ -292,6 +293,23 @@ O que fazer quando a ficha avisar:
    alguns segundos. Baixar outro pen drive, ou autorizar de novo, também dá uma permissão nova.
 
 Os pen drives baixados antes desta versão continuam como eram: eles não dizem ao servidor que vão apagar sem perguntar. Baixe outro.
+
+### O disco autorizado
+
+Antes de autorizar, a ficha mostra os discos que o patchd conhece no computador (o que o agente informou no último contato, sem os de USB). Eles vão com a
+autorização. O pen drive de **apagar sem perguntar** compara o disco que encontrou com eles:
+
+| O disco encontrado | O que acontece |
+|---|---|
+| É do modelo conhecido, e cabe nele o que havia | Segue |
+| Está vazio (sem nada gravado no começo) | Segue: é o disco novo, no lugar do que deu defeito |
+| O computador é novo, e não há disco conhecido | Segue |
+| É outro, e tem alguma coisa | Para, sem apagar. No Linux, a ficha diz qual é, e alguém o libera escrevendo o tombo; no Windows, o pen drive pergunta a quem está na frente |
+
+- O disco usado fica na história da ficha: modelo, tamanho e o identificador que o fabricante gravou nele.
+- Liberar vale para **aquele** disco. Se ele for trocado de novo antes de apagar, o pen drive para outra vez.
+- O agente do Linux e o do Mac não informam o modelo. Neles só se percebe um disco menor do que o que havia.
+- Com o disco escolhido na tela, quem confere é a pessoa.
 
 ## 5. O computador volta
 

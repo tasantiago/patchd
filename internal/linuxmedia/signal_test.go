@@ -21,7 +21,7 @@ func TestSinalDoPenDrive(t *testing.T) {
 		t.Skip("o script é do Linux")
 	}
 	var mu sync.Mutex
-	var pedidos, partidas []string
+	var pedidos, partidas, discos []string
 	responde := "pode\n"
 	com := func(f func()) { mu.Lock(); defer mu.Unlock(); f() }
 	chegaram := func() (l []string) { com(func() { l, pedidos = pedidos, nil }); return l }
@@ -29,6 +29,7 @@ func TestSinalDoPenDrive(t *testing.T) {
 		com(func() {
 			pedidos = append(pedidos, r.Header.Get("Authorization")+" "+r.PostFormValue("etapa")+" "+r.PostFormValue("serie"))
 			partidas = append(partidas, r.PostFormValue("apaga")+" "+r.PostFormValue("partida"))
+			discos = append(discos, r.PostFormValue("disco")+"|"+r.PostFormValue("modelo")+"|"+r.PostFormValue("tamanho")+"|"+r.PostFormValue("vazio"))
 			_, _ = io.WriteString(w, responde)
 		})
 	}))
@@ -47,7 +48,7 @@ func TestSinalDoPenDrive(t *testing.T) {
 		escreve(t, raiz, map[string]string{"serie": "ABC 1200\n", "bin/sleep": "#!/bin/sh\n[ \"$1\" = 60 ] && kill $PPID\nexit 0\n", "bin/chvt": "#!/bin/sh\n"})
 		return raiz, func(path, arquivo string, args ...string) string {
 			c := exec.Command("/bin/sh", append([]string{filepath.Join(raiz, "patchd", arquivo)}, args...)...)
-			c.Env = append(os.Environ(), "PATH="+raiz+"/bin:"+path, "no_proxy=127.0.0.1")
+			c.Env = append(os.Environ(), "D_ID=t10.ATA KINGSTON", "D_MODELO=KINGSTON SA 400", "D_BYTES=512", "D_VAZIO=nao", "PATH="+raiz+"/bin:"+path, "no_proxy=127.0.0.1")
 			o, _ := c.CombinedOutput()
 			return string(o)
 		}
@@ -77,6 +78,11 @@ func TestSinalDoPenDrive(t *testing.T) {
 	com(func() {
 		if l := partidas; len(esta) == 0 || l[len(l)-1] != "sim "+strings.TrimSpace(string(esta)) || !strings.HasPrefix(l[0], "nao ") {
 			t.Errorf("a partida: %q", l)
+		}
+		for _, d := range discos { // com o curl e com o wget
+			if d != "t10.ATA KINGSTON|KINGSTON SA 400|512|nao" {
+				t.Errorf("o disco: %q", d)
+			}
 		}
 	})
 	chegaram()

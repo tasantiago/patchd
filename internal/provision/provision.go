@@ -318,6 +318,9 @@ type Order struct {
 	StageAt             *time.Time
 	WipeAt              *time.Time // quando o pen drive gastou a permissão de apagar sem perguntar, e em que partida do computador
 	WipeBoot            string
+	Disks               []Disk  // os que o parque conhecia no computador, quando a formatação foi autorizada
+	DiskID              string  // o que o pen drive pode apagar sem perguntar: o da primeira vez, ou o que alguém liberou. Vazio: ainda nenhum
+	DiskSeen            *Disk   // o que ele encontrou
 	Steps               []Tick  // os passos do roteiro da casa já feitos
 	ReplacesID          string  // a troca: o registro do computador que este substitui
 	Replaces            string  // e o que ele era quando a ficha foi feita
@@ -361,6 +364,8 @@ const (
 	StageHalted  = "parou"            // não dava para apagar sem perguntar: parou sem tocar no disco
 	// O servidor guarda este no lugar do "comecou" quando o pen drive de apagar sem perguntar já apagou este computador uma vez.
 	StageAgain = "repetida"
+	// Idem, quando o disco não é o que se conhecia no computador, ou não é o que este pen drive já tinha apagado.
+	StageDisk = "outro-disco"
 
 	EventStage = "etapa:"
 )
@@ -372,6 +377,8 @@ const (
 	StageMayNot = "nao"
 	// StageMayOnce: o pen drive já apagou uma vez. Só para os que disseram que apagam sem perguntar: os de antes não conhecem esta resposta.
 	StageMayOnce = "repetida"
+	// StageMayDisk: o disco é outro.
+	StageMayDisk = "disco"
 )
 
 // Signal é o que o pen drive conta.
@@ -379,6 +386,15 @@ type Signal struct {
 	Stage, Detail string
 	Wipe          bool   // ele vai apagar o disco sem perguntar a ninguém
 	Boot          string // a partida do computador: o mesmo pedido, repetido por falta de resposta, vem com a mesma
+	Disk          Disk   // o que ele vai apagar sem perguntar
+}
+
+// Held: o pen drive está parado, com o disco como estava, à espera de alguém liberar.
+func Held(stage string) bool { return stage == StageAgain || stage == StageDisk }
+
+// Troubled: o pen drive parou, e alguém precisa ver.
+func Troubled(stage string) bool {
+	return Held(stage) || stage == StageWrong || stage == StageHalted
 }
 
 // signalAgain: o mesmo sinal só conta de novo depois deste tempo: a instalação refeita aparece, e a repetição, não.
@@ -387,7 +403,7 @@ const signalAgain = 10 * time.Minute
 // Take aplica à ficha um sinal do pen drive dela. alive: o token dele ainda vale. answer: o que se responde. stage: o que vai para a história (vazio: nada).
 //
 // Apagar sem perguntar vale uma vez: a permissão é gasta antes de o disco ser tocado. Se a energia cai no meio, ou se o pen drive fica esquecido no computador, a
-// partida seguinte é outra, e ele não apaga de novo sem alguém liberar.
+// partida seguinte é outra, e ele não apaga de novo sem alguém liberar. E vale para um disco: o que o parque conhecia no computador ou, depois da primeira vez, o mesmo.
 func (o *Order) Take(s Signal, alive bool, at time.Time) (answer, stage string) {
 	if !alive {
 		return StageMayNot, ""
@@ -398,13 +414,16 @@ func (o *Order) Take(s Signal, alive bool, at time.Time) (answer, stage string) 
 	stage = s.Stage
 	if answer == StageMay && s.Wipe && stage == StageStarted {
 		switch {
-		case o.WipeAt == nil:
-			o.WipeAt, o.WipeBoot = &at, s.Boot
-		case s.Boot == "" || s.Boot != o.WipeBoot:
+		case o.WipeAt != nil && (s.Boot == "" || s.Boot != o.WipeBoot):
 			answer, stage = StageMayOnce, StageAgain
+		case !s.Disk.Empty && o.DiskID != "" && s.Disk.key() != o.DiskID, o.DiskID == "" && !Expected(s.Disk, o.Disks):
+			answer, stage = StageMayDisk, StageDisk
+			o.DiskSeen = &s.Disk
+		case o.WipeAt == nil:
+			o.WipeAt, o.WipeBoot, o.DiskID, o.DiskSeen = &at, s.Boot, s.Disk.key(), &s.Disk
 		}
 	}
-	if o.ClosedAt != nil || o.Stage == stage && o.StageAt != nil && (stage == StageAgain || at.Sub(*o.StageAt) < signalAgain) {
+	if o.ClosedAt != nil || o.Stage == stage && o.StageAt != nil && (Held(stage) || at.Sub(*o.StageAt) < signalAgain) {
 		return answer, ""
 	}
 	if o.State == Authorized && o.MayFormat(at) && (stage == StageStarted || stage == StageCopied) {
@@ -416,6 +435,25 @@ func (o *Order) Take(s Signal, alive bool, at time.Time) (answer, stage string) 
 
 // Stages: os sinais que valem.
 var Stages = []string{StageStarted, StageCopied, StageWrong, StageHalted}
+
+// Release dá ao pen drive mais uma permissão de apagar sem perguntar. Se ele parou por causa do disco, é aquele que fica liberado. false: não há o que liberar.
+func (o *Order) Release(at time.Time) bool {
+	if !o.MayFormat(at) || o.WipeAt == nil && o.Stage != StageDisk {
+		return false
+	}
+	if o.Stage == StageDisk && o.DiskSeen != nil {
+		o.DiskID = o.DiskSeen.key()
+	}
+	o.WipeAt, o.WipeBoot, o.Stage, o.StageAt, o.UpdatedAt = nil, "", "", nil, at
+	return true
+}
+
+// NewStick: outro pen drive é outra permissão para apagar. Quem o baixou confirmou de novo de que computador é.
+func (o *Order) NewStick() {
+	if o.WipeAt, o.WipeBoot, o.DiskID, o.DiskSeen = nil, "", "", nil; Held(o.Stage) {
+		o.Stage, o.StageAt = "", nil
+	}
+}
 
 // StageLabel: o sinal para a tela.
 func StageLabel(stage string) string {
@@ -430,6 +468,8 @@ func StageLabel(stage string) string {
 		return "O pen drive parou antes de tocar no disco"
 	case StageAgain:
 		return "O pen drive ia apagar o computador outra vez, e parou"
+	case StageDisk:
+		return "O disco não é o que se esperava, e o pen drive parou"
 	}
 	return stage
 }

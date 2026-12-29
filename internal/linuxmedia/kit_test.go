@@ -306,6 +306,7 @@ func TestApagarEsperaOServidor(t *testing.T) {
 		"já apagou, e liberam":     {"um-disco", []string{"repetida", "repetida", "pode"}, true, 3, []string{"JA APAGOU ESTE COMPUTADOR UMA VEZ", "libere na ficha 7"}},
 		"já apagou, e desfazem":    {"um-disco", []string{"repetida"}, false, 2, []string{"NAO ESTA MAIS AUTORIZADA"}},
 		"uma página no meio":       {"um-disco", []string{"<html>entre na rede</html>", "nao"}, false, 2, []string{"NAO RESPONDE", "NAO ESTA MAIS AUTORIZADA"}},
+		"outro disco, e liberam":   {"um-disco", []string{"disco", "pode"}, true, 2, []string{"O DISCO NAO E O QUE SE ESPERAVA", "KINGSTON SA400, 512 GB", "libere na ficha 7"}},
 		"escolher, sem resposta":   {"", []string{""}, true, 1, nil},
 		"escolher, não autorizada": {"", []string{"nao"}, false, 1, []string{"NAO ESTA MAIS AUTORIZADA"}},
 	} {
@@ -313,13 +314,14 @@ func TestApagarEsperaOServidor(t *testing.T) {
 			raiz := t.TempDir()
 			m := map[string]string{"sys/class/dmi/id/product_serial": "ABC 1200\n", "sys/class/tty/tty0/active": "tty3\n", "tmp/x": "", "n": "0",
 				"bin/sleep": "#!/bin/sh\n[ $1 = 60 ] && kill $PPID\nexit 0\n", "bin/chvt": "#!/bin/sh\necho chvt $1\n",
-				"sys/block/sda/removable": "0\n", "sys/block/sda/size": "1000\n",
-				"sinal.sh": "#!/bin/sh\nN=$(cat RAIZ/n); N=$((N + 1)); echo $N > RAIZ/n\necho \"$*\" >> RAIZ/pedidos\n[ -f RAIZ/r$N ] && cat RAIZ/r$N || echo nao\n"}
+				"sys/block/sda/removable": "0\n", "sys/block/sda/size": "1000215216\n", "sys/block/sda/device/wwid": "t10.ATA     KINGSTON SA400 'x'\n", "sys/block/sda/device/model": "KINGSTON SA400  \n",
+				"dev/sda":  strings.Repeat("\x00", 1<<20),
+				"sinal.sh": "#!/bin/sh\nN=$(cat RAIZ/n); N=$((N + 1)); echo $N > RAIZ/n\necho \"$*\" >> RAIZ/pedidos\necho \"$D_ID|$D_MODELO|$D_BYTES|$D_VAZIO\" >> RAIZ/disco\n[ -f RAIZ/r$N ] && cat RAIZ/r$N || echo nao\n"}
 			for i, r := range c.respostas {
 				m[fmt.Sprintf("r%d", i+1)] = r
 			}
 			m["sinal.sh"] = strings.ReplaceAll(m["sinal.sh"], "RAIZ", raiz)
-			m["confere.sh"] = strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela").Replace(script)
+			m["confere.sh"] = strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela", "DISCO=/dev/$n", "DISCO="+raiz+"/dev/$n", "${DISCO#/dev/}", "${DISCO##*/}").Replace(script)
 			escreve(t, raiz, m)
 			cmd := exec.Command("sh", filepath.Join(raiz, "confere.sh"), c.arg)
 			cmd.Env = append(os.Environ(), "PATH="+raiz+"/bin:"+os.Getenv("PATH"))
@@ -338,6 +340,9 @@ func TestApagarEsperaOServidor(t *testing.T) {
 			quer := "comecou ABC 1200"
 			if c.arg != "" {
 				quer += " apaga"
+				if d, _ := os.ReadFile(filepath.Join(raiz, "disco")); !strings.HasPrefix(string(d), "t10.ATA KINGSTON SA400 x|KINGSTON SA400|512110190592|sim\n") {
+					t.Errorf("o disco: %s", d)
+				}
 			}
 			if p, _ := os.ReadFile(filepath.Join(raiz, "pedidos")); !strings.HasPrefix(string(p), quer+"\n") {
 				t.Errorf("o pedido: %s", p)

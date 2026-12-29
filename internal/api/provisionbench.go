@@ -136,9 +136,10 @@ func (a *api) benchCard(o provision.Order, b provision.Playbook, today time.Time
 			c.Alert = "esperando a autorização"
 		}
 	}
-	if (o.State == provision.Authorized || o.State == provision.Installing) && (o.Stage == provision.StageWrong || o.Stage == provision.StageHalted || o.Stage == provision.StageAgain) {
+	if (o.State == provision.Authorized || o.State == provision.Installing) && provision.Troubled(o.Stage) {
 		mark(o.StageAt)
-		c.Alert, c.Note = map[string]string{provision.StageWrong: "o pen drive foi ligado em outro computador", provision.StageHalted: "o pen drive parou: há mais de um disco, ou nenhum", provision.StageAgain: "o pen drive ia apagar outra vez: tire-o, ou libere na ficha"}[o.Stage], ""
+		c.Alert, c.Note = map[string]string{provision.StageWrong: "o pen drive foi ligado em outro computador", provision.StageHalted: "o pen drive parou: há mais de um disco, ou nenhum", provision.StageAgain: "o pen drive ia apagar outra vez: tire-o, ou libere na ficha",
+			provision.StageDisk: "o disco não é o que se esperava: confira, e libere na ficha"}[o.Stage], ""
 	}
 	c.Since = ago(now.Sub(c.at))
 	return lane, c

@@ -26,6 +26,8 @@ type Kit struct {
 	// Until é o mesmo prazo, na hora local: a conferência o compara com o relógio do computador. Zero: sem prazo.
 	Until time.Time
 	Agent []byte // o .msi, com o token da ficha
+	// Disks: os modelos dos discos que o parque conhecia no computador. Para apagar sem perguntar um que não está aqui, a conferência pergunta. Vazio: não se conhece.
+	Disks []string
 	At    time.Time
 	// Join é o arquivo do djoin deste computador, e Domain, o domínio em que ele entra. Vazios: o domínio fica por conta do técnico.
 	Join   []byte
@@ -90,7 +92,7 @@ if exist %1\patchd\inicio.txt (cmd /c exit 77) else (set MOTIVO=ele esta protegi
 // sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
 const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
 Option Explicit
-Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite, vez, bios, feito, inicio
+Dim certa, wmi, item, serie, confere, disco, internos, primeiro, qual, tamanho, cheio, conhecido, limite, vez, bios, feito, inicio
 certa = "{{SERIE}}"
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")
 bios = False
@@ -116,6 +118,26 @@ Sub Compara(valor)
   If valor = certa Then confere = True
   If serie = "" Then serie = valor
 End Sub
+
+Function Letras(valor)
+  Dim i, c
+  Letras = ""
+  valor = UCase("" & valor)
+  For i = 1 To Len(valor)
+    c = Mid(valor, i, 1)
+    If (c >= "0" And c <= "9") Or (c >= "A" And c <= "Z") Then Letras = Letras & c
+  Next
+  If Left(Letras, 4) = "NVME" Then Letras = Mid(Letras, 5)
+End Function
+
+' Cada sistema corta o nome do disco num lugar. Nome curto demais nao prova que e outro.
+Function Parecidos(um, outro)
+  Dim a, b
+  a = Letras(um)
+  b = Letras(outro)
+  Parecidos = Len(a) < 4 Or Len(b) < 4
+  If Not Parecidos Then Parecidos = InStr(a, b) > 0 Or InStr(b, a) > 0
+End Function
 
 ' A serie que o agente informa, e a que o fabricante chama de serie do BIOS: em geral sao a mesma.
 serie = ""
@@ -152,10 +174,13 @@ If {{APAGA}} Then
   For vez = 1 To 5
     internos = 0
     primeiro = False
-    For Each disco In wmi.ExecQuery("SELECT Index, InterfaceType, MediaType, Size FROM Win32_DiskDrive")
+    For Each disco In wmi.ExecQuery("SELECT Index, InterfaceType, MediaType, Size, Model, Partitions FROM Win32_DiskDrive")
       If "" & disco.InterfaceType <> "USB" And InStr(1, "" & disco.MediaType, "removable", 1) = 0 And InStr(1, "" & disco.MediaType, "external", 1) = 0 And "" & disco.Size <> "" Then
         internos = internos + 1
         If disco.Index = 0 Then primeiro = True
+        qual = "" & disco.Model
+        cheio = "" & disco.Partitions <> "0"
+        tamanho = Int(CDbl(disco.Size) / 1000000000)
       End If
     Next
     If internos > 0 Then Exit For
@@ -165,6 +190,14 @@ If {{APAGA}} Then
   If internos > 1 Then Para "Este computador tem " & internos & " discos internos, e o pen drive só apaga sem perguntar quando há um só." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
   ' O disco que so aparece com o driver do pen drive e numerado depois dele: o numero 0, que a resposta apaga, seria o proprio pen drive.
   If Not primeiro Then Para "O disco interno deste computador só aparece com o driver que está no pen drive, e o Windows o numera depois do próprio pen drive. Por segurança, ele não é apagado sem perguntar." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
+  ' O disco e um dos que o patchd conhecia neste computador? Vazio, nao ha o que perder.
+  conhecido = Not cheio
+  For Each item In Array({{MODELOS}})
+    If Parecidos(item, qual) Then conhecido = True
+  Next
+  If Not conhecido Then
+    If MsgBox("O disco deste computador não é o que o patchd conhecia nele. Apagar mesmo assim?" & vbCrLf & vbCrLf & "Este é: " & qual & ", " & tamanho & " GB" & vbCrLf & "O conhecido: {{CONHECIDO}}" & vbCrLf & vbCrLf & "Se ninguém trocou o disco, responda Não e confira se é o computador da ficha {{FICHA}}.", vbYesNo + vbQuestion + vbDefaultButton2 + vbSystemModal, "patchd: ficha {{FICHA}}") <> vbYes Then Para "O disco não foi apagado."
+  End If
 End If
 {{DISCO}}WScript.Quit 77
 `
@@ -287,7 +320,7 @@ func (k Kit) readme() string {
 	switch {
 	case k.Answer.WipeDisk0:
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
-		p("   Se ela for interrompida, da próxima vez ele pergunta antes de apagar de novo.")
+		p("   Se ela for interrompida, da próxima vez ele pergunta antes de apagar de novo. Se o disco não for o que o patchd conhecia, também.")
 	case k.Own:
 		p("   A tela mostra os discos. O que você escolher é APAGADO INTEIRO: com a imagem de vocês, não dá para escolher só uma partição.")
 	default:
@@ -343,6 +376,16 @@ func utf16le(s string) []byte {
 }
 
 // files são os arquivos do pacote.
+// vbsText: o nome do disco veio do computador, e vai para dentro de um texto do VBScript.
+func vbsText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r > '~' || strings.ContainsRune("\"'%&|<>^{}", r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func (k Kit) files() ([]file, error) {
 	if len(k.Agent) == 0 {
 		return nil, errors.New("o pacote precisa do instalador do agente")
@@ -404,12 +447,21 @@ func (k Kit) files() ([]file, error) {
 		if u := k.Until; !u.IsZero() {
 			limit = fmt.Sprintf("DateSerial(%d, %d, %d) + TimeSerial(%d, %d, 0)", u.Year(), u.Month(), u.Day(), u.Hour(), u.Minute())
 		}
+		// Um nome vazio parece com qualquer um: sem conhecer os discos, não se pergunta.
+		models := `""`
+		if len(k.Disks) > 0 {
+			l := make([]string, len(k.Disks))
+			for i, m := range k.Disks {
+				l[i] = `"` + vbsText(m) + `"`
+			}
+			models = strings.Join(l, ", ")
+		}
 		wipe, mark := "False", ""
 		if wipes {
 			wipe, mark = "True", strings.NewReplacer("{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order)).Replace(markStep)
 		}
 		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
-		pairs = append(pairs, "{{MARCA}}", mark, "{{SEGUE}}", follow, "{{DISCO}}", choose)
+		pairs = append(pairs, "{{MARCA}}", mark, "{{SEGUE}}", follow, "{{DISCO}}", choose, "{{MODELOS}}", models, "{{CONHECIDO}}", vbsText(strings.Join(k.Disks, "; ")))
 		k.Answer.Check = checkOnStick("confere.cmd")
 		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
 	case wipes:

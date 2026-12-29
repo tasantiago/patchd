@@ -27,7 +27,7 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem) e MP2 (apagar uma vez só). Em andamento: MP3 (o disco autorizado).
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só) e MP3 (o disco autorizado). Em andamento: MP4 (catálogo).
 
 ## Decisões
 

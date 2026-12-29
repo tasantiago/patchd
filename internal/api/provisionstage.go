@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/identity"
@@ -20,7 +21,7 @@ const maxStageCalls = 600
 // bootID: o que o Linux dá a cada partida (/proc/sys/kernel/random/boot_id).
 var bootID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 
-// provisionStage: o sinal do pen drive de uma ficha (etapa, serie; apaga=sim e partida, do que apaga sem perguntar), com o token dela. A resposta diz se a
+// provisionStage: o sinal do pen drive de uma ficha (etapa, serie; do que apaga sem perguntar, também apaga=sim, a partida e o disco), com o token dela. A resposta diz se a
 // formatação ainda está autorizada: antes de tocar no disco, o pen drive pergunta, e para se ouvir que não. Sem resposta, o que apaga sem perguntar espera; o
 // outro segue, porque quem escolhe o disco está na frente dele.
 func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +49,14 @@ func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 	if s := r.PostFormValue("partida"); bootID.MatchString(s) {
 		sig.Boot = s
 	}
+	if sig.Wipe {
+		line := func(k string) string { return texto.Clip(provision.Line(r.PostFormValue(k)), 100) }
+		sig.Disk = provision.Disk{ID: line("disco"), Model: line("modelo"), Empty: r.PostFormValue("vazio") == "sim"}
+		sig.Disk.Bytes, _ = strconv.ParseUint(r.PostFormValue("tamanho"), 10, 63)
+		if s := sig.Disk.String(); s != "" {
+			sig.Detail = strings.TrimPrefix(sig.Detail+" · disco "+s, " · ")
+		}
+	}
 	id, answer, known, err := a.store.StageProvisionOrder(r.Context(), identity.Hash(tok), sig, a.now())
 	if err != nil {
 		a.internalError(w, r, "guardar a etapa da instalação", err)
@@ -64,7 +73,8 @@ func (a *api) provisionStage(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, answer+"\n")
 }
 
-// provisionReleaseAction: POST /painel/provisionamento/{id}/liberar (confirma): o pen drive que já apagou este computador pode apagar mais uma vez. É a mesma
+// provisionReleaseAction: POST /painel/provisionamento/{id}/liberar (confirma): o pen drive que já apagou este computador pode apagar mais uma vez, ou apagar
+// o disco que não era o esperado. É a mesma
 // confirmação de baixar o pen drive, sem precisar fazer outro.
 func (a *api) provisionReleaseAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	o, ok := a.provisionOrder(w, r)
@@ -89,6 +99,10 @@ func (a *api) provisionReleaseAction(w http.ResponseWriter, r *http.Request, s p
 		refuse("não há o que liberar, ou a autorização venceu")
 		return
 	}
-	a.audit(r, s, "provisionamento.liberar", o.MachineID, texto.Clip(provisionAudit(o), 900))
+	detail := provisionAudit(o)
+	if o.Stage == provision.StageDisk && o.DiskSeen != nil {
+		detail += " · disco " + o.DiskSeen.String()
+	}
+	a.audit(r, s, "provisionamento.liberar", o.MachineID, texto.Clip(detail, 900))
 	http.Redirect(w, r, provisionPath(o.ID)+"?feito=liberada", http.StatusSeeOther)
 }

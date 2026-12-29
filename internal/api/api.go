@@ -210,7 +210,7 @@ type Store interface {
 	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
 	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
-	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, disks []provision.Disk, at, expires time.Time) (bool, error)
 	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)

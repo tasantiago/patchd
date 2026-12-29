@@ -242,7 +242,7 @@ func (a *api) draftMedia(o provision.Order, image provision.Image, wipe bool, jo
 			return d, problem
 		}
 		answer.WipeDisk0 = wipe
-		d.windows = &winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Own: image.Answer.Own, Expiry: until, Until: limit, At: now,
+		d.windows = &winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Own: image.Answer.Own, Expiry: until, Until: limit, At: now, Disks: diskModels(o.Disks),
 			Signal: a.stageURL(), Token: d.token, CA: a.agentCA, Join: join, Domain: image.Answer.Domain}
 		return d, ""
 	}
@@ -257,6 +257,17 @@ func (a *api) draftMedia(o provision.Order, image provision.Image, wipe bool, jo
 	d.linux = &linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
 		Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: d.token, CA: a.agentCA}
 	return d, ""
+}
+
+// diskModels: os modelos conhecidos; com um disco sem modelo, não há como comparar.
+func diskModels(l []provision.Disk) (out []string) {
+	for _, d := range l {
+		if d.Model == "" {
+			return nil
+		}
+		out = append(out, d.Model)
+	}
+	return out
 }
 
 // mediaToken faz valer o token de um pen drive, e derruba o do anterior. ok falso: a ficha foi encerrada enquanto o pacote era montado.

@@ -150,7 +150,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	grupo, _ := st.SaveStandardizationPolicy(ctx, store.StandardizationPolicy{Name: longo[:80], Description: longo + longo[:200], Enabled: true, Machines: []string{maq.MachineID}, Apps: []string{"7zip"}})
 	_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41203", Serial: longo[:110], ImageID: 1, ImageName: longo[:80], Hostname: longo[:61], Standards: []int64{grupo}, CreatedAt: agora, CreatedBy: longo[:60]}, "")
 	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{ID: 3}); len(l) == 1 {
-		_, _ = st.AuthorizeProvisionOrder(ctx, 3, l[0].UpdatedAt, longo[:60], longo, agora, agora.Add(48*time.Hour))
+		_, _ = st.AuthorizeProvisionOrder(ctx, 3, l[0].UpdatedAt, longo[:60], longo, nil, agora, agora.Add(48*time.Hour))
 	}
 	_, h3 := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateProvisionToken(ctx, 3, h3, "ficha", agora.Add(72*time.Hour), 3)

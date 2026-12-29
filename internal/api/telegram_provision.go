@@ -49,6 +49,8 @@ func (a *api) tgProvStatus(o provision.Order) telegram.HTML {
 		return telegram.Fmt("🛑 <b>A instalação parou antes de tocar no disco</b> em %s: há mais de um disco, ou nenhum. Baixe o pen drive de novo, com o disco escolhido na tela", a.stamp(*o.StageAt))
 	case inHand && o.Stage == provision.StageAgain && o.StageAt != nil:
 		return telegram.Fmt("🛑 <b>O pen drive ia apagar o computador outra vez</b> em %s, e parou. Se ele foi esquecido lá, tire-o e ligue de novo; se é para refazer, libere na ficha", a.stamp(*o.StageAt))
+	case inHand && o.Stage == provision.StageDisk && o.StageAt != nil:
+		return telegram.Fmt("🛑 <b>O disco não é o que se esperava</b> neste computador, e o pen drive parou em %s. Se ele foi trocado, libere na ficha", a.stamp(*o.StageAt))
 	case o.State == provision.Authorized && o.ExpiresAt != nil:
 		return telegram.Fmt("✅ <b>Pode formatar</b> até %s, autorizado por %s", a.stamp(*o.ExpiresAt), o.AuthorizedBy)
 	case o.State == provision.Installing:
@@ -152,7 +154,7 @@ func (a *api) tgProvPost(ctx context.Context, c *telegram.Client, chat string, o
 		p.State = tgProvQuiet
 	}
 	// Sai outra mensagem quando alguém precisa agir: ele voltou, o pen drive parou, ou a instalação deixou de dar sinal.
-	stopped := (o.Stage == provision.StageWrong || o.Stage == provision.StageHalted || o.Stage == provision.StageAgain) && o.StageAt != nil && (o.Channel.At == nil || o.StageAt.After(*o.Channel.At))
+	stopped := provision.Troubled(o.Stage) && o.StageAt != nil && (o.Channel.At == nil || o.StageAt.After(*o.Channel.At))
 	again := o.State == provision.Installed && o.Channel.State != provision.Installed || quiet && o.Channel.State != tgProvQuiet || stopped && (o.State == provision.Authorized || o.State == provision.Installing)
 	if p.Msg != 0 && !again {
 		err := c.EditMessageText(ctx, p.Chat, p.Msg, text, kb)

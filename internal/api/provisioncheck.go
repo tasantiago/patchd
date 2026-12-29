@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,6 +45,7 @@ const (
 type provisionCheck struct {
 	Level, Label, Text string
 	Href, Link         string
+	Disks              []provision.Disk // só a do disco: vai com a autorização
 }
 
 // provisionChecks: o que se sabe do computador antes de alguém apagar o disco dele.
@@ -127,12 +129,15 @@ func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, im
 		return nil, err
 	}
 	if miss != nil {
-		out = append(out, provisionCheck{checkBlock, "Caso aberto", "Este computador está marcado como " + strings.ToLower(missingLabel(miss.Kind)) + ". Formatar apaga o que ajudaria a esclarecer: encerre o caso antes.",
-			fmt.Sprintf("%s/%d", missingHref, miss.ID), "Ver o caso"})
+		out = append(out, provisionCheck{Level: checkBlock, Label: "Caso aberto", Text: "Este computador está marcado como " + strings.ToLower(missingLabel(miss.Kind)) + ". Formatar apaga o que ajudaria a esclarecer: encerre o caso antes.",
+			Href: fmt.Sprintf("%s/%d", missingHref, miss.ID), Link: "Ver o caso"})
 	}
 	host, known, err := a.store.HostState(ctx, e.ID)
 	if err != nil {
 		return nil, err
+	}
+	if l := knownDisks(host.State); len(l) > 0 {
+		out = append(out, provisionCheck{Level: checkOK, Label: "Disco", Text: "O patchd conhece nele: " + diskNames(l) + ". Para apagar sem perguntar, o pen drive confere se é este, e para se for outro.", Disks: l})
 	}
 	if delivery.Server(protocol.ComplianceDetail{OS: e.OS}, host, known) {
 		text := "É um servidor (" + e.OS + "): o que ele oferece aos outros vai parar."
@@ -152,7 +157,7 @@ func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, im
 			add(checkWarn, "Em uso agora", "Com a sessão aberta: "+texto.Clip(strings.Join(who, ", "), 200)+". Fale com a pessoa antes.")
 		}
 	}
-	sheet := provisionCheck{checkWarn, "Antes de formatar", "", formatPath(e.ID), "Abrir a folha"}
+	sheet := provisionCheck{Level: checkWarn, Label: "Antes de formatar", Href: formatPath(e.ID), Link: "Abrir a folha"}
 	q, j, asked, err := a.store.LastAnswer(ctx, e.ID, jobs.SensorOnlyHere)
 	if err != nil {
 		return nil, err
@@ -186,6 +191,35 @@ func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, im
 	rank := map[string]int{checkBlock: 0, checkWarn: 1, checkOK: 2}
 	slices.SortStableFunc(out, func(x, y provisionCheck) int { return rank[x.Level] - rank[y.Level] })
 	return out, nil
+}
+
+// knownDisks: os discos internos do computador, no último estado que o agente mandou. O tamanho é o do maior volume de cada um.
+func knownDisks(s *protocol.MachineState) (out []provision.Disk) {
+	if s == nil {
+		return nil
+	}
+	for _, d := range s.Disks {
+		if d.Bus == "USB" || d.Bus == "SD" || d.Bus == "iSCSI" || d.TotalBytes == 0 {
+			continue
+		}
+		if d.Bus == "RAID" || d.Bus == "Storage Spaces" {
+			d.Model = "" // o nome é o do conjunto, e não o do disco que o instalador vai ver
+		}
+		i := slices.IndexFunc(out, func(x provision.Disk) bool { return x.Model == d.Model })
+		if i < 0 {
+			i, out = len(out), append(out, provision.Disk{Model: d.Model})
+		}
+		out[i].Bytes = max(out[i].Bytes, d.TotalBytes)
+	}
+	return out
+}
+
+func diskNames(l []provision.Disk) string {
+	var out []string
+	for _, d := range l {
+		out = append(out, cmp.Or(d.Model, "um disco")+fmt.Sprintf(" (ao menos %d GB)", d.Bytes/1e9))
+	}
+	return strings.Join(out, "; ")
 }
 
 func firstLabel(name string) string {
@@ -267,7 +301,11 @@ func (a *api) authorizeWith(ctx context.Context, o provision.Order, seen time.Ti
 	}
 	expires = now.Add(time.Duration(days) * 24 * time.Hour)
 	detail = fmt.Sprintf("até %s · revisão %d da imagem · %s", a.stamp(expires), o.ImageLatest, checkSummary(checks)) // a versão é a que a pessoa leu: se ela mudar, a ficha muda junto
-	ok, err := a.store.AuthorizeProvisionOrder(ctx, o.ID, seen, by, detail, now, expires)
+	var disks []provision.Disk
+	for _, c := range checks {
+		disks = append(disks, c.Disks...)
+	}
+	ok, err := a.store.AuthorizeProvisionOrder(ctx, o.ID, seen, by, detail, disks, now, expires)
 	a.provisionStale()
 	if err == nil && !ok {
 		refusal = "a ficha mudou enquanto você lia; confira de novo"

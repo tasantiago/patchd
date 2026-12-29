@@ -19,7 +19,7 @@ type contratoProvisionamento interface {
 	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
 	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
-	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, disks []provision.Disk, at, expires time.Time) (bool, error)
 	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error)
@@ -285,7 +285,7 @@ func testarAutorizacao(t *testing.T, st contratoProvisionamento) {
 	}
 	autoriza := func(visto, em time.Time) bool {
 		t.Helper()
-		ok, err := st.AuthorizeProvisionOrder(ctx, id, visto, "ana", "sem avisos", em, em.Add(24*time.Hour))
+		ok, err := st.AuthorizeProvisionOrder(ctx, id, visto, "ana", "sem avisos", nil, em, em.Add(24*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -417,7 +417,7 @@ func testarTokenDaFicha(t *testing.T, st contratoProvisionamento) {
 	if may, known := sinal(h2, provision.StageStarted, agora); may || !known || ficha().State != provision.Prepared {
 		t.Errorf("sem autorização: %v %v %s", may, known, ficha().State)
 	}
-	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", agora, agora.Add(30*time.Minute)); !ok || err != nil {
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", nil, agora, agora.Add(30*time.Minute)); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if may, known := sinal([]byte("outro token"), provision.StageStarted, agora); may || known {
@@ -526,7 +526,7 @@ func testarRevisoes(t *testing.T, st contratoProvisionamento) {
 	}
 	autoriza := func(o provision.Order) bool {
 		t.Helper()
-		ok, err := st.AuthorizeProvisionOrder(ctx, o.ID, o.UpdatedAt, "bia", "", agora.Add(time.Minute), agora.Add(48*time.Hour))
+		ok, err := st.AuthorizeProvisionOrder(ctx, o.ID, o.UpdatedAt, "bia", "", nil, agora.Add(time.Minute), agora.Add(48*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -626,7 +626,7 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 	if ficha().WipeAt != nil {
 		t.Error("gastou a permissão sem ter autorização")
 	}
-	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", agora, agora.Add(24*time.Hour)); !ok || err != nil {
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", nil, agora, agora.Add(24*time.Hour)); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	// Dois computadores com o mesmo pen drive, no mesmo instante: um só ouve que pode.
@@ -686,4 +686,43 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 		t.Error("liberou com a autorização vencida")
 	}
 	quer("vencida", pede(true, "p10", agora.Add(25*time.Hour)), provision.StageMayNot)
+
+	// O disco: o que o parque conhecia vai com a autorização, o que o pen drive achou fica na ficha, e liberar vale para aquele.
+	if ok, err := st.RevokeProvisionOrder(ctx, id, "ana", "de novo", agora.Add(25*time.Hour)); ok || err != nil {
+		t.Fatal("a instalada não se desfaz", ok, err)
+	}
+	id, err = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "53002", Serial: "S53002", ImageID: img, ImageName: "x", Hostname: "PC-53002", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conhecidos := []provision.Disk{{Model: "SAMSUNG MZVLB512HBJQ", Bytes: 500e9}}
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", conhecidos, agora, agora.Add(24*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	h = token()
+	outro := provision.Disk{ID: "naa.2", Model: "KINGSTON SA400", Bytes: 240e9}
+	comDisco := func() string {
+		_, r, _, err := st.StageProvisionOrder(ctx, h, provision.Signal{Stage: provision.StageStarted, Wipe: true, Boot: "d1", Disk: outro}, agora.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	quer("outro disco", comDisco(), provision.StageMayDisk)
+	if o := ficha(); o.Stage != provision.StageDisk || !slices.Equal(o.Disks, conhecidos) || o.DiskSeen == nil || *o.DiskSeen != outro || o.WipeAt != nil || o.State != provision.Authorized {
+		t.Errorf("a ficha com o disco trocado: %+v", o)
+	}
+	if ok, err := st.ReleaseProvisionWipe(ctx, id, "bia", agora.Add(time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	quer("o disco liberado", comDisco(), provision.StageMay)
+	if o := ficha(); o.DiskID != "naa.2" || o.WipeAt == nil || o.State != provision.Installing {
+		t.Errorf("depois de liberar o disco: %+v", o)
+	}
+	if ok, err := st.RevokeProvisionOrder(ctx, id, "ana", "", agora.Add(2*time.Hour)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if o := ficha(); len(o.Disks) != 0 || o.DiskID != "" || o.DiskSeen != nil || o.WipeAt != nil {
+		t.Errorf("desfeita, a ficha guarda o disco: %+v", o)
+	}
 }

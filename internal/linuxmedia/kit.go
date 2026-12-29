@@ -34,7 +34,7 @@ type Kit struct {
 const folder = "patchd"
 
 // signalScript conta ao servidor em que ponto a instalação está, e escreve a resposta: sinal.sh <etapa> <série> [apaga]. Sem rede, ele desiste calado. Com
-// "apaga", ele diz também em que partida o computador está: a permissão para apagar sem perguntar é gasta nela.
+// "apaga", ele diz também em que partida o computador está, e qual é o disco: a permissão para apagar sem perguntar é gasta nela, e é daquele disco.
 const signalScript = `#!/bin/sh
 # Conta ao patchd em que ponto a instalacao esta. A resposta diz se a formatacao ainda esta autorizada.
 A=$(dirname "$0")
@@ -43,11 +43,12 @@ CA=; [ -s "$A/ca.crt" ] && CA=$A/ca.crt
 S=$(echo "$2" | tr -cd 'A-Za-z0-9._ -' | tr ' ' '+') # o wget nao codifica o que envia
 W=nao; [ "$3" = apaga ] && W=sim
 P=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+mais() { echo "$1" | tr ' ' '+'; } # o wget nao codifica o que envia
 for i in 1 2 3; do
   if command -v curl >/dev/null 2>&1; then
-    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" --data-urlencode "apaga=$W" --data-urlencode "partida=$P" '{{SINAL}}' 2>/dev/null)
+    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" --data-urlencode "apaga=$W" --data-urlencode "partida=$P" --data-urlencode "disco=$D_ID" --data-urlencode "modelo=$D_MODELO" --data-urlencode "tamanho=$D_BYTES" --data-urlencode "vazio=$D_VAZIO" '{{SINAL}}' 2>/dev/null)
   else
-    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S&apaga=$W&partida=$P" '{{SINAL}}' 2>/dev/null)
+    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S&apaga=$W&partida=$P&disco=$(mais "$D_ID")&modelo=$(mais "$D_MODELO")&tamanho=$D_BYTES&vazio=$D_VAZIO" '{{SINAL}}' 2>/dev/null)
   fi
   [ -n "$R" ] && { echo "$R"; exit 0; }
   sleep 4
@@ -98,6 +99,7 @@ comeca() {
     pode) [ -n "$ANTES" ] && chvt "${TELA#tty}" 2>/dev/null; exit 0 ;;
     nao) para "A FORMATACAO NAO ESTA MAIS AUTORIZADA." "Ela venceu ou foi desfeita, ou ha um pen drive mais novo desta ficha. Baixe os arquivos de novo no painel." ;;
     repetida) set -- "$1" "ESTE PEN DRIVE JA APAGOU ESTE COMPUTADOR UMA VEZ." "Se a instalacao terminou, tire o pen drive e ligue de novo. Para apagar e instalar outra vez, libere na ficha {{FICHA}}." ;;
+    disco) set -- "$1" "O DISCO NAO E O QUE SE ESPERAVA NESTE COMPUTADOR." "Este e: ${D_MODELO:-sem modelo}, $((D_BYTES / 1000000000)) GB. Confira o computador; se o disco foi trocado, libere na ficha {{FICHA}}." ;;
     *) [ "$1" = apaga ] || exit 0
        set -- "$1" "O SERVIDOR DO PATCHD NAO RESPONDE." "Sem ele, o disco nao e apagado sem perguntar. Confira o cabo de rede. Para instalar sem rede, baixe os arquivos com o disco escolhido na tela." ;;
     esac
@@ -124,6 +126,15 @@ done
 [ "$N" = 0 ] && { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "O INSTALADOR NAO ENXERGA NENHUM DISCO INTERNO." "Na configuracao da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe). O disco pode tambem estar com defeito."; }
 [ "$N" = 1 ] || { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
 echo "$DISCO" > /tmp/patchd-disco
+# Qual disco e: o que o fabricante gravou nele, o modelo, o tamanho, e se ha algo no comeco dele.
+B=/sys/block/${DISCO#/dev/}
+limpa() { tr -cd 'A-Za-z0-9._ -' | tr -s ' ' | sed 's/^ //; s/ $//' | cut -c1-100; }
+D_ID=; for f in wwid device/wwid device/serial; do [ -n "$D_ID" ] || D_ID=$(cat "$B/$f" 2>/dev/null | limpa); done
+D_MODELO=$(cat "$B/device/model" 2>/dev/null | limpa)
+D_BYTES=$(($(cat "$B/size") * 512))
+D_VAZIO=nao; I=$(dd if="$DISCO" bs=1024 count=1024 2>/dev/null | wc -c)
+[ "$I" = 1048576 ] && [ "$(dd if="$DISCO" bs=1024 count=1024 2>/dev/null | tr -d '\000' | wc -c)" = 0 ] && D_VAZIO=sim
+export D_ID D_MODELO D_BYTES D_VAZIO
 comeca apaga
 `
 
@@ -211,7 +222,8 @@ func (k Kit) readme() string {
 	}
 	if k.Answer.WipeOnlyDisk {
 		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
-		p("   Isso vale UMA VEZ, e com o computador na rede: antes de apagar, ele pergunta ao servidor. Para apagar de novo, libere na ficha.")
+		p("   Isso vale UMA VEZ, e com o computador na rede: antes de apagar, ele pergunta ao servidor. Para apagar de novo, ou se o")
+		p("   disco foi trocado, libere na ficha.")
 	} else {
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
