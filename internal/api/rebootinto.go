@@ -13,8 +13,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// Reiniciar e parar numa tela (docs/bios-config.md, seção 11): a da BIOS, sem ninguém procurar a tecla, ou as opções de inicialização do Windows, onde
-// se escolhe o pen drive ou a rede. É para quem está na frente do computador: até alguém sair da tela, ele fica fora da rede.
+// Reiniciar e parar na tela da BIOS, sem ninguém procurar a tecla (docs/bios-config.md, seção 11). É para quem está na frente do computador: até alguém sair da tela, ele fica fora da rede.
 
 // intoTTL: quem pediu está na frente do computador; um pedido esquecido não pode pará-lo horas depois.
 const intoTTL = 20 * time.Minute
@@ -22,43 +21,34 @@ const intoTTL = 20 * time.Minute
 // intoDelays: o aviso, em minutos. Começa no menor que o job aceita.
 var intoDelays = []int{2, 5, 15, 30}
 
-var intoScreens = map[string]string{jobs.RebootIntoBIOS: "para na tela da BIOS", jobs.RebootIntoOptions: "para nas opções de inicialização"}
+var intoScreens = map[string]string{jobs.RebootIntoBIOS: "para na tela da BIOS"}
 
 // intoCard é o cartão da aba BIOS.
 type intoCard struct {
-	BIOS, Options bool
-	Missing       string // por que não dá, quando o sistema daria
-	Active        int    // sessões ativas: o pedido confirma que a pessoa sabe
-	Asleep        bool   // sem contato agora
-	Delays        []int
-	BitLocker     bool
+	Missing   string // por que não dá, quando o sistema daria
+	Windows   bool
+	Active    int // sessões ativas: o pedido confirma que a pessoa sabe
+	Delays    []int
+	BitLocker bool
 }
 
-// rebootInto diz o que esta máquina sabe fazer. nil: nada a mostrar (Mac, inventário por chegar).
+// rebootInto diz se esta máquina sabe parar na BIOS. nil: nada a mostrar (Mac, modo antigo, inventário por chegar).
 func (a *api) rebootInto(ctx context.Context, id string) (*intoCard, error) {
 	inv, found, err := a.store.LatestInventory(ctx, id)
 	if err != nil || !found {
 		return nil, err
 	}
+	// Em modo antigo, a placa não recebe recado.
 	uefi := inv.Hardware != nil && inv.Hardware.Firmware != nil && inv.Hardware.Firmware.Mode == protocol.FirmwareUEFI
-	c := &intoCard{Delays: intoDelays}
-	switch inv.OS.Family {
-	case "windows":
-		c.BIOS, c.Options = uefi, true
-	case "linux":
-		if !uefi {
-			return nil, nil
-		}
-		c.BIOS = true
-	default:
+	if !uefi || inv.OS.Family != "windows" && inv.OS.Family != "linux" {
 		return nil, nil
 	}
+	c := &intoCard{Delays: intoDelays, Windows: inv.OS.Family == "windows"}
 	caps, err := a.store.MachineCapabilities(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if !slices.Contains(caps, protocol.CapabilityRestartInto) {
-		c.BIOS, c.Options = false, false
 		c.Missing = "o agente desta máquina ainda não sabe fazer isso: atualize-o"
 		if inv.OS.Family == "linux" {
 			c.Missing = "o agente é antigo, ou a placa desta máquina não aceita o pedido"
@@ -105,7 +95,7 @@ func (a *api) rebootIntoAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	switch {
-	case c == nil || (screen == jobs.RebootIntoBIOS && !c.BIOS) || (screen == jobs.RebootIntoOptions && !c.Options):
+	case c == nil || c.Missing != "":
 		fail("parar-nao-da")
 		return
 	case r.PostFormValue("ciente") != "1":

@@ -1881,15 +1881,14 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{if eq .Tab "bios"}}{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
 {{if .Missing}}<p class="muted">Ainda não dá nesta máquina: {{.Missing}}.</p>{{else}}
-<p class="muted">Para quem está na frente dela. O computador reinicia, para na tela escolhida e <b>fica fora da rede até alguém sair dela</b>. O pedido vale por 20 minutos.</p>
+<p class="muted">Para quem está na frente dela. O computador reinicia, para na tela da BIOS e <b>fica fora da rede até alguém sair dela</b>. Serve no lugar de F2, F10 ou Del. O pedido vale por 20 minutos.</p>{{if .Windows}}
+<p class="muted">Quer só escolher o pen drive, no lugar de F12? Na tela de entrada do Windows, segure <b>Shift</b> e clique em <b>Reiniciar</b>; depois, <i>Usar um dispositivo</i>.</p>{{end}}
 <form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/parar">
-<fieldset class="escolhas"><legend>Onde parar</legend>
-{{if .BIOS}}<label class="opcao"><input type="radio" name="tela" value="bios" checked><span><b>Na tela da BIOS</b><small>No lugar de F2, F10 ou Del.</small></span></label>{{end}}
-{{if .Options}}<label class="opcao"><input type="radio" name="tela" value="opcoes"{{if not .BIOS}} checked{{end}}><span><b>Nas opções de inicialização do Windows</b><small>Em <i>Usar um dispositivo</i>, escolha o pen drive ou a rede: serve no lugar de F12.</small></span></label>{{end}}</fieldset>
+<input type="hidden" name="tela" value="bios">
 {{if .BitLocker}}<p class="aviso atencao">O disco está protegido pelo BitLocker. Se a mudança na BIOS mexer na inicialização, o Windows pode pedir a chave de recuperação: tenha-a à mão.</p>{{end}}
 <div class="lote"><label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}">{{.}} min</option>{{end}}</select></label>
 <label><input type="checkbox" name="ciente" value="1" required> há alguém na frente deste computador{{if .Active}}, e quem está usando sabe{{end}}</label>
-<button type="submit">Reiniciar e parar</button></div></form>{{end}}</section>{{end}}{{with .BIOSConfig}}
+<button type="submit">Reiniciar e parar na BIOS</button></div></form>{{end}}</section>{{end}}{{with .BIOSConfig}}
 {{with .Before}}<section class="card" id="bios-antes"><h2>A senha da BIOS está no registro de antes</h2><p class="muted">Este computador foi formatado e ganhou um registro novo. A placa continua com a senha, e a guarda a tem no registro <a href="/painel/maquinas/{{.From}}?aba=hardware#bios">{{.Name}}</a>, da mesma série. Sem trazê-la, o patchd não consegue mudar esta BIOS.</p>
 <form class="acao" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/herdar"><button type="submit">Trazer a senha para cá</button><span class="muted">Fica na trilha. Nada muda na placa.</span></form></section>{{end}}
 {{if .Summary}}<div class="card" id="bios-resumo"><div class="card-cab"><h2>Resumo da BIOS</h2><span class="muted">os mesmos itens para qualquer marca e modelo{{if .Vendor}} · {{.Vendor}}{{end}}</span></div>

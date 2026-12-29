@@ -71,7 +71,7 @@ func TestReinicioNaTelaDaBIOS(t *testing.T) {
 		t.Errorf("o recado ficou na placa: %q", p.linhas)
 	}
 	p = &placa{}
-	if err := novo(p, &avisos).ScheduleInto(ctx, 9, 5*time.Minute, jobs.RebootIntoOptions); !errors.Is(err, jobs.ErrRefused) || len(p.linhas) != 0 {
+	if err := novo(p, &avisos).ScheduleInto(ctx, 9, 5*time.Minute, "opcoes"); !errors.Is(err, jobs.ErrRefused) || len(p.linhas) != 0 {
 		t.Errorf("as opções são do Windows: %v %q", err, p.linhas)
 	}
 }

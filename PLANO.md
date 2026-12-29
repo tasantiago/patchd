@@ -655,7 +655,7 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 
 | ID | Tarefa | Estado |
 |---|---|---|
-| BIO1 | Reiniciar e parar na tela da BIOS, ou nas opções de inicialização do Windows, sem procurar a tecla | **feito** |
+| BIO1 | Reiniciar e parar na tela da BIOS, sem procurar a tecla. A primeira versão não funcionava no Windows; a prova em máquina virtual mostrou por quê | **feito** |
 | BIO2 | A versão da BIOS por modelo: quem está atrasado, e a mínima que a casa exige | **feito** |
 | BIO3 | A BIOS na ficha: libera o pen drive antes, traz a senha da placa e aplica o padrão na entrega | **feito** |
 | BIO4 | Deixar os computadores do mesmo modelo com a BIOS de um deles | **feito** |
