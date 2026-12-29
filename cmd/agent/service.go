@@ -135,6 +135,9 @@ func serviceRun(args []string, look config.Lookup, stderr io.Writer) int {
 		if asService {
 			beat = newHeartbeat(ctx, cfg.DataDir, logger)
 		}
+		if beat != nil {
+			defer beat.Leaving(ctx)
+		}
 		return runLoop(ctx, logger, loopOptions{
 			Beat:           beat,
 			DataDir:        cfg.DataDir,

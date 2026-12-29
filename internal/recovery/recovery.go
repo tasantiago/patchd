@@ -152,7 +152,10 @@ func (k *Keeper) Step(ctx context.Context) ([]protocol.RecoveryIncident, error) 
 	}
 	if problem == "" {
 		if rec.Open != nil && !s.Busy {
-			rec.close(now)
+			// O que cai logo depois de abrir, e o sistema abre de novo, também é visto de pé por um instante.
+			if rec.Open.Tries == 0 || k.up(ctx) == nil {
+				rec.close(k.Now().UTC().Truncate(time.Second))
+			}
 		}
 		return rec.news(), k.save(rec)
 	}

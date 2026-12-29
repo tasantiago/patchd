@@ -249,6 +249,26 @@ func TestNaoFicaDePe(t *testing.T) {
 	}
 }
 
+// O agente que cai ao abrir, e que o sistema reabre a cada minuto, é visto de pé por um instante: isso não é ter voltado.
+func TestDePePorUmInstante(t *testing.T) {
+	b := novaBancada(t)
+	b.s.Running, b.cai = false, true
+	if l := b.passa(10 * time.Minute); len(l) != 1 || l[0].FixedAt != nil {
+		t.Fatalf("%+v", l)
+	}
+	espera := b.k.Sleep
+	b.k.Sleep = func(ctx context.Context, d time.Duration) { b.s.Running = false; espera(ctx, d) }
+	b.s.Running = true
+	if l := b.passa(time.Minute); len(l) != 0 || b.k.load().Open == nil {
+		t.Errorf("de pé por um instante contou como resolvido: %+v", l)
+	}
+	b.k.Sleep = espera
+	b.s.Running = true
+	if l := b.passa(time.Minute); len(l) != 1 || l[0].FixedAt == nil {
+		t.Errorf("de pé de verdade: %+v", l)
+	}
+}
+
 func TestTravado(t *testing.T) {
 	b := novaBancada(t)
 	vivo := func(next time.Time) {

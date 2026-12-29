@@ -109,6 +109,8 @@ func (d *deVerdade) estado(t *testing.T) (bool, string) {
 	ok := strings.Contains(string(out), quer)
 	if runtime.GOOS == "linux" { // "inactive" também contém "active"
 		ok = strings.TrimSpace(string(out)) == quer
+		log, _ := exec.CommandContext(t.Context(), "journalctl", "-u", serviceName, "-n", "30", "--no-pager", "-o", "cat").CombinedOutput()
+		diario = append(diario, log...)
 	}
 	return ok, string(out) + "\n" + string(diario)
 }

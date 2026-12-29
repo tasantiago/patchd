@@ -168,8 +168,15 @@ func newHeartbeat(ctx context.Context, dir string, logger *slog.Logger) *heartbe
 	}
 	h.alive, _ = recovery.ReadAlive(dir)
 	h.alive.Version = buildinfo.Get().Version
-	context.AfterFunc(ctx, func() { h.set(func(a *recovery.Alive) { a.Stopped = true }) }) // o sistema pediu a parada
+	context.AfterFunc(ctx, func() { h.Leaving(ctx) })
 	return h
+}
+
+// Leaving: o sistema pediu a parada. Chamado assim que ela é pedida, porque o fim pode não chegar, e de novo no fim, porque o processo pode acabar antes.
+func (h *heartbeat) Leaving(ctx context.Context) {
+	if ctx.Err() != nil {
+		h.set(func(a *recovery.Alive) { a.Stopped = true })
+	}
 }
 
 func (h *heartbeat) set(f func(*recovery.Alive)) {

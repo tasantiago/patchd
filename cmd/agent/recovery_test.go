@@ -172,6 +172,22 @@ func TestSinalDeVidaDoServico(t *testing.T) {
 	}
 }
 
+// O processo pode acabar antes de a anotação feita à parte chegar ao disco: a do fim não depende dela.
+func TestAnotaAParadaAntesDeSair(t *testing.T) {
+	dir, logger := t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := newHeartbeat(context.Background(), dir, logger)
+	ctx, para := context.WithCancel(context.Background())
+	h.Leaving(ctx)
+	if a, _ := recovery.ReadAlive(dir); a.Stopped {
+		t.Error("saiu sem ninguém pedir, e ficou como pedido")
+	}
+	para()
+	h.Leaving(ctx)
+	if a, _ := recovery.ReadAlive(dir); !a.Stopped {
+		t.Error("a parada pedida não ficou anotada")
+	}
+}
+
 func TestPausa(t *testing.T) {
 	for s, quer := range map[string]time.Duration{"30m": 30 * time.Minute, "2h": 2 * time.Hour, "3d": 72 * time.Hour, "30d": recovery.MaxPause} {
 		if d, err := pauseTime(s); err != nil || d != quer {

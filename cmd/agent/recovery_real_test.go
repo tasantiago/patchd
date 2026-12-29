@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/credential"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/recovery"
 	"github.com/tasantiago/patchd/internal/store"
@@ -25,7 +26,12 @@ func (d *deVerdade) olha(t *testing.T) {
 		time.Sleep(3 * time.Second)
 		return
 	}
-	d.roda(t, recoveryPath(), "service", "recovery", "-data-dir", d.dados, "-ca-file", d.ca)
+	d.roda(t, append([]string{recoveryPath(), "service", "recovery"}, d.opcoes()...)...)
+}
+
+// opcoes são as do serviço instalado: o install guarda a CA na pasta de dados, porque o serviço do Linux não enxerga o /tmp dos outros.
+func (d *deVerdade) opcoes() []string {
+	return []string{"-data-dir", d.dados, "-ca-file", filepath.Join(d.dados, credential.ServerCAFile)}
 }
 
 func (d *deVerdade) registro(t *testing.T) (r recovery.Record, bruto map[string]any) {
@@ -71,6 +77,12 @@ func (d *deVerdade) volta(t *testing.T, quando string) {
 		adiantou = true
 	}
 	d.dePe(t, quando)
+	for range 8 { // e continua: o que abre e fecha em seguida também aparece de pé por um instante
+		time.Sleep(time.Second)
+		if ok, mais := d.estado(t); !ok {
+			t.Fatalf("%s: voltou e caiu: %s", quando, mais)
+		}
+	}
 	if !igual(t, d.agente, installedPath()) {
 		t.Errorf("%s: o executável que voltou não é o publicado", quando)
 	}
@@ -103,7 +115,7 @@ func TestRecuperacaoDeVerdade(t *testing.T) {
 	d.roda(t, d.agente, "install", "-server", d.url, "-enroll-token-file", d.token, "-ca-file", d.ca, "-data-dir", d.dados)
 	d.entrou(t, "instalado")
 	for fim := time.Now().Add(90 * time.Second); ; time.Sleep(time.Second) {
-		existe, _, err := recoveryState([]string{"-ca-file", d.ca, "-data-dir", d.dados})
+		existe, _, err := recoveryState(d.opcoes())
 		if runtime.GOOS == "linux" { // o temporizador é a última coisa que ela liga
 			existe = existe && exec.CommandContext(t.Context(), "systemctl", "is-active", "--quiet", recoveryName+".timer").Run() == nil
 		}
