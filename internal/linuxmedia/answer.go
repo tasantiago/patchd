@@ -115,8 +115,11 @@ func (a Answer) keyboard() (layout, variant string) {
 
 // quoted: um texto do YAML entre aspas, com o escape do JSON, que o YAML aceita.
 func quoted(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false) // um "&&" continua legível para quem abre o arquivo
+	_ = e.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // Onde cada peça fica durante a instalação.
@@ -179,7 +182,7 @@ func (a Answer) kickstartOwn() string {
 }
 
 func (a Answer) check() string {
-	s := "sh " + mounted + "/" + folder + "/confere.sh"
+	s := "sh " + mounted + "/" + folder + "/" + wholeScript + " && sh " + mounted + "/" + folder + "/confere.sh"
 	if a.WipeOnlyDisk {
 		s += " " + onlyArg
 	}

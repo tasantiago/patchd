@@ -141,14 +141,17 @@ Loop
 const (
 	onlyDisk = `@echo off
 rem A ficha {{FICHA}} nao tem o numero de serie: nao ha o que conferir, so o disco a escolher.
-set MODO=
+set MOTIVO=
+{{ARQUIVOS}}set MODO=
 wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
 cscript //nologo %1\patchd\confere.vbs %MODO%
-{{SEGUE}}cls
+{{SEGUE}}:parou
+cls
 echo.
 echo   A INSTALACAO PAROU. NADA FOI APAGADO.
 echo.
+if defined MOTIVO echo   %MOTIVO%
 :fica
 pause >nul
 goto fica

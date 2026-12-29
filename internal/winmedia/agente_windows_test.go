@@ -84,19 +84,28 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 		disco string // o que chega ao aplica.cmd; vazio: não chega
 		segue bool   // o instalador da Microsoft segue
 		marca bool   // o pen drive guardou que ia apagar, antes de seguir
+		corta string // o arquivo que chegou pela metade ao pen drive
 	}{
-		{"mídia da Microsoft, conferido", kit, 77, "", true, false}, {"mídia da Microsoft, recusado", kit, 1, "", false, false}, {"mídia da Microsoft não conhece o 100", kit, 100, "", false, false},
-		{"apagar sem perguntar", apaga, 77, "", true, true}, {"apagar sem perguntar, recusado", apaga, 1, "", false, false}, {"apagar com a imagem da casa", apagaPropria, 77, "0", false, true},
-		{"imagem da casa, disco 0", propria, 77, "0", false, false}, {"imagem da casa, escolheu o 0", propria, 100, "0", false, false}, {"imagem da casa, escolheu o 3", propria, 103, "3", false, false},
-		{"imagem da casa, recusado", propria, 1, "", false, false}, {"imagem da casa, sem o cscript", propria, 9009, "", false, false}, {"imagem da casa, tudo certo não basta", propria, 0, "", false, false},
-		{"sem série, escolheu o 1", semSerie, 101, "1", false, false}, {"sem série, recusado", semSerie, 1, "", false, false},
+		{"mídia da Microsoft, conferido", kit, 77, "", true, false, ""}, {"mídia da Microsoft, recusado", kit, 1, "", false, false, ""}, {"mídia da Microsoft não conhece o 100", kit, 100, "", false, false, ""},
+		{"apagar sem perguntar", apaga, 77, "", true, true, ""}, {"apagar sem perguntar, recusado", apaga, 1, "", false, false, ""}, {"apagar com a imagem da casa", apagaPropria, 77, "0", false, true, ""},
+		{"imagem da casa, disco 0", propria, 77, "0", false, false, ""}, {"imagem da casa, escolheu o 0", propria, 100, "0", false, false, ""}, {"imagem da casa, escolheu o 3", propria, 103, "3", false, false, ""},
+		{"imagem da casa, recusado", propria, 1, "", false, false, ""}, {"imagem da casa, sem o cscript", propria, 9009, "", false, false, ""}, {"imagem da casa, tudo certo não basta", propria, 0, "", false, false, ""},
+		{"sem série, escolheu o 1", semSerie, 101, "1", false, false, ""}, {"sem série, recusado", semSerie, 1, "", false, false, ""},
+		{"mídia da Microsoft, agente cortado", kit, 77, "", false, false, "patchd/patchd-agente.msi"}, {"apagar sem perguntar, resposta cortada", apaga, 77, "", false, false, "autounattend.xml"},
+		{"sem série, a imagem cortada", semSerie, 101, "", false, false, "patchd/resposta.xml"},
 	} {
 		t.Run(strings.ReplaceAll(c.nome, ",", ""), func(t *testing.T) { // a vírgula iria para o nome da pasta, e o cmd corta nela
 			t.Parallel()
 			pen := t.TempDir()
 			arquivos := pacote(t, c.k)
 			arquivos["patchd/confere.vbs"] = fmt.Sprintf("WScript.Quit %d\r\n", c.sai)
-			arquivos["patchd/aplica.cmd"] = "@echo off\r\n> %1\\aplicou.txt echo disco=%2\r\nexit 0\r\n" // o redirecionamento antes: em "echo 0> x", o cmd lê "0>"
+			if de, ok := arquivos["patchd/aplica.cmd"]; ok { // o de mentira, com o tamanho do de verdade, que a conferência confere
+				novo := "@echo off\r\n> %1\\aplicou.txt echo disco=%2\r\nexit 0\r\n" // o redirecionamento antes: em "echo 0> x", o cmd lê "0>"
+				arquivos["patchd/aplica.cmd"] = novo + strings.Repeat(" ", len(de)-len(novo))
+			}
+			if c.corta != "" {
+				arquivos[c.corta] = arquivos[c.corta][:1]
+			}
 			for p, conteudo := range arquivos {
 				p = filepath.Join(pen, filepath.FromSlash(p))
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -132,6 +141,9 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 			parou := ctx.Err() != nil
 			if quer := !c.segue && c.disco == ""; parou != quer || (!parou && err != nil) {
 				t.Errorf("parou=%v (%v), quero %v; tela: %s", parou, err, quer, out)
+			}
+			if c.corta != "" && !strings.Contains(string(out), "o arquivo "+strings.ReplaceAll(c.corta, "/", `\`)+" falta, ou nao esta inteiro") {
+				t.Errorf("parou sem dizer que arquivo: %s", out)
 			}
 			if parou && !strings.Contains(string(out), "NADA FOI APAGADO") {
 				t.Errorf("parou sem dizer: %s", out)

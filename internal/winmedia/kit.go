@@ -58,7 +58,7 @@ func checkOnStick(file string) string {
 // um erro nele, a instalação para: na dúvida, ninguém toca no disco.
 const checkScript = `@echo off
 rem Confere se este e o computador da ficha {{FICHA}}, antes de tocar no disco.
-rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
+{{ARQUIVOS}}rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
 set MODO=
 wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
@@ -68,7 +68,8 @@ set MOTIVO=a conferencia do computador nao deu certo.
 if exist %1\patchd\inicio.txt set FEITO=inicio
 if exist %1\patchd\instalacao.txt set FEITO=feito
 cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
-{{MARCA}}{{SEGUE}}cls
+{{MARCA}}{{SEGUE}}:parou
+cls
 echo.
 echo   A INSTALACAO PAROU. NADA FOI APAGADO.
 echo.
@@ -79,6 +80,21 @@ echo.
 pause >nul
 goto fica
 `
+
+// wholeStep confere o tamanho de cada arquivo antes de tudo: a cópia pela metade para aqui, com o disco como estava. O instalador do Windows não traz com que
+// conferir o conteúdo. O arquivo do domínio fica de fora, porque sai do pen drive depois de usado.
+func wholeStep(files []file) string {
+	var b strings.Builder
+	b.WriteString("rem Confere se os arquivos deste pacote chegaram inteiros ao pen drive.\nset RUIM=\n")
+	for _, f := range files {
+		if f.name != folder+"/dominio.txt" {
+			name := strings.ReplaceAll(f.name, "/", `\`)
+			fmt.Fprintf(&b, "for %%%%f in (%%1\\%s) do if not \"%%%%~zf\"==\"%d\" set RUIM=%s\n", name, len(f.data), name)
+		}
+	}
+	b.WriteString("if defined RUIM set MOTIVO=o arquivo %RUIM% falta, ou nao esta inteiro. Copie os arquivos de novo.\nif defined RUIM goto parou\n")
+	return b.String()
+}
 
 // markStep escreve no pen drive, antes de o disco ser tocado, que ele vai ser apagado sem perguntar. Se a energia cair no meio, a partida seguinte encontra o
 // registro, e quem decide é uma pessoa. Sem conseguir escrever, ele não apaga. O 77 da conferência é posto de volta: o instalador só segue com ele.
@@ -438,6 +454,7 @@ func (k Kit) files() ([]file, error) {
 		files = append(files, file{folder + "/resposta.xml", answer}, file{folder + "/aplica.cmd", []byte(fill(applyScript, "{{FICHA}}", fmt.Sprint(k.Order), "{{NOME}}", k.Answer.Computer, "{{INDICE}}", fmt.Sprint(k.Answer.Index)))})
 		k.Answer.Many, k.Answer.WipeDisk0, k.Answer.Edition, k.Answer.Index, k.Answer.Account, k.Answer.Password = true, false, "", 0, "", ""
 	}
+	check, checkVB, pairs := "", "", []string(nil)
 	switch {
 	case k.Serial != "":
 		if !safeInCmd(k.Serial) || !safeInCmd(k.Answer.Computer) {
@@ -460,22 +477,28 @@ func (k Kit) files() ([]file, error) {
 		if wipes {
 			wipe, mark = "True", strings.NewReplacer("{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order)).Replace(markStep)
 		}
-		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
+		pairs = []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
 		pairs = append(pairs, "{{MARCA}}", mark, "{{SEGUE}}", follow, "{{DISCO}}", choose, "{{MODELOS}}", models, "{{CONHECIDO}}", vbsText(strings.Join(k.Disks, "; ")))
-		k.Answer.Check = checkOnStick("confere.cmd")
-		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
+		check, checkVB = checkScript, checkVBS
 	case wipes:
 		return nil, errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	case k.Own:
+		pairs = []string{"{{SEGUE}}", follow, "{{DISCO}}", choose, "{{FICHA}}", fmt.Sprint(k.Order)}
+		check, checkVB = onlyDisk, onlyDiskVBS
+	}
+	if check != "" {
 		k.Answer.Check = checkOnStick("confere.cmd")
-		pairs := []string{"{{SEGUE}}", follow, "{{DISCO}}", choose, "{{FICHA}}", fmt.Sprint(k.Order)}
-		files = append(files, file{folder + "/confere.cmd", []byte(fill(onlyDisk, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(onlyDiskVBS, pairs...))})
 	}
 	answer, err := k.Answer.XML()
 	if err != nil {
 		return nil, err
 	}
-	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", readme})
+	files = append(files, file{"autounattend.xml", answer})
+	if check != "" {
+		pairs = append(pairs, "{{ARQUIVOS}}", wholeStep(files))
+		files = append(files, file{folder + "/confere.cmd", []byte(fill(check, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVB, pairs...))})
+	}
+	files = append(files, file{folder + "/LEIA-ME.txt", readme})
 	return files, nil
 }
 

@@ -6,16 +6,17 @@ import (
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
+	"fmt"
+	"github.com/tasantiago/patchd/internal/credential"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
-
-	"github.com/tasantiago/patchd/internal/credential"
 )
 
 func resposta() Answer {
@@ -307,6 +308,29 @@ func TestPacoteDoPenDrive(t *testing.T) {
 }
 
 // Para o scripts/antivirus.sh: os arquivos do pen drive, soltos numa pasta.
+// O confere.cmd confere primeiro o tamanho de cada arquivo que o instalador vai usar. Quem o roda de verdade é o TestConferenciaDecideQuemSegue, no Windows.
+func TestPenDriveInteiroNoWindows(t *testing.T) {
+	com := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11", Agent: []byte("um agente"), Domain: "exemplo.local", Join: arquivoDoDjoin("PC-041200", "exemplo.local")}
+	com.Answer.Computer = "PC-041200"
+	propria := com
+	propria.Own, propria.Answer.Index, propria.Serial = true, 1, ""
+	for _, k := range []Kit{com, propria} {
+		p := pacote(t, k)
+		c := p["patchd/confere.cmd"]
+		for n, d := range p {
+			linha := fmt.Sprintf(`for %%%%f in (%%1\%s) do if not "%%%%~zf"=="%d" set RUIM=`, strings.ReplaceAll(n, "/", `\`), len(d))
+			// O do domínio sai do pen drive depois de usado; o LEIA-ME é para as pessoas; e os dois da conferência não conferem a si mesmos.
+			fora := slices.Contains([]string{"patchd/dominio.txt", "patchd/LEIA-ME.txt", "patchd/confere.cmd", "patchd/confere.vbs"}, n)
+			if strings.Contains(c, linha) == fora {
+				t.Errorf("%s: conferido=%v", n, !fora)
+			}
+		}
+		if i, j := strings.Index(c, "goto parou"), strings.Index(c, "cscript"); i < 0 || j < i || !strings.Contains(c, "\r\n:parou\r\n") || strings.Contains(c, "{{") {
+			t.Errorf("a ordem:\n%s", c)
+		}
+	}
+}
+
 func TestPenDriveParaOsAntivirus(t *testing.T) {
 	dir := os.Getenv("PATCHD_TEST_PENDRIVE")
 	if dir == "" {

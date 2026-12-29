@@ -2,6 +2,7 @@ package linuxmedia
 
 import (
 	"archive/zip"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -336,7 +337,7 @@ func (k Kit) files() ([]file, error) {
 	}
 	stop := strings.ReplaceAll(stopScript, "{{CONFIRA}}", fmt.Sprintf("confira a ficha %d", k.Order))
 	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit), "{{ESPELHO}}", k.Answer.mirror()).Replace
-	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)}, {folder + "/falhou.sh", failScript},
+	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/" + wholeScript, fill(checkWhole)}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)}, {folder + "/falhou.sh", failScript},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
 	if k.Signal != "" {
 		if !safeInShell(k.Signal) {
@@ -358,7 +359,7 @@ func (k Kit) files() ([]file, error) {
 	case Debian:
 		files = append(files, file{folder + "/vigia.sh", watchScript}, file{"preseed.cfg", k.Answer.debian()}, file{"boot/grub/grub.cfg", k.Answer.debianMenu(k.Arch)})
 	}
-	return files, nil
+	return append(files, file{folder + "/" + wholeList, list(files)}), nil
 }
 
 // Put põe o agente no pacote.
@@ -370,6 +371,9 @@ func (k Kit) Preview() (out [][2]string, err error) {
 	files, err := k.files()
 	for _, f := range files {
 		if f.name != folder+"/agente."+k.Format {
+			if f.name == folder+"/"+wholeList { // o agente só existe na hora de gerar
+				f.data = strings.Replace(f.data, fmt.Sprintf("%x", sha256.Sum256(k.Agent)), "(o do agente, ao gerar)", 1)
+			}
 			out = append(out, [2]string{f.name, strings.TrimPrefix(f.data, "\ufeff")})
 		}
 	}
