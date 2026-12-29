@@ -874,6 +874,10 @@ func (a *Agent) flushJobResults(ctx context.Context, state *State) outcome {
 // o agente concluir que o reinício não aconteceu.
 const rebootLate = 20 * time.Minute
 
+// rebootLateInto: a do reinício que escolhe por onde iniciar, ou para na BIOS. É curta porque o recado dele fica na placa enquanto o agente espera. O aviso
+// desse reinício já fecha os programas: cinco minutos depois da hora, com o computador ainda de pé, alguém cancelou.
+const rebootLateInto = 5 * time.Minute
+
 // scheduleReboots agenda o reinício pedido (Aula 8.6), depois das instalações do ciclo.
 // Recusa sem tocar na máquina: sistema sem reinício pelo patchd, nenhum reinício pendente
 // (ou não dá para saber), sem a hora do boot (o agente não conseguiria conferir), ou já
@@ -991,7 +995,11 @@ func (a *Agent) resolveReboot(ctx context.Context, state *State) int64 {
 		state.PendingReboot = nil
 		return pr.JobID
 	}
-	if a.now().After(pr.At.Add(rebootLate)) {
+	late := rebootLate
+	if pr.Into != "" {
+		late = rebootLateInto
+	}
+	if a.now().After(pr.At.Add(late)) {
 		why := fmt.Sprintf("o reinício marcado para %s UTC não aconteceu (cancelado na máquina com shutdown -c?)", pr.At.Format("2006-01-02 15:04"))
 		a.Logger.Error("reinício não aconteceu", "job_id", pr.JobID)
 		a.stayOut(ctx, pr)

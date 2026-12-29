@@ -61,6 +61,29 @@ func TestReinicioQueParaNaBIOS(t *testing.T) {
 	if n := a.resolveReboot(ctx, &st); n != 0 || st.PendingReboot != nil || strings.Join(saiu, ",") != "bios,bios" {
 		t.Errorf("não aconteceu: %d %v", n, saiu)
 	}
+	// Sem esperar o ciclo (o computador pode estar sem rede): a vigia de cada minuto apaga cinco minutos depois da hora, uma vez, e pede o ciclo.
+	saiu = nil
+	marcado := &PendingReboot{JobID: 99, BootBefore: boot, At: time.Now().UTC().Add(-4 * time.Minute), Into: jobs.RebootIntoBIOS}
+	a.watchReboot(marcado)
+	if a.checkStayOut(ctx) || len(saiu) != 0 {
+		t.Errorf("ainda pode estar desligando: %v", saiu)
+	}
+	marcado.At = marcado.At.Add(-2 * time.Minute)
+	a.watchReboot(marcado)
+	if !a.checkStayOut(ctx) || a.checkStayOut(ctx) || strings.Join(saiu, ",") != "bios" {
+		t.Errorf("cancelado: %v", saiu)
+	}
+	marcado.BootBefore = boot.Add(-2 * time.Hour)
+	a.watchReboot(marcado)
+	if a.checkStayOut(ctx) || len(saiu) != 1 {
+		t.Errorf("aconteceu: %v", saiu)
+	}
+	marcado.Into, marcado.BootBefore = "", boot
+	a.watchReboot(marcado)
+	if a.checkStayOut(ctx) || len(saiu) != 1 {
+		t.Errorf("sem recado na placa: %v", saiu)
+	}
+	saiu = []string{"bios", "bios"}
 	// O que aconteceu não apaga nada: a placa já leu o recado.
 	st.PendingReboot = &PendingReboot{JobID: 99, BootBefore: boot.Add(-2 * time.Hour), At: time.Now().UTC(), Into: jobs.RebootIntoBIOS}
 	if n := a.resolveReboot(ctx, &st); n != 99 || len(saiu) != 2 {
