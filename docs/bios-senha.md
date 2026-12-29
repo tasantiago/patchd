@@ -274,8 +274,23 @@ uma das cópias vê a senha:
 da máquina: trocar o ID na linha não abre a senha de outra.
 
 **O export** leva as senhas ativas, incertas e pendentes (uma pendente pode estar sendo
-gravada agora), de máquinas ativas e aposentadas, com o nome de cada uma. Não precisa da chave
+gravada agora), de máquinas ativas e aposentadas, com o nome de cada uma; e também as do
+[administrador local](admin-local.md), que ficam na mesma guarda. Não precisa da chave
 de guarda: dá para agendar no servidor sem mais um segredo por perto.
+
+**Pelo painel**, o mesmo arquivo: *Rotação das senhas* › **Baixar a cópia cifrada** (só administrador;
+`bios.copia.baixar` na auditoria, no canal e no e-mail). A página diz quando saiu a última, pelo painel ou pelo
+terminal, e quantas senhas mudaram depois dela. Com a troca automática ligada elas mudam todo dia: agende o
+`bios export`.
+
+**A chave do cofre serve?** Uma cópia que ninguém consegue abrir não é cópia. Ao guardar a chave, e de tempos em
+tempos, num computador qualquer:
+
+```
+patchd-server bios check -key - -file patchd-guarda-20261229-1500.json
+```
+
+Ele abre todas com a chave, diz quantas abriram e não mostra nenhuma.
 
 **O Registro.** O job `bios_password` leva a cópia da senha nova (campo `copy`), e o agente a
 grava depois do código 0 (`Copia`, `CopiaEm`), apagando a incerta. Numa gravação incerta, a

@@ -178,6 +178,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"acesso.negado", "Acesso negado (perfil)"},
 	// Aula 18.1: a linha de comando (patchd-server no terminal) e a retenção da trilha.
 	{"cli.job.keygen", "Chave de jobs gerada (terminal)"},
+	{"cli.bios.export", "BIOS: cópia de emergência feita (terminal, cifrada)"},
 	{"cli.bios.keygen", "Chave da guarda da BIOS gerada (terminal)"},
 	{"cli.job.create", "Job criado (terminal)"},
 	{"cli.job.cancel", "Job cancelado (terminal)"},
@@ -242,6 +243,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"bios.minima.definir", "Versão mínima da BIOS definida"},
 	{"bios.minima.retirar", "Versão mínima da BIOS retirada"},
 	{"bios.padrao.lote", "Padrão da BIOS aplicado em lote"},
+	{"bios.copia.baixar", "BIOS: cópia de emergência baixada (cifrada)"},
 	{"bios.auto.parar", "BIOS: o automático parou sozinho"},
 	{"bios.auto.continuar", "BIOS: o automático mandado continuar"},
 	{"bios.senha.lote", "Senhas da BIOS sorteadas em lote"},

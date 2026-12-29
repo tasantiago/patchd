@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,8 +14,8 @@ import (
 
 	"github.com/tasantiago/patchd/internal/biospw"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/escrowcopy"
 	"github.com/tasantiago/patchd/internal/machinebox"
-	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -25,36 +24,6 @@ import (
 // para qualquer cópia de segurança, porque sem a chave privada não revela nada. O reveal
 // abre uma cópia (do arquivo ou do Registro da máquina) num computador qualquer, sem servidor
 // e sem banco: é o caminho de quando o servidor caiu.
-
-// biosExportFormat identifica o arquivo (e muda se o formato mudar).
-const biosExportFormat = "patchd-bios-export-1"
-
-// biosExportStates: as senhas que podem estar valendo na BIOS. A pendente entra porque um
-// job pode estar gravando-a agora; a falhou e a substituída, não.
-var biosExportStates = []string{store.BIOSActive, store.BIOSUncertain, store.BIOSPending}
-
-type biosExportFile struct {
-	Format    string          `json:"format"`
-	CreatedAt time.Time       `json:"created_at"`
-	Note      string          `json:"note"`
-	Passwords []biosExportRow `json:"passwords"`
-}
-
-type biosExportRow struct {
-	MachineID string    `json:"machine_id"`
-	Hostname  string    `json:"hostname,omitempty"`
-	Retired   bool      `json:"retired,omitempty"`
-	Guard     int64     `json:"guard"`
-	State     string    `json:"state"`
-	CreatedAt time.Time `json:"created_at"`
-	Copy      string    `json:"copy"` // biospw.Copy
-}
-
-type biosExportStore interface {
-	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
-	RetiredMachines(ctx context.Context) ([]store.RetiredMachine, error)
-	BIOSPasswords(ctx context.Context, machineID string) ([]store.BIOSPassword, error)
-}
 
 func runBiosExport(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("bios export", flag.ContinueOnError)
@@ -81,96 +50,44 @@ func runBiosExport(args []string, look config.Lookup, stdout, stderr io.Writer) 
 		return exitRuntime
 	}
 	defer pool.Close()
-	n, machines, err := biosExport(ctx, store.NewPostgres(pool), *out, time.Now().UTC())
+	file, err := biosExport(ctx, store.NewPostgres(pool), *out, time.Now().UTC())
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitRuntime
 	}
-	fmt.Fprintf(stdout, "%d senhas cifradas de %d máquinas em %s\n", n, machines, *out)
+	fmt.Fprintf(stdout, "%d senhas cifradas de %d máquinas em %s (%d da BIOS, %d do administrador local)\n", len(file.Passwords)+len(file.LocalAdmin), file.Machines(), *out,
+		len(file.Passwords), len(file.LocalAdmin))
 	return exitOK
 }
 
 // biosExport grava o arquivo: num temporário ao lado e depois renomeado, para uma exportação
 // agendada nunca deixar meio arquivo no lugar da cópia boa.
-func biosExport(ctx context.Context, st biosExportStore, out string, now time.Time) (int, int, error) {
-	active, err := st.Machines(ctx)
+func biosExport(ctx context.Context, st escrowcopy.Store, out string, now time.Time) (escrowcopy.File, error) {
+	file, err := escrowcopy.Build(ctx, st, now)
 	if err != nil {
-		return 0, 0, err
+		return file, err
 	}
-	retired, err := st.RetiredMachines(ctx)
+	data, err := file.Encode()
 	if err != nil {
-		return 0, 0, err
-	}
-	type machine struct {
-		id, hostname string
-		retired      bool
-	}
-	all := make([]machine, 0, len(active)+len(retired))
-	for _, m := range active {
-		all = append(all, machine{m.ID, m.Hostname, false})
-	}
-	for _, m := range retired {
-		all = append(all, machine{m.ID, m.Hostname, true})
-	}
-	file := biosExportFile{Format: biosExportFormat, CreatedAt: now, Passwords: []biosExportRow{},
-		Note: "Senhas da BIOS fechadas para a chave de guarda; sem a chave privada não revelam nada. " +
-			"Para revelar sem o servidor: patchd-server bios reveal -key CHAVE -file ESTE_ARQUIVO -machine ID_OU_NOME"}
-	machines := 0
-	for _, m := range all {
-		list, err := st.BIOSPasswords(ctx, m.id)
-		if err != nil {
-			return 0, 0, err
-		}
-		found := false
-		for _, b := range list {
-			if !isExportState(b.State) {
-				continue
-			}
-			c, err := biospw.Copy{MachineID: b.MachineID, Guard: b.ID, KeyID: b.EscrowKeyID, Escrow: b.Escrow}.Format()
-			if err != nil {
-				return 0, 0, fmt.Errorf("senha #%d da máquina %s: %w", b.ID, b.MachineID, err)
-			}
-			file.Passwords = append(file.Passwords, biosExportRow{MachineID: m.id, Hostname: m.hostname, Retired: m.retired,
-				Guard: b.ID, State: b.State, CreatedAt: b.CreatedAt, Copy: c})
-			found = true
-		}
-		if found {
-			machines++
-		}
-	}
-	data, err := json.MarshalIndent(file, "", "  ")
-	if err != nil {
-		return 0, 0, err
+		return file, err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(out), ".bios-export-*") // 0600
 	if err != nil {
-		return 0, 0, err
+		return file, err
 	}
 	defer os.Remove(tmp.Name()) // sem efeito depois do Rename
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		return 0, 0, err
+		return file, err
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		return 0, 0, err
+		return file, err
 	}
 	if err := tmp.Close(); err != nil {
-		return 0, 0, err
+		return file, err
 	}
-	if err := os.Rename(tmp.Name(), out); err != nil {
-		return 0, 0, err
-	}
-	return len(file.Passwords), machines, nil
-}
-
-func isExportState(s string) bool {
-	for _, x := range biosExportStates {
-		if s == x {
-			return true
-		}
-	}
-	return false
+	return file, os.Rename(tmp.Name(), out)
 }
 
 // biosStdin: de onde o reveal lê a chave com -key - (trocado nos testes).
@@ -197,23 +114,43 @@ func runBiosReveal(args []string, stdout, stderr io.Writer) int {
 	defer clear(priv)
 
 	type item struct {
-		label string
-		copy  string
+		label   string
+		reveal  func([]byte) (string, error)
+		grouped bool // a da BIOS sai em grupos; a do administrador local já tem os hífens dela
 	}
 	var items []item
 	if *copyText != "" {
-		items = []item{{"cópia do Registro", *copyText}}
+		label := "cópia do Registro"
+		if c, err := biospw.ParseCopy(*copyText); err == nil {
+			label += fmt.Sprintf(", guarda #%d", c.Guard)
+		}
+		items = []item{{label, escrowcopy.Row{Copy: *copyText}.Reveal, true}}
 	} else {
-		rows, err := readExport(*exportFile)
+		file, err := readExport(*exportFile)
 		if err != nil {
 			fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 			return exitConfig
 		}
 		ids := map[string]bool{}
-		for _, r := range rows {
-			if r.MachineID == *machine || strings.HasPrefix(r.MachineID, *machine) || strings.EqualFold(r.Hostname, *machine) {
-				ids[r.MachineID] = true
-				items = append(items, item{fmt.Sprintf("%s (%s), %s", dashed(r.Hostname), r.MachineID, r.State), r.Copy})
+		match := func(id, hostname string) bool {
+			ok := id == *machine || strings.HasPrefix(id, *machine) || strings.EqualFold(hostname, *machine)
+			if ok {
+				ids[id] = true
+			}
+			return ok
+		}
+		for _, r := range file.Passwords {
+			if match(r.MachineID, r.Hostname) {
+				items = append(items, item{fmt.Sprintf("%s (%s), %s, guarda #%d", dashed(r.Hostname), r.MachineID, r.State, r.Guard), r.Reveal, true})
+			}
+		}
+		for _, r := range file.LocalAdmin {
+			if match(r.MachineID, r.Hostname) {
+				account := r.Account
+				if account == "" {
+					account = "Administrador"
+				}
+				items = append(items, item{fmt.Sprintf("%s (%s), administrador local (%s), %s", dashed(r.Hostname), r.MachineID, account, r.State), r.Reveal, false})
 			}
 		}
 		switch {
@@ -227,13 +164,13 @@ func runBiosReveal(args []string, stdout, stderr io.Writer) int {
 	}
 	code := exitOK
 	for _, it := range items {
-		c, err := biospw.ParseCopy(it.copy)
+		pw, err := it.reveal(priv)
 		if err == nil {
-			var pw string
-			if pw, err = c.Reveal(priv); err == nil {
-				fmt.Fprintf(stdout, "%s, guarda #%d: %s\n", it.label, c.Guard, biospw.Grouped(pw))
-				continue
+			if it.grouped {
+				pw = biospw.Grouped(pw)
 			}
+			fmt.Fprintf(stdout, "%s: %s\n", it.label, pw)
+			continue
 		}
 		fmt.Fprintf(stderr, "patchd-server: %s: %v\n", it.label, err)
 		code = exitRuntime
@@ -272,17 +209,56 @@ func readEscrowKey(path string) ([]byte, error) {
 	return priv, nil
 }
 
-func readExport(path string) ([]biosExportRow, error) {
+func readExport(path string) (escrowcopy.File, error) {
 	raw, err := os.ReadFile(path) // #nosec G304 -- arquivo do export informado pelo operador
 	if err != nil {
-		return nil, err
+		return escrowcopy.File{}, err
 	}
-	var f biosExportFile
-	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, fmt.Errorf("%s não é um arquivo do bios export: %w", path, err)
+	f, err := escrowcopy.Parse(raw)
+	if err != nil {
+		return f, fmt.Errorf("%s: %w", path, err)
 	}
-	if f.Format != biosExportFormat {
-		return nil, fmt.Errorf("%s: formato %q, esperava %q", path, f.Format, biosExportFormat)
+	return f, nil
+}
+
+// runBiosCheck prova que a chave guardada no cofre abre a cópia inteira, sem mostrar nenhuma senha. Sem configuração e sem banco: é o ensaio de quando o
+// servidor caiu.
+func runBiosCheck(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("bios check", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	keyFile := fs.String("key", "", "arquivo da chave privada de guarda (- lê da entrada)")
+	exportFile := fs.String("file", "", "o arquivo do bios export, ou o baixado do painel")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || *keyFile == "" || *exportFile == "" {
+		fmt.Fprintln(stderr, "patchd-server: use -key CHAVE -file EXPORT")
+		return exitConfig
 	}
-	return f.Passwords, nil
+	priv, err := readEscrowKey(*keyFile)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: chave de guarda: %v\n", err)
+		return exitConfig
+	}
+	defer clear(priv)
+	file, err := readExport(*exportFile)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
+		return exitConfig
+	}
+	ok, bad := file.Check(priv)
+	pub, _ := machinebox.Public(priv)
+	fmt.Fprintf(stdout, "chave %s, cópia de %s UTC: %d de %d senhas abrem\n", machinebox.KeyID(pub), file.CreatedAt.UTC().Format("02/01/2006 15:04"), ok, ok+len(bad))
+	for i, b := range bad {
+		if i == 20 {
+			fmt.Fprintf(stderr, "patchd-server: e mais %d\n", len(bad)-i)
+			break
+		}
+		fmt.Fprintf(stderr, "patchd-server: não abre: %s: %s\n", b.What, b.Why)
+	}
+	switch {
+	case len(bad) > 0:
+		return exitRuntime
+	case ok == 0:
+		fmt.Fprintln(stderr, "patchd-server: a cópia está vazia: nada foi provado")
+		return exitRuntime
+	}
+	return exitOK
 }

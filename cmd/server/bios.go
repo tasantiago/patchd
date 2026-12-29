@@ -21,6 +21,8 @@ comandos:
   reveal  -key CHAVE (arquivo, ou - para colar) com -copia TEXTO (lida no Registro da máquina,
           HKLM\SOFTWARE\patchd\BIOS) ou com -file EXPORT -machine ID_OU_NOME: mostra a senha
           sem servidor e sem banco (fora da trilha: registre no chamado e troque depois)
+  check   -key CHAVE (arquivo, ou - para colar) -file EXPORT: prova que a chave do cofre abre a
+          cópia inteira, sem mostrar nenhuma senha; faça ao guardar a chave e de tempos em tempos
 
 A guarda (Aula 21.4, docs/bios-senha.md): o servidor sorteia a senha de administrador da
 BIOS de cada máquina e guarda só o envelope cifrado para esta chave. Sem a privada, nenhuma
@@ -40,6 +42,8 @@ func runBios(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 		return runBiosExport(args[1:], look, stdout, stderr)
 	case "reveal":
 		return runBiosReveal(args[1:], stdout, stderr)
+	case "check":
+		return runBiosCheck(args[1:], stdout, stderr)
 	case "key":
 		priv, err := biosEscrowKey(look)
 		if err == nil && priv == nil {

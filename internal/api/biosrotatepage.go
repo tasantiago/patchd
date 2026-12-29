@@ -42,6 +42,7 @@ type biosAgeRow struct {
 type biosRotateView struct {
 	pageBase
 	Ages                 []biosAgeRow
+	Copy                 biosCopyState
 	LocalDays            int    // a troca da senha do administrador local, em dias; 0: só a pedido
 	Ready                string // por que o servidor não grava senhas; vazio: grava
 	On                   bool
@@ -65,6 +66,8 @@ func (a *api) biosRotatePage(w http.ResponseWriter, r *http.Request, s panel.Ses
 		v.Flash = "A troca automática continua. Ela recomeça por um computador de cada modelo."
 	case q.Get("erro") == "motivo":
 		v.Error = fmt.Sprintf("Escreva o que foi visto e resolvido (de %d a %d caracteres).", minReasonLength, maxReasonLength)
+	case q.Get("erro") == "vazia":
+		v.Error = "Ainda não há senha guardada para copiar."
 	case q.Get("erro") == "solta":
 		v.Error = "Essa parada já não existe: alguém mandou continuar antes."
 	}
@@ -104,6 +107,10 @@ func (a *api) biosRotatePage(w http.ResponseWriter, r *http.Request, s panel.Ses
 	}
 	if err != nil {
 		a.internalError(w, r, "ler as senhas do administrador local", err)
+		return
+	}
+	if v.Copy, err = a.biosCopyState(r.Context(), guard); err != nil {
+		a.internalError(w, r, "ler a última cópia de emergência", err)
 		return
 	}
 	v.Ages, v.LocalDays = biosAges(guard, rot.Plans, now), a.localAdminDays()
@@ -210,6 +217,10 @@ func init() {
 {{if .Next}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Por que</th><th>O que falta</th></tr></thead><tbody>
 {{range .Next}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a><br><small class="muted">{{.Model}}</small></td><td>{{.Why}}{{if .Since}}<br><small class="muted">desde {{.Since}}</small>{{end}}</td><td>{{if .Wait}}{{.Wait}}{{else}}<span class="nivel-ok">vai na próxima passada, em até 10 minutos</span>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .NextMore}}<p class="muted">E mais {{.NextMore}}.</p>{{end}}{{else}}<p class="vazio">{{if .On}}Ninguém: todas as senhas estão no prazo.{{else}}Com a troca automática desligada, ninguém entra na fila.{{end}}</p>{{end}}</div>
+<div class="card" id="copia"><div class="card-cab"><h2>Cópia de emergência</h2>{{if .Copy.Total}}<span class="nivel-pill {{if .Copy.Never}}erro{{else if .Copy.Missing}}atencao{{else}}ok{{end}}">{{if .Copy.Never}}nenhuma{{else if .Copy.Missing}}desatualizada{{else}}em dia{{end}}</span>{{end}}</div>
+{{if .Copy.Total}}<p>{{if .Copy.Never}}Nenhuma cópia nos registros. Se o servidor se perder, as {{.Copy.Total}} senhas vão junto.{{else}}A última saiu em {{.Copy.When}}, por {{.Copy.By}}.{{if .Copy.Missing}} Depois dela, <b>{{.Copy.Missing}}</b> das {{.Copy.Total}} senhas mudaram.{{else}} Ela tem as {{.Copy.Total}} senhas de hoje.{{end}}{{end}}</p>
+<form method="post" action="/painel/bios/copia"><button type="submit">Baixar a cópia cifrada</button></form>
+<p class="muted">Tem as senhas da BIOS e do administrador local, fechadas: só a chave de guarda, que fica no cofre, as abre. Para sair sozinha todo dia, agende <code>patchd-server bios export</code>. Para provar que a chave do cofre serve, <code>patchd-server bios check</code>.</p>{{else}}<p class="vazio">Ainda não há senha guardada.</p>{{end}}</div>
 <div class="card" id="ultimas"><div class="card-cab"><h2>Últimas trocas</h2><span class="muted">{{.TurnsDays}} dias: {{.Good}} gravada(s), {{.Bad}} com problema</span></div>
 {{if .Turns}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Pedida por</th></tr></thead><tbody>
 {{range .Turns}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a><br><small class="muted">{{.When}}</small></td><td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td>{{.By}}</td></tr>{{end}}</tbody></table></div>

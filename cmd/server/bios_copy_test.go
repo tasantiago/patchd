@@ -3,14 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/adminpw"
 	"github.com/tasantiago/patchd/internal/biospw"
+	"github.com/tasantiago/patchd/internal/escrowcopy"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -58,9 +61,24 @@ func TestBiosCopiaDeEmergencia(t *testing.T) {
 	dir := t.TempDir()
 	arq := filepath.Join(dir, "bios-export.json")
 	_ = os.WriteFile(arq, []byte("cópia antiga"), 0o600)
-	n, maqs, err := biosExport(ctx, st, arq, agora)
-	if err != nil || n != 2 || maqs != 2 {
-		t.Fatalf("export: %d %d %v", n, maqs, err)
+	// A do administrador local vai junto; a deste computador veio de um registro incorporado a ele, e o envelope é do registro antigo.
+	maquina("0a0a0a0a-velho", "pc-lab-03")
+	local := adminpw.Generate()
+	envLocal, _ := adminpw.Seal(pub, "0a0a0a0a-velho", local)
+	lid, ok, err := st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: "0a0a0a0a-velho", Account: "suporte", Escrow: envLocal, EscrowKeyID: kid, CreatedAt: agora, CreatedBy: "automático"})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	_, _ = st.AttachLocalAdminJob(ctx, lid, 900)
+	if ok, err := st.SettleLocalAdmin(ctx, lid, 900, store.BIOSActive, "", agora); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := st.MergeMachines(ctx, "0a0a0a0a-velho", "92fc3b93-0003", "reinstalado", store.AuditEvent{At: agora, Username: "ana", Action: "maquina.mesclar"}); err != nil {
+		t.Fatal(err)
+	}
+	copia, err := biosExport(ctx, st, arq, agora)
+	if err != nil || len(copia.Passwords) != 2 || len(copia.LocalAdmin) != 1 || copia.Machines() != 3 {
+		t.Fatalf("export: %+v %v", copia, err)
 	}
 	raw, _ := os.ReadFile(arq)
 	for _, pw := range senhas {
@@ -68,8 +86,11 @@ func TestBiosCopiaDeEmergencia(t *testing.T) {
 			t.Fatal("senha legível no export")
 		}
 	}
-	var f biosExportFile
-	if err := json.Unmarshal(raw, &f); err != nil || f.Format != biosExportFormat || len(f.Passwords) != 2 {
+	if bytes.Contains(raw, []byte(local)) {
+		t.Fatal("senha do administrador local legível no export")
+	}
+	f, err := escrowcopy.Parse(raw)
+	if err != nil || len(f.Passwords) != 2 {
 		t.Fatalf("arquivo: %v %+v", err, f)
 	}
 	for _, r := range f.Passwords {
@@ -98,8 +119,24 @@ func TestBiosCopiaDeEmergencia(t *testing.T) {
 			t.Errorf("%s: %d %q %q", m, code, o, e)
 		}
 	}
-	if code, _, _ := revela("-key", chave, "-file", arq, "-machine", "pc-lab-03"); code == exitOK {
+	if code, o, _ := revela("-key", chave, "-file", arq, "-machine", "92fc3b93"); code != exitOK || !strings.Contains(o, "administrador local (suporte), ativa: "+local) {
+		t.Errorf("administrador local: %d %q", code, o)
+	}
+	if code, _, _ := revela("-key", chave, "-file", arq, "-machine", "pc-lab-09"); code == exitOK {
 		t.Error("máquina sem senha: deveria falhar")
+	}
+	confere := func(key string) (int, string, string) {
+		var o, e bytes.Buffer
+		code := run([]string{"bios", "check", "-key", key, "-file", arq}, mapa(nil), &o, &e)
+		for _, pw := range append(slices.Collect(maps.Values(senhas)), local) {
+			if strings.Contains(o.String()+e.String(), pw) || strings.Contains(o.String()+e.String(), biospw.Grouped(pw)) {
+				t.Fatal("a prova mostrou uma senha")
+			}
+		}
+		return code, o.String(), e.String()
+	}
+	if code, o, e := confere(chave); code != exitOK || !strings.Contains(o, "3 de 3 senhas abrem") || e != "" {
+		t.Errorf("a chave certa: %d %q %q", code, o, e)
 	}
 	if code, _, _ := revela("-key", chave, "-file", arq, "-machine", ""); code != exitConfig {
 		t.Error("sem -machine")
@@ -126,6 +163,9 @@ func TestBiosCopiaDeEmergencia(t *testing.T) {
 	// Outra chave: recusa, sem senha na saída.
 	outra, _ := machinebox.Generate()
 	_ = os.WriteFile(chave, []byte(machinebox.EncodePrivate(outra)), 0o600)
+	if code, o, e := confere(chave); code != exitRuntime || !strings.Contains(o, "0 de 3 senhas abrem") || strings.Count(e, "outra chave de guarda") != 3 {
+		t.Errorf("a chave errada: %d %q %q", code, o, e)
+	}
 	if code, o, e := revela("-key", chave, "-copia", linha); code == exitOK || o != "" || !strings.Contains(e, "outra chave de guarda") {
 		t.Errorf("outra chave: %d %q %q", code, o, e)
 	}

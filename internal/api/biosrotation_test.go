@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/biosauto"
 	"github.com/tasantiago/patchd/internal/biospw"
+	"github.com/tasantiago/patchd/internal/escrowcopy"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -293,5 +295,54 @@ func TestIdadesDasSenhas(t *testing.T) {
 	}
 	if c := pagina(p.h, "GET", "/painel/bios/rotacao.csv", sessaoTeste, nil).Code; c != http.StatusForbidden {
 		t.Error("só administrador:", c)
+	}
+}
+
+// A cópia de emergência sai cifrada, com a trilha, e a página diz o que mudou depois dela.
+func TestCopiaDeEmergenciaPeloPainel(t *testing.T) {
+	ctx := context.Background()
+	p := novoParqueBIOS(t)
+	baixa := func(s string) *httptest.ResponseRecorder {
+		return pagina(p.h, "POST", "/painel/bios/copia", s, url.Values{})
+	}
+	if l := local(baixa(sessaoAdmin)); !strings.HasSuffix(l, "erro=vazia") {
+		t.Error("sem senha não há o que copiar:", l)
+	}
+	p.computador("60ef97e4-0001", "hp", "abcd2345efgh", time.Now().Add(-time.Hour))
+	pg := func() string { return pagina(p.h, "GET", "/painel/bios/rotacao", sessaoAdmin, nil).Body.String() }
+	if s := pg(); !strings.Contains(s, "Nenhuma cópia nos registros") {
+		t.Error("nunca copiada")
+	}
+	if c := baixa(sessaoTeste).Code; c != http.StatusForbidden {
+		t.Error("só administrador:", c)
+	}
+	r := baixa(sessaoAdmin)
+	if r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Disposition"), "patchd-guarda-") || r.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal(r.Code, r.Header())
+	}
+	if strings.Contains(r.Body.String(), "abcd2345efgh") {
+		t.Fatal("a senha saiu legível")
+	}
+	f, err := escrowcopy.Parse(r.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, bad := f.Check(p.guardaPriv); ok != 1 || len(bad) != 0 {
+		t.Errorf("a chave da guarda abre: %d %v", ok, bad)
+	}
+	if ev, _ := p.st.AuditEvents(ctx, store.AuditFilter{Action: "bios.copia.baixar"}); len(ev) != 1 || ev[0].Username != "thyago" {
+		t.Errorf("trilha: %+v", ev)
+	}
+	if s := pg(); !strings.Contains(s, ">em dia<") || !strings.Contains(s, "Ela tem as 1 senhas de hoje") {
+		t.Error("em dia")
+	}
+	p.computador("7aa604f7-0002", "hp", "wxyz6789mnpq", time.Now().Add(time.Minute))
+	_ = p.st.RecordAudit(ctx, store.AuditEvent{At: time.Now().Add(2 * time.Minute), Username: "rui", Action: "cli.bios.export", Detail: "-out x → falhou (código 1)"})
+	if s := pg(); !strings.Contains(s, ">desatualizada<") || !strings.Contains(s, "<b>1</b> das 2 senhas mudaram") {
+		t.Error("a exportação que falhou não conta, e a senha nova falta na cópia")
+	}
+	_ = p.st.RecordAudit(ctx, store.AuditEvent{At: time.Now().Add(3 * time.Minute), Username: "rui", Action: "cli.bios.export", Detail: "-out x → ok"})
+	if s := pg(); !strings.Contains(s, ">em dia<") || !strings.Contains(s, "por rui") {
+		t.Error("a do terminal também vale")
 	}
 }
