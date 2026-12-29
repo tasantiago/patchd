@@ -248,6 +248,10 @@ func TestUmParametroEmVarios(t *testing.T) {
 	if pg := hub("?q="+url.QueryEscape("<b>nada"), sessaoTeste); !strings.Contains(pg, "Nenhum computador com") || strings.Contains(pg, "<b><b>nada") {
 		t.Error("ninguém, com o texto escapado")
 	}
+	maquina("88888888-0001", "pm-d", "ProDesk 400 G7", false) // o mesmo nome em dois registros
+	if pg := hub("?q=PM-D", sessaoTeste); strings.Count(pg, "?aba=bios\"><b>pm-d") != 2 {
+		t.Error("nome repetido: a pessoa escolhe")
+	}
 	for i := range 12 {
 		maquina("99999999-00"+strconv.Itoa(10+i), "mt-"+strconv.Itoa(10+i), "X", false)
 	}

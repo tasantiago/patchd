@@ -51,15 +51,19 @@ func (a *api) biosHubPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q := strings.ToLower(v.Q); q != "" {
+		var exact []biosHubFound
 		for _, e := range fleet {
 			name, tombo, serial := strings.ToLower(e.Name), strings.ToLower(e.Asset.Tombo), strings.ToLower(e.Serial)
-			if name == q || tombo == q || serial == q { // o nome inteiro: vai direto
-				http.Redirect(w, r, machinePath(e.ID)+"?aba=bios", http.StatusSeeOther)
-				return
+			f := biosHubFound{e.ID, cmp.Or(e.Name, short(e.ID)), e.Asset.Tombo, e.Serial, strings.TrimSpace(e.Manufacturer + " " + e.Model)}
+			if name == q || tombo == q || serial == q {
+				exact = append(exact, f)
 			}
-			if strings.Contains(name, q) || tombo != "" && strings.Contains(tombo, q) || serial != "" && strings.Contains(serial, q) {
-				v.Found = append(v.Found, biosHubFound{e.ID, cmp.Or(e.Name, short(e.ID)), e.Asset.Tombo, e.Serial, strings.TrimSpace(e.Manufacturer + " " + e.Model)})
+			if strings.Contains(name, q) || strings.Contains(tombo, q) || strings.Contains(serial, q) {
+				v.Found = append(v.Found, f)
 			}
+		}
+		if len(exact) > 0 { // o nome, o tombo ou a série por inteiro; dois registros do mesmo computador: a pessoa escolhe
+			v.Found = exact
 		}
 		if len(v.Found) == 1 {
 			http.Redirect(w, r, machinePath(v.Found[0].ID)+"?aba=bios", http.StatusSeeOther)
