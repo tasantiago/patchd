@@ -527,10 +527,6 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN32 | Uma campanha com piloto não segurava o que já vai sozinho, e nada dizia isso: quem aprovava com *Entregar já*, como vem marcado, e criava a campanha achava que estava indo aos poucos. A conferência agora diz quais atualizações estão assim, e um botão para a entrega delas e deixa só a campanha levar (docs/entrega-automatica.md) | **feito** |
 | LIN33 | O freio da entrega automática, achado numa última caça: a parada se desfazia quando os resultados de outras correções enchiam a lista, ou quando se aprovava outra; uma correção parada segurava as outras do mesmo computador; e, no Windows, *Parar a entrega* na página de uma CVE não parava o KB. A parada passa a ficar gravada na aprovação (migração 0140) até alguém retomar, e vale para a correção inteira; as que pararam juntas viram um aviso só, com um botão para retomar todas (docs/entrega-automatica.md) | **feito** |
 | CAN1 | Pedido de 24/12: o canal e o e-mail dizem quem aprovou o quê, por pessoa, com a nota, por onde e em quantos computadores; e quem revogou, recusou, parou ou retomou. A mensagem que pedia a aprovação passa a dizer quem decidiu cada linha, e os botões dela não somem mais quando o servidor reinicia. A entrega e a campanha que pararam dizem quem aprovou e quem criou. No caminho: o canal só com avisos do robô recebia também os três do e-mail (docs/telegram.md) | **feito** |
-<<<<<<< HEAD
-| INST1 | Pedido de 24/12: instalar o agente no Windows com um arquivo só, em vez de executável, CA, token e comando. O painel o monta na página do token: dois cliques e *Sim*, ou `/quiet` pela GPO, que pode ficar. No caminho: o `install -offline` da imagem padrão, de outubro, nunca chegou a instalar o serviço, em sistema nenhum; o CI agora prova o caminho inteiro nos três (docs/instalar-no-windows.md) | **feito** |
-=======
->>>>>>> prov/telegram
 | LIN34 | Pedidos seguidos no mesmo computador ficavam presos em *entregue*, em qualquer sistema: do 4º em diante, o resultado esperava um relatório que o servidor só aceitava de 3 em 3 minutos. Achado na prova do openSUSE. Agora cada pedido da TI dá ao computador a licença para os relatórios que ele provoca (docs/seguranca.md) | **feito** |
 | INST1 | Pedido de 24/12: instalar o agente no Windows com um arquivo só, em vez de executável, CA, token e comando. O painel monta um `.msi` na página do token: dois cliques e *Sim*, ou `msiexec /i … /qn` pela GPO ou pela ferramenta da casa. Quem instala é o próprio Windows, sem nenhum programa nosso no meio, como os antivírus esperam (AV1). A Descoberta usa o mesmo arquivo, sem PsExec e sem base64. No caminho: o `install -offline` da imagem padrão, de outubro, nunca chegou a instalar o serviço, em sistema nenhum; o CI agora prova o caminho inteiro nos três. E a instalação automática da Descoberta nunca tinha terminado num Windows de verdade: a biblioteca do WinRM usa uma conexão só, e o arquivo ficava parado atrás da espera pelo resultado. Agora leva uns três segundos (docs/instalar-no-windows.md) | **feito** |
 | AV1 | Pedido de 25/12: não gerar falso positivo de antivírus. Medido com motores de verdade: o ClamAV tomava o agente do Linux pelo Ekoms, e uma regra pública do EternalRomance casava com o do Windows, as duas por coincidência de texto. O PowerShell passou a ser chamado às claras, a lista de palavras do vigia do que inicia sozinho saiu do executável, e o CI passa os executáveis por três motores. [docs/antivirus.md](docs/antivirus.md) | **feito** |
@@ -648,10 +644,6 @@ Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mai
 | VIS5 | A entrega: o que falta primeiro, com o atalho para resolver, e a folha impressa | **feito** |
 | VIS6 | A bancada e o modo TV, legíveis de longe | **feito** |
 | VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | **feito** |
-<<<<<<< HEAD
-| VIS8 | A imagem da casa: o `.wim` já personalizado no lugar do da Microsoft, no pen drive da ficha (pedido de 28/12) | a fazer |
-| VIS99 | Caça a bugs, testes que faltam e o relatório | a fazer |
-=======
 | VIS8 | A imagem da casa: o `.wim` já personalizado no lugar do da Microsoft, no pen drive da ficha (pedido de 28/12) | **feito** |
 | VIS99 | Caça a bugs, testes que faltam e o relatório | **feito** |
 
@@ -671,9 +663,6 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | BIO6 | Os certificados do Secure Boot: quem ainda só tem os de 2011, que venceram em 2026 | **feito** |
 | REDE | Instalar sem pen drive: o estudo (`docs/fog.md`). Nenhum dos três caminhos entrou: um pede mudança na rede da casa e não prova quem é o computador, outro formata de longe, o terceiro alarma o antivírus | **feito** (estudo) |
 | BIO99 | A análise do FOG em `docs`, caça a bugs, testes que faltam e o relatório | **feito** |
-<<<<<<< HEAD
->>>>>>> cb/boot
-=======
 
 **O que faltava** (29/12, madrugada). Pedido: *"Controle de bios que eu falei era configuração, alteração de parâmetros, senha, controle de boot"* e *"Complementar o que falta e melhorar o que já tem"*.
 
@@ -684,4 +673,3 @@ Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open s
 | CB3 | Um parâmetro em vários computadores, por prédio ou por modelo | **feito** |
 | CB4 | A página única *Controle da BIOS*, e a aba BIOS com senha, inicialização e parâmetros juntos | **feito** |
 | CB5 | A senha que alguém revelou: o aviso no cartão e a troca em lote | **feito** |
->>>>>>> cb/relogio

@@ -1,6 +1,6 @@
 #!/bin/bash
 # partida.sh: com o Windows instalado pela ficha, a ordem da placa pelo painel, e a próxima partida pelo pen drive e pela rede.
-export PATCHD_TIMEZONE=America/Sao_Paulo TZ=America/Sao_Paulo; MODO=kms; CONTA=suporte; . sonda/prov/comum.sh; kit apagar; wait $ISO; cd /mnt/vm; pendrive /tmp/k 200M; liga ABC1200 041200; T0=$SECONDS; V=
+export PATCHD_TIMEZONE=America/Sao_Paulo TZ=America/Sao_Paulo; MAIS="-rtc base=localtime"; MODO=kms; CONTA=suporte; . sonda/prov/comum.sh; kit apagar; wait $ISO; cd /mnt/vm; pendrive /tmp/k 200M; liga ABC1200 041200; T0=$SECONDS; V=
 for i in $(seq 130); do sleep 20; E=$(etapa); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E"; V=$E; F=$i; }; [ "${V%% *}" = instalada ] && [ $((i-F)) -ge 9 ] && break; done
 M=$(sql 'select id from machines limit 1'); echo "FATO máquina $M"; sql "select 'FATO recursos: ' || capabilities::text from machines" 2>&1 | cut -c1-900
 placa() { sql "select 'FATO placa $1: ' || (report->'hardware'->'firmware'->'boot')::text from machines m join inventory_reports i on i.id=m.current_inventory_id" 2>&1 | cut -c1-1500; }
@@ -24,4 +24,7 @@ U=$(no usb); K=$(no disco); echo "FATO pen drive $U, disco $K, rede $(no rede)"
 pede ordem -d primeiro=disco --data-urlencode "motivo=chamado 41"; ate "concluido|falhou|rejeitado"; job; placa ordenada
 echo "##### uma vez pelo pen drive, cancelada"; entra; sleep 420; foto entrou; pede parar -d tela=partida:$U -d aviso=5 -d ciente=1; ate "entregue|concluido|falhou|rejeitado" 60; sleep 45; job; foto aviso
 mon "sendkey esc"; sleep 2; mon "sendkey meta_l-r"; sleep 5; foto executar; escreve "shutdown_-a"; sleep 1; mon "sendkey ret"; sleep 20; foto cancelou; ate "concluido|falhou|rejeitado|cancelado" 100; job; foto depoisdoprazo; volta cancelada; placa cancelada
+echo "##### o relogio um dia adiantado"; desliga; MAIS="-rtc base=$(date -d '+1 day' +%Y-%m-%dT%H:%M:%S)"; liga ABC1200 041200 0; sleep 200; foto relogio1
+acerta() { cd $GITHUB_WORKSPACE; envia /painel/maquinas/$M/corrigir -d correcao=$1; cd /mnt/vm; ate "concluido|falhou|rejeitado" 24; job; }
+acerta dns; acerta relogio; foto relogio2; acerta dns
 kill $(cat pid); grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; exit 0
