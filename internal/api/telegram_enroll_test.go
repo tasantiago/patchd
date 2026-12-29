@@ -118,7 +118,7 @@ func TestRoboRenovaOToken(t *testing.T) {
 	if s := tgTexto(f.passo(t, botao(8, 91, bs[0], 52, true))); !strings.Contains(s, "Vale por mais 30 dias. O instalador continua o mesmo.") {
 		t.Errorf("sem limite, continua sem limite:\n%s", s)
 	}
-	if s := tgTexto(f.passo(t, msgPriv(9, 9, 91, "/resumo"))); !strings.Contains(s, "🔑 2 sem conseguir se registrar: /registros") {
+	if s := tgTexto(f.passo(t, msgPriv(9, 9, 91, "/resumo"))); !strings.Contains(s, "🔑 2 com registro recusado · /registros") {
 		t.Errorf("/resumo:\n%s", s)
 	}
 }

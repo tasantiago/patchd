@@ -177,7 +177,8 @@ type fleetSummary struct {
 	PerfOpen               int
 	Sources                int
 	Refused                int // não conseguem se registrar (refused.go)
-	Stalled, Agentless     int // ligados com o agente parado, e sem o agente (coverage.go)
+	Stalled, Agentless     int // sem contato com sinal posterior, e sem o agente (coverage.go)
+	BySignal               map[string]int
 	NoCentral              int // o arquivo da Central sumiu
 	Forbidden              int
 	Missing                int        // casos de desaparecimento abertos
@@ -201,7 +202,7 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	}
 	if a.compliance != nil {
 		if f, err := a.compliance.Fleet(ctx); err == nil { // sem catálogo, o resto do resumo vale
-			s.Compliant, s.Compliance, s.complianceRefreshing = true, f.Counts, f.Evaluating > 0
+			s.Compliant, s.Compliance, s.complianceRefreshing = true, f.Counts, f.Evaluating > 0 || f.Refreshing > 0
 		}
 	}
 	fp, err := a.fleetPosture(ctx)
@@ -242,6 +243,11 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		return s, err
 	}
 	s.Stalled, s.Agentless, s.NoCentral = len(cov.Stalled), cov.Absent(), len(cov.Central)
+	s.BySignal = make(map[string]int)
+	for _, m := range cov.Stalled {
+		g, _ := stalledTriage(m.Signs)
+		s.BySignal[g.Key]++
+	}
 	forb, err := a.store.SoftwareFindings(ctx, store.SoftwareFindingFilter{})
 	if err != nil {
 		return s, err
@@ -295,59 +301,120 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	return s, nil
 }
 
-// text: as linhas do resumo. O que está zerado e não interessa fica de fora.
-func (s fleetSummary) text() telegram.HTML {
-	h := telegram.Fmt("🖥 <b>%d</b> computadores · 🟢 %d ligados agora", s.Total, s.Online)
+// text é comum ao /resumo e ao bloco "Agora" do relatório semanal.
+// Os links abrem filtros de leitura. Só o admin no privado recebe comandos de administração.
+func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
+	base := strings.TrimRight(publicURL, "/")
+	link := func(path, label string) telegram.HTML {
+		if base == "" {
+			return telegram.Plain(label)
+		}
+		return telegram.Link(base+path, label)
+	}
+	h := telegram.Fmt("🖥 <b>%s</b> %s", thousands(s.Total), plural(s.Total, "computador", "computadores"))
+	line := func(icon string, n int, label telegram.HTML) {
+		h += telegram.Fmt("\n%s <b>%s</b> %s", icon, thousands(n), label)
+	}
+	line("🟢", s.Online, telegram.Fmt("com contato há até %d h", int(onlineWithin.Hours())))
+
 	if s.Compliant {
-		h += telegram.Fmt("\n✅ %d em dia · ⚠️ %d faltando atualizações · 🔄 %d esperando reinício · ⏸ %d sem contato", s.Compliance["em_dia"], s.Compliance["faltando"], s.Compliance["reboot_pendente"], s.Compliance["sem_dado_recente"])
+		h += "\n\n📦 <b>Atualizações</b>"
+		line("✅", s.Compliance["em_dia"], "em dia")
+		line("⚠️", s.Compliance["faltando"], "com pendências")
+		line("🔄", s.Compliance["reboot_pendente"], "aguardando reinício")
+		line("⏸", s.Compliance["sem_dado_recente"], "sem dados recentes")
+		if n := s.Compliance["desconhecido"]; n > 0 {
+			line("❔", n, "sem avaliação")
+		}
 		if s.complianceRefreshing {
-			h += "\n" + tgHint("a avaliação ainda está sendo calculada")
+			h += "\n" + tgHint("Avaliação em andamento")
 		}
 	}
-	line := func(n int, icon, text string) {
-		if n > 0 {
-			h += telegram.Fmt("\n%s <b>%d</b> %s", icon, n, text)
+
+	if s.Stalled > 0 {
+		path := coveragePath + "?ver=" + covStalled
+		h += "\n\n🔌 <b>Agente sem contato</b> · " + link(path+"#filtros", thousands(s.Stalled))
+		h += "\n" + tgHint("Sem resposta há 24 h ou mais. Outra fonte viu o computador depois.")
+		for _, g := range stalledGroups {
+			if n := s.BySignal[g.Key]; n > 0 {
+				h += telegram.Fmt("\n• %s · <b>%s</b>", link(path+"&sinal="+g.Key+"#filtros", g.Label), thousands(n))
+			}
+		}
+		if base == "" {
+			h += "\n" + tgHint("Inventário › Sem o agente")
 		}
 	}
-	h += "\n"
-	quiet := h
-	if s.Down.Surprise() > 0 {
-		h += telegram.Fmt("\n🔴 <b>Fora do ar:</b> %s", systemNames(s.Down))
-	} else if len(s.Down) > 0 {
-		h += telegram.Fmt("\n🔧 <b>Sistemas parados:</b> %s", systemNames(s.Down))
+
+	alerts := false
+	alert := func(icon string, n int, label telegram.HTML) {
+		if n == 0 {
+			return
+		}
+		if !alerts {
+			h += "\n\n🚨 <b>Alertas</b>"
+			alerts = true
+		}
+		line(icon, n, label)
 	}
-	line(s.HelpWaiting, "🙋", "pedido(s) de ajuda sem ninguém")
-	line(s.HelpDoing, "💬", "pedido(s) em atendimento")
-	line(s.SecBad, "🛡", "com problema grave de segurança")
-	line(s.Missing, "🚨", "desaparecido(s): roubado, perdido ou não localizado")
-	line(s.Forbidden, "⛔", "com programa não autorizado")
-	line(s.PerfOpen, "📈", "alerta(s) de desempenho abertos")
-	line(s.Sources, "🔎", "com a busca de atualizações falhando")
-	line(s.NoCentral, "🛡", "em que a Central sumiu: em geral foi o antivírus")
-	line(s.Stalled, "🔌", "ligado(s), com o agente parado")
-	line(s.Refused, "🔑", "sem conseguir se registrar: /registros")
-	line(s.Agentless, "🧩", "sem o agente (Inventário › Sem o agente)")
-	line(s.JobsFailed, "❌", "tarefa(s) com falha em 24 h")
+	if len(s.Down) > 0 {
+		icon, title := "🔧", "Em manutenção"
+		if s.Down.Surprise() > 0 {
+			icon, title = "🔴", "Fora do ar"
+		}
+		h += telegram.Fmt("\n\n%s <b>%s</b>\n%s", icon, title, systemNames(s.Down))
+	}
+	alert("🛡", s.SecBad, link("/painel/seguranca", "com risco grave"))
+	alert("🚨", s.Missing, telegram.Plain(plural(s.Missing, "computador desaparecido", "computadores desaparecidos")))
+	alert("⛔", s.Forbidden, "com programa não autorizado")
+	alert("📈", s.PerfOpen, telegram.Plain(plural(s.PerfOpen, "alerta de desempenho", "alertas de desempenho")))
+	alert("🔎", s.Sources, link("/painel/patch?aba=geral", "com erro na busca de patches"))
+	alert("🛡", s.NoCentral, link(coveragePath+"?ver="+covCentral+"#sem-central", "sem a Central de software"))
+	registration := telegram.HTML("com registro recusado")
+	if admin {
+		registration += " · /registros"
+	}
+	alert("🔑", s.Refused, registration)
+	alert("🧩", s.Agentless, link(coveragePath+"?ver="+covMissing+"#faltam", "sem o agente"))
+	alert("❌", s.JobsFailed, telegram.Plain(plural(s.JobsFailed, "tarefa com falha em 24 h", "tarefas com falha em 24 h")))
+
+	if s.HelpWaiting+s.HelpDoing > 0 {
+		h += "\n\n💬 <b>Atendimento</b>"
+		if s.HelpWaiting > 0 {
+			line("•", s.HelpWaiting, "aguardando atendimento")
+		}
+		if s.HelpDoing > 0 {
+			line("•", s.HelpDoing, "em atendimento")
+		}
+	}
 	if n := s.Patches + s.TPs + s.Requests; n > 0 {
-		h += telegram.Fmt("\n📋 <b>%d</b> esperando aprovação (%d correções, %d programas, %d pedidos): /pendencias", n, s.Patches, s.TPs, s.Requests)
+		h += telegram.Fmt("\n\n📋 <b>%s</b> aguardando aprovação", thousands(n))
+		if admin {
+			h += " · /pendencias"
+		}
+		if s.Patches > 0 {
+			line("•", s.Patches, telegram.Plain(plural(s.Patches, "correção", "correções")))
+		}
+		if s.TPs > 0 {
+			line("•", s.TPs, telegram.Plain(plural(s.TPs, "programa", "programas")))
+		}
+		if s.Requests > 0 {
+			line("•", s.Requests, telegram.Plain(plural(s.Requests, "pedido", "pedidos")))
+		}
 	}
-	if h == quiet {
-		h += "\n✨ Nada pedindo atenção."
+	if base != "" {
+		h += "\n\n🔗 " + link("/painel/", "Abrir o painel")
 	}
 	return h
 }
 
 // tgSummary: /resumo.
-func (a *api) tgSummary(ctx context.Context, c *telegram.Client, chat int64) {
+func (a *api) tgSummary(ctx context.Context, c *telegram.Client, chat int64, admin bool) {
 	s, err := a.fleetSummary(ctx)
 	if err != nil {
 		a.logger.Error("Telegram: resumo do parque", "error", err)
 		a.tgSend(ctx, c, chat, tgWarn("Não deu para montar o resumo agora; tente de novo em instantes."), nil)
 		return
 	}
-	h := "📊 <b>" + telegram.Plain(cmp.Or(a.brandName(), "patchd")) + "</b> · " + telegram.Plain(a.now().In(a.tgLocation()).Format("02/01 15:04")) + "\n\n" + s.text()
-	if a.publicURL != "" {
-		h += "\n\n🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+"/painel/", "Abrir o painel")
-	}
+	h := "📊 <b>" + telegram.Plain(cmp.Or(a.brandName(), "patchd")) + "</b> · " + telegram.Plain(a.now().In(a.tgLocation()).Format("02/01 15:04")) + "\n" + s.text(a.publicURL, admin)
 	a.tgSend(ctx, c, chat, h, nil)
 }

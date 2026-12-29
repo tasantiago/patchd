@@ -33,7 +33,7 @@ O agente a põe de volta no máximo **uma vez por dia**, e não a cada partida, 
 nova do agente leva a dela na hora. Só o SYSTEM e os administradores escrevem naquela pasta: se não foi o antivírus, foi um deles.
 
 **O agente.** Se o antivírus tira o próprio `patchd-agent.exe`, o computador para de falar, e não há quem conte. Ele aparece na mesma página, em
-*Ligados, com o agente parado*, quando a Trend ou os vizinhos o veem ligado ([cobertura.md](cobertura.md)).
+*Agente sem contato*, quando a Trend ou os vizinhos registram atividade posterior ([cobertura.md](cobertura.md)).
 
 O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso está na console dele.
 

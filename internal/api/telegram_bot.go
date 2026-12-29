@@ -444,11 +444,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		}
 		a.tgPersonCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/resumo":
-		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+		l, refusal, err := a.tgAccount(ctx, from.ID)
+		if err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
 		}
-		a.tgSummary(ctx, c, m.Chat.ID)
+		a.tgSummary(ctx, c, m.Chat.ID, l.Role == panel.RoleAdmin)
 	case cmd == "/atendimentos" || cmd == "/ajudas":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)

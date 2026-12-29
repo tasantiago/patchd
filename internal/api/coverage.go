@@ -27,7 +27,7 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
-// Inventário › Sem o agente (docs/cobertura.md): quem não tem o agente e quem o tem parado, pelo que a Trend, os vizinhos, a Descoberta e os registros
+// Inventário › Sem o agente (docs/cobertura.md): quem não tem o agente e quem perdeu contato, pelo que a Trend, os vizinhos, a Descoberta e os registros
 // recusados já viram, e por uma lista do AD, do ITSM ou do patrimônio.
 
 const (
@@ -263,7 +263,7 @@ func (a *api) coverageChanged() {
 	a.covCache.mu.Unlock()
 }
 
-// stalledNote diz que o computador está ligado com o agente parado, quem o viu e o que fazer. Vazio: não é o caso. Falhar aqui não derruba a página.
+// stalledNote mostra o último indício e o que conferir. Outra fonte não comprova o estado do serviço.
 func (a *api) stalledNote(ctx context.Context, id string, lastSeen time.Time) string {
 	if a.now().Sub(lastSeen) < coverage.StalledAfter {
 		return ""
@@ -277,17 +277,18 @@ func (a *api) stalledNote(ctx context.Context, id string, lastSeen time.Time) st
 	if i < 0 {
 		return ""
 	}
-	return "Está ligado, com o agente parado: " + signText(st.Stalled[i].Signs[0], a.now()) + ". " + stalledAdvice(st.Stalled[i].Signs)
+	group, signal := stalledTriage(st.Stalled[i].Signs)
+	return "Agente sem contato há pelo menos 24 h. Depois, " + signText(signal, a.now()) + ". " + group.Advice
 }
 
-// coverageSignals: na página inicial, o agente parado e, para quem administra, quem não o tem.
+// coverageSignals: na página inicial, o agente sem contato e, para quem administra, quem não o tem.
 func (a *api) coverageSignals(ctx context.Context, admin bool) (out []dashboardSignal, err error) {
 	st, err := a.coverageLately(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if n := len(st.Stalled); n > 0 {
-		out = append(out, dashboardSignal{Label: "Ligados, com o agente parado", Detail: "Outra fonte os viu na rede, e o agente não fala: não recebem atualização.", N: n, Href: coveragePath + "?ver=" + covStalled, Color: "atencao"})
+		out = append(out, dashboardSignal{Label: "Agente sem contato", Detail: "Sem resposta há pelo menos 24 h. Outra fonte detectou atividade depois do último contato.", N: n, Href: coveragePath + "?ver=" + covStalled, Color: "atencao"})
 	}
 	if n := len(st.Central); n > 0 {
 		out = append(out, dashboardSignal{Label: "A Central sumiu do computador", Detail: "Em geral foi o antivírus, com um alarme falso.", N: n, Href: coveragePath + "?ver=" + covCentral, Color: "erro"})
@@ -314,15 +315,42 @@ func signText(s coverage.Sighting, now time.Time) string {
 	return when
 }
 
-// stalledAdvice: o que fazer com o computador ligado que tem o agente parado.
-func stalledAdvice(signs []coverage.Sighting) string {
-	if slices.ContainsFunc(signs, func(s coverage.Sighting) bool { return s.Source == coverage.SourceEnroll }) {
-		return "Ele perdeu a identidade e tenta se registrar de novo: renove o token em Configuração › Agente."
+type stalledGroup struct {
+	Key, Label, Advice string
+}
+
+var (
+	stalledEnroll  = stalledGroup{"registro", "Registro recusado", "Confira o motivo da recusa antes de renovar o token."}
+	stalledNetwork = stalledGroup{"rede", "Visto na rede", "Confira o serviço e a conexão com o servidor. Se faltar o agente, verifique a quarentena antes de reinstalar."}
+	stalledTrend   = stalledGroup{"trend", "Só na Trend", "A Trend também funciona fora da rede. Confira o acesso ao servidor ou ao relé."}
+	stalledGroups  = []stalledGroup{stalledEnroll, stalledNetwork, stalledTrend}
+)
+
+// Uma única fila por computador no robô, na tela e no CSV. A recusa é a pista mais específica.
+func stalledTriage(signs []coverage.Sighting) (stalledGroup, coverage.Sighting) {
+	// Os sinais já vêm por data decrescente. Mostre no /maquina o que justifica a orientação.
+	for _, sign := range signs {
+		if sign.Source == coverage.SourceEnroll {
+			return stalledEnroll, sign
+		}
 	}
-	if slices.ContainsFunc(signs, coverage.Sighting.OnNetwork) {
-		return "Está na rede: abra o instalador por cima, que repõe o serviço e mantém o computador."
+	for _, sign := range signs {
+		if sign.OnNetwork() {
+			return stalledNetwork, sign
+		}
 	}
-	return "Se está na rede, abra o instalador por cima. Fora dela, o agente só fala pelo relé."
+	return stalledTrend, signs[0] // coverage.Build só inclui computadores com pelo menos um sinal
+}
+
+func stalledFilter(q url.Values) string {
+	if q.Get("ver") == covStalled {
+		for _, g := range stalledGroups {
+			if q.Get("sinal") == g.Key {
+				return g.Key
+			}
+		}
+	}
+	return ""
 }
 
 // centralText: desde quando a Central falta e, se o agente tentou pô-la de volta, o que o Windows disse.
@@ -343,9 +371,10 @@ func centralNote(c *protocol.CentralGone, now time.Time) string {
 }
 
 type coverageRow struct {
-	Name, Href, System, IP, Seen, Advice, Link, LinkText, Used string
-	Exempt                                                     string // o nome que o dispensa, ou pelo qual ele pode ser dispensado
-	Signs                                                      []string
+	Name, Href, System, IP, Seen, Link, LinkText, Used string
+	Group                                              stalledGroup
+	Exempt                                             string // o nome que o dispensa, ou pelo qual ele pode ser dispensado
+	Signs                                              []string
 }
 
 type exemptRow struct {
@@ -361,6 +390,10 @@ type coverageKPI struct {
 type coverageView struct {
 	pageBase
 	Q, See                                 string
+	Signal                                 string
+	Groups                                 []stalledGroup
+	GroupCounts                            map[string]int
+	StalledFound                           int
 	KPIs                                   []coverageKPI
 	Stalled, Missing, Quiet, Unused, Extra []coverageRow
 	NStalled, NMissing, NQuiet, NUnused    int
@@ -371,7 +404,6 @@ type coverageView struct {
 	NCentral                               int
 	MaxReason                              int
 	List                                   *coverageListView
-	CSV                                    string
 	NoSources                              bool // nenhuma fonte e nenhuma lista: não há com que conferir
 	MaxMB                                  int
 }
@@ -412,6 +444,11 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 		v.Flash = name + " voltou a contar."
 	}
 	rows := a.coverageRowsOf(rep, now, v.Admin)
+	v.Signal, v.Groups = stalledFilter(q), stalledGroups
+	v.GroupCounts = make(map[string]int)
+	for _, row := range rows[covStalled] {
+		v.GroupCounts[row.Group.Key]++
+	}
 	unused := len(rows[covUnused])
 	v.NCentral = len(rows[covCentral])
 	v.NStalled, v.NMissing, v.NQuiet, v.NUnused, v.NExtra, v.NExempt = len(rep.Stalled), rep.Absent(), len(rep.Quiet), unused, len(rep.Extra), len(rows[covExempt])
@@ -423,7 +460,7 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 	v.KPIs = []coverageKPI{
 		{Label: "Cobertura", Value: pc, Sub: "dos computadores que se sabe em uso têm o agente funcionando", Href: coveragePath, Active: v.See == ""},
 		{Label: "Com o agente funcionando", Value: fmt.Sprint(rep.Talking), Sub: "falaram nos últimos 7 dias", Href: "/painel/inventario", Class: "v-verde"},
-		{Label: "Ligados, com o agente parado", Value: fmt.Sprint(v.NStalled), Sub: "outra fonte os viu, e o agente não fala", Href: href(covStalled), Class: "v-laranja", Active: v.See == covStalled},
+		{Label: "Agente sem contato", Value: fmt.Sprint(v.NStalled), Sub: "há pelo menos 24 h, com atividade posterior", Href: coveragePath + "?ver=" + covStalled + "#filtros", Class: "v-laranja", Active: v.See == covStalled},
 		{Label: "Sem o agente", Value: fmt.Sprint(v.NMissing), Sub: "vistos no último mês, ou na lista", Href: href(covMissing), Class: "v-vermelho", Active: v.See == covMissing},
 		{Label: "Em silêncio", Value: fmt.Sprint(v.NQuiet), Sub: "há mais de 7 dias, e ninguém os viu ligados", Href: href(covQuiet), Class: "v-cinza", Active: v.See == covQuiet},
 	}
@@ -437,11 +474,13 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 		if v.See != "" && v.See != x.see || v.See == "" && !slices.Contains([]string{covCentral, covStalled, covMissing}, x.see) { // sem filtro, só o que pede alguém
 			continue
 		}
-		found := filterCoverage(rows[x.see], v.Q)
+		found := filterCoverage(rows[x.see], v.Q, v.Signal)
+		if x.see == covStalled {
+			v.StalledFound = len(found)
+		}
 		v.Found += len(found)
 		*x.dst = found[:min(len(found), coverageRows)]
 	}
-	v.CSV = "/painel/inventario/sem-agente.csv?" + url.Values{"q": {v.Q}, "ver": {v.See}}.Encode()
 	v.NoSources = !rep.HasList && len(rep.Missing) == 0 && len(rep.Stalled) == 0
 	if v.See == covExempt {
 		for _, e := range rep.Exempt {
@@ -485,7 +524,11 @@ func (a *api) coverageRowsOf(rep coverageState, now time.Time, admin bool) map[s
 	}
 	for _, s := range rep.Stalled {
 		r := machine(s.Machine)
-		r.Signs, r.Advice = texts(s.Signs), stalledAdvice(s.Signs)
+		r.Signs = texts(s.Signs)
+		r.Group, _ = stalledTriage(s.Signs)
+		if admin && r.Group.Key == stalledEnroll.Key {
+			r.Link, r.LinkText = agentTab+"#recusados", "Ver recusas"
+		}
 		out[covStalled] = append(out[covStalled], r)
 	}
 	for _, m := range rep.Quiet {
@@ -528,13 +571,16 @@ func (a *api) coverageRowsOf(rep coverageState, now time.Time, admin bool) map[s
 	return out
 }
 
-func filterCoverage(rows []coverageRow, q string) []coverageRow {
-	if q = strings.ToLower(q); q == "" {
+func filterCoverage(rows []coverageRow, q, signal string) []coverageRow {
+	if q = strings.ToLower(q); q == "" && signal == "" {
 		return rows
 	}
 	var out []coverageRow
 	for _, r := range rows {
-		if strings.Contains(strings.ToLower(strings.Join([]string{r.Name, r.System, r.IP, strings.Join(r.Signs, " ")}, "\x00")), q) {
+		if signal != "" && r.Group.Key != signal {
+			continue
+		}
+		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{r.Name, r.System, r.IP, strings.Join(r.Signs, " ")}, "\x00")), q) {
 			out = append(out, r)
 		}
 	}
@@ -551,13 +597,13 @@ func (a *api) coverageCSV(w http.ResponseWriter, r *http.Request) {
 	now, q := a.now(), r.URL.Query()
 	rows := a.coverageRowsOf(rep, now, false)
 	see, search := q.Get("ver"), texto.Clip(strings.TrimSpace(q.Get("q")), maxSearchLen)
-	labels := []struct{ see, label string }{{covCentral, "com o agente, sem a Central"}, {covStalled, "ligado, com o agente parado"}, {covMissing, "sem o agente"}, {covQuiet, "em silêncio"}, {covUnused, "sem o agente, parece fora de uso"}, {covExempt, "sem o agente, dispensado"}, {covExtra, "com o agente, fora da lista"}}
+	labels := []struct{ see, label string }{{covCentral, "com o agente, sem a Central"}, {covStalled, "agente sem contato"}, {covMissing, "sem o agente"}, {covQuiet, "em silêncio"}, {covUnused, "sem o agente, parece fora de uso"}, {covExempt, "sem o agente, dispensado"}, {covExtra, "com o agente, fora da lista"}}
 	var out [][]string
 	for _, l := range labels {
 		if see != "" && see != l.see {
 			continue
 		}
-		for _, x := range filterCoverage(rows[l.see], search) {
+		for _, x := range filterCoverage(rows[l.see], search, stalledFilter(q)) {
 			out = append(out, []string{x.Name, l.label, strings.Trim(x.System, "—"), strings.Trim(x.IP, "—"), strings.Join(x.Signs, "; "), x.Seen, x.Used})
 		}
 	}
@@ -668,7 +714,7 @@ func (a *api) coverageCountAction(w http.ResponseWriter, r *http.Request, s pane
 var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <h1>Inventário <span class="muted">› Sem o agente</span></h1>
 {{template "inventario-abas" "sem-agente"}}
-<p class="muted">Quem não tem o agente, e quem o tem parado: pelo que a Trend, os vizinhos na rede, a Descoberta e os registros recusados já viram, e por uma lista sua.</p>
+<p class="muted">Compare os contatos do agente com a Trend, os vizinhos, a Descoberta, os registros recusados e a sua lista.</p>
 <ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if eq .Value "0"}}v-zero{{else}}{{.Class}}{{end}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
 {{with .List}}<div class="card" id="lista"><div class="card-cab"><h2>A lista de conferência</h2><span class="muted">{{.At}}, por {{.By}}{{with .Source}} · <code>{{.}}</code>{{end}}</span></div>
 <p><b>{{.Total}}</b> na lista: <b>{{.With}}</b> têm o agente, <a href="?ver=faltam#faltam"><b>{{.Without}}</b> não têm</a>{{if .Unused}} e <a href="?ver=fora-de-uso#fora-de-uso"><b>{{.Unused}}</b> parecem fora de uso</a>, sem ninguém entrar há mais de 90 dias{{end}}.{{if .Extra}} <a href="?ver=fora-da-lista#fora-da-lista"><b>{{.Extra}}</b> têm o agente e não estão nela</a>.{{end}}{{if .Offed}} <span class="muted">{{.Offed}} conta(s) desabilitada(s) ficaram de fora.</span>{{end}}{{with .Columns}} <span class="muted">Colunas usadas: {{.}}.</span>{{end}}</p>
@@ -682,16 +728,26 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <details><summary>Como tirar a lista do AD</summary><p class="muted">Num computador com as ferramentas do AD (RSAT), no PowerShell. Só lê:</p>
 <pre class="comando">Get-ADComputer -Filter 'Enabled -eq $true' -Properties OperatingSystem, LastLogonDate | Select-Object Name, OperatingSystem, LastLogonDate | Export-Csv computadores.csv -NoTypeInformation -Encoding UTF8</pre></details></details>{{end}}
 {{if .NoSources}}<p class="vazio"><strong>Nada a mostrar ainda.</strong> Ninguém viu um computador sem o agente. Para conferir de verdade, {{if .Admin}}cole acima a lista dos que existem, ou ligue os <a href="/painel/configuracao?aba=parametros">vizinhos na rede</a> e o Vision One{{else}}peça a quem administra que envie a lista dos que existem{{end}}.</p>{{end}}
-<form class="busca" method="get" action="/painel/inventario/sem-agente">{{if .See}}<input type="hidden" name="ver" value="{{.See}}">{{end}}<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, sistema, IP ou quem viu" aria-label="buscar"><button type="submit">Buscar</button>{{if or .Q .See}} <a class="btn" href="/painel/inventario/sem-agente">Limpar</a>{{end}} <a class="btn" href="{{.CSV}}">CSV</a></form>
+<form id="filtros" class="busca" method="get" action="/painel/inventario/sem-agente">{{if .See}}<input type="hidden" name="ver" value="{{.See}}">{{end}}
+{{if eq .See "parados"}}<select name="sinal" aria-label="Atividade após o último contato"><option value="">Todos os sinais ({{.NStalled}})</option>
+{{range .Groups}}<option value="{{.Key}}"{{if eq $.Signal .Key}} selected{{end}}>{{.Label}} ({{index $.GroupCounts .Key}})</option>{{end}}</select>{{end}}
+<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, sistema, IP ou quem viu" aria-label="buscar"><button type="submit">Buscar</button>{{if or .Q .See}} <a class="btn" href="/painel/inventario/sem-agente">Limpar</a>{{end}} <button class="sec" type="submit" formaction="/painel/inventario/sem-agente.csv">CSV</button></form>
 {{if or (eq .See "sem-central") (and (eq .See "") .Central)}}<div class="card" id="sem-central"><div class="card-cab"><h2>Com o agente, e sem a Central</h2><span class="muted">{{.NCentral}}</span></div>
 <p>O agente pôs a Central no computador, e o arquivo sumiu. Só um administrador ou o antivírus conseguem apagá-lo. Se foram muitos de uma vez, logo depois de uma versão nova, é quase certo que seja um <b>alarme falso</b>: não publique para mais gente.</p>
 <ol><li>Na console do antivírus, veja o nome da detecção e o SHA-256 do arquivo que ele segurou.</li><li>Compare com o do <code>patchd-app.exe</code> publicado (no fim do <code>deploy/agente.sh</code>, ou em <code>dist/SHA256SUMS</code>). Se for diferente, não é o nosso: isole o computador, na aba Segurança dele, e trate como incidente.</li><li>Se for igual, a exceção é da equipe de segurança. Feita, o agente põe a Central de volta sozinho, em até um dia; para já, abra o instalador por cima.</li></ol>
 {{if .Central}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Agente</th><th>O que houve</th><th>O agente falou</th></tr></thead><tbody>{{range .Central}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a></td><td>{{.System}}</td><td class="col-texto">{{range .Signs}}{{.}}{{end}}</td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="muted">Nenhum{{if .Q}} com essa busca{{end}}.</p>{{end}}</div>{{end}}
-{{if or (eq .See "parados") (and (eq .See "") .Stalled)}}<div class="card" id="parados"><div class="card-cab"><h2>Ligados, com o agente parado</h2><span class="muted">{{.NStalled}}</span></div>
-{{if .Stalled}}<div class="tabela"><table><thead><tr><th>Computador</th><th>O agente falou</th><th>Quem o viu ligado depois</th><th>O que fazer</th></tr></thead>
-<tbody>{{range .Stalled}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.System}}</small></td><td class="nowrap">{{.Seen}}</td><td>{{range $i, $s := .Signs}}{{if $i}}<br>{{end}}{{$s}}{{end}}</td><td>{{.Advice}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">Nenhum{{if .Q}} com essa busca{{end}}.</p>{{end}}</div>{{end}}
+{{if or (eq .See "parados") (and (eq .See "") .Stalled)}}<div class="card" id="parados"><div class="card-cab"><h2>Agente sem contato</h2><span class="muted">{{.StalledFound}} de {{.NStalled}}{{if gt .StalledFound (len .Stalled)}} · Exibindo {{len .Stalled}}. O CSV inclui todos os resultados.{{end}}</span></div>
+<p>O agente não responde há pelo menos 24 h. Outra fonte registrou atividade depois do último contato. O serviço pode estar em execução.</p>
+{{if not .See}}<p><a class="btn" href="?ver=parados#filtros">Filtrar por sinal e exportar</a></p>{{end}}
+{{if .Stalled}}<details><summary>Como recuperar a comunicação</summary>
+<ol><li>Confirme o computador, a data e a origem do sinal. Se houve uma recusa de registro, confira o motivo primeiro.</li>
+<li>No Windows, consulte <code>Get-Service -Name patchd-agent</code> como administrador. Se estiver parado e a execução for autorizada, use <code>Start-Service -Name patchd-agent</code>.</li>
+<li>Se o serviço estiver ativo, confira a URL, a porta e o acesso ao servidor ou relé. Se o serviço ou o arquivo estiver ausente, confira a quarentena e use o instalador oficial sem apagar a identidade do computador.</li>
+<li>Confirme um novo contato no inventário. Enquanto o agente estiver sem comunicação, ele não recebe tarefas do PatchD.</li></ol></details>
+<div class="tabela"><table><thead><tr><th>Computador</th><th>Último contato</th><th>Atividade posterior</th><th>O que verificar</th></tr></thead>
+<tbody>{{range .Stalled}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.System}}</small></td><td class="nowrap">{{.Seen}}</td><td><b>{{.Group.Label}}</b>{{range .Signs}}<br>{{.}}{{end}}</td><td>{{.Group.Advice}}{{if .Link}} <a href="{{.Link}}">{{.LinkText}}</a>{{end}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">Nenhum computador com esses filtros.</p>{{end}}</div>{{end}}
 {{if or (eq .See "faltam") (and (eq .See "") .Missing)}}<div class="card" id="faltam"><div class="card-cab"><h2>Sem o agente</h2><span class="muted">{{.NMissing}}{{if gt .Found (len .Missing)}}{{if eq .See "faltam"}}, os {{len .Missing}} primeiros; o CSV leva todos{{end}}{{end}} · <a href="?ver=dispensados">{{.NExempt}} dispensado{{if ne .NExempt 1}}s{{end}}</a></span></div>
 {{if .Missing}}<p class="muted">Para instalar em muitos: a <a href="/painel/configuracao?aba=agente">GPO com o instalador</a> alcança os que ligarem na rede. Num só, dois cliques no arquivo.</p>
 <div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>IP</th><th>Quem o viu</th><th></th></tr></thead>

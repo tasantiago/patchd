@@ -46,3 +46,40 @@ func TestMensagensDoRoboEscapamOQueVemDeFora(t *testing.T) {
 		}
 	}
 }
+
+func TestResumoPorAssunto(t *testing.T) {
+	s := fleetSummary{
+		Total: 3200, Online: 1200, Compliant: true, complianceRefreshing: true,
+		Compliance: map[string]int{"em_dia": 3100, "faltando": 90, "desconhecido": 10},
+		Stalled:    6, BySignal: map[string]int{"registro": 1, "rede": 2, "trend": 3},
+		Down:    systemsOut{{Name: "Portal <TI> & RH", Since: "10h"}},
+		Refused: 1, PerfOpen: 1, JobsFailed: 2, Patches: 1, TPs: 2, Requests: 3,
+	}
+	h := string(s.text("https://patchd.exemplo.local/", true))
+	for _, want := range []string{
+		"🖥 <b>3.200</b> computadores\n🟢 <b>1.200</b> com contato há até 2 h",
+		"❔ <b>10</b> sem avaliação\n<i>Avaliação em andamento</i>",
+		"Portal &lt;TI&gt; &amp; RH", "🔌 <b>Agente sem contato</b>",
+		`?ver=parados&amp;sinal=registro#filtros">Registro recusado</a> · <b>1</b>`,
+		`?ver=parados&amp;sinal=rede#filtros">Visto na rede</a> · <b>2</b>`,
+		`?ver=parados&amp;sinal=trend#filtros">Só na Trend</a> · <b>3</b>`,
+		"📈 <b>1</b> alerta de desempenho", "❌ <b>2</b> tarefas com falha em 24 h",
+		"<b>6</b> aguardando aprovação · /pendencias", "• <b>1</b> correção\n• <b>2</b> programas\n• <b>3</b> pedidos",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("faltou %q em %s", want, h)
+		}
+	}
+	if strings.Contains(h, "(s)") || strings.Contains(h, "local//") || strings.Count(h, "Abrir o painel") != 1 {
+		t.Error(h)
+	}
+	plain := string(s.text("", false))
+	if strings.Contains(plain, "<a ") || !strings.Contains(plain, "Inventário › Sem o agente") || strings.Contains(plain, "/registros") || strings.Contains(plain, "/pendencias") {
+		t.Error(plain)
+	}
+	s = fleetSummary{Total: 1, Compliant: true, Compliance: map[string]int{"faltando": 1}}
+	quiet := string(s.text("", false))
+	if strings.Contains(quiet, "Nada pedindo atenção") || strings.Contains(quiet, "Alertas") || strings.Contains(quiet, "Agente sem contato") || strings.Contains(quiet, "computadores") {
+		t.Error(quiet)
+	}
+}
