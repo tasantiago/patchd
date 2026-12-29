@@ -63,6 +63,7 @@ type biosCard struct {
 	FleetLabel  string // há senha padrão do fabricante: o campo pode ficar em branco (docs/bios-senha.md, seção 10)
 	Legacy      bool   // o Registro da máquina tem a senha que o .bat deixou: em branco, o agente usa essa (seção 11)
 	Uncertain   bool   // há uma senha incerta: nada é gravado até alguém conferir
+	Seen        bool   // a senha em uso já foi revelada: convém trocar
 }
 
 type biosRow struct {
@@ -117,6 +118,7 @@ func (a *api) biosView(r *http.Request, id string, admin bool) (*biosCard, error
 		}
 		row.Result = b.Result
 		c.Uncertain = c.Uncertain || b.State == store.BIOSUncertain
+		c.Seen = c.Seen || admin && b.State == store.BIOSActive && b.Reveals > 0
 		row.CanResolve = admin && b.State == store.BIOSUncertain
 		c.Rows = append(c.Rows, row)
 	}

@@ -88,7 +88,7 @@ func (a *api) biosHubPage(w http.ResponseWriter, r *http.Request) {
 	}
 	pw, read, fix := map[string]int{}, 0, map[string]int{}
 	for _, p := range plans {
-		pw[p.lote.Situation]++
+		pw[p.lote.lot()]++
 		if p.settings.Read {
 			read++
 		}
@@ -118,7 +118,7 @@ func (a *api) biosHubPage(w http.ResponseWriter, r *http.Request) {
 		{ID: "parametros", Title: "Parâmetros", Text: "Ligar pela rede, voltar depois de faltar luz, inicialização rápida, câmera e outros. Escolha um e mude por prédio ou por modelo.",
 			Lines: []biosHubLine{{Label: "Computadores com a BIOS lida", N: read}}, Href: admin(biosParamURL), Action: "Mudar um parâmetro em vários"},
 		{ID: "senha", Title: "Senha", Text: "Uma senha diferente em cada computador, sorteada e guardada cifrada. Quem precisa vê a de um, com motivo e registro.",
-			Lines: []biosHubLine{{Label: "Com a senha guardada", N: pw[loteGuard], Class: warn(pw[loteGuard], "nivel-ok"), Href: admin(loteBase + "?ver=" + loteGuard)}, {Label: "Sem senha", N: open, Class: warn(open, "nivel-atencao"), Href: admin(loteBase + "?ver=" + loteDefine)},
+			Lines: []biosHubLine{{Label: "Com a senha guardada", N: pw[loteGuard], Class: warn(pw[loteGuard], "nivel-ok"), Href: admin(loteBase + "?ver=" + loteGuard)}, {Label: "Guardada, mas já vista por alguém: trocar", N: pw[loteSeen], Class: warn(pw[loteSeen], "nivel-atencao"), Href: admin(loteBase + "?ver=" + loteSeen)}, {Label: "Sem senha", N: open, Class: warn(open, "nivel-atencao"), Href: admin(loteBase + "?ver=" + loteDefine)},
 				{Label: "Com uma senha que o patchd não conhece", N: unknown, Class: warn(unknown, "nivel-atencao"), Href: admin(loteBase)}, {Label: "Incerta: conferir no computador", N: pw[loteUncertain], Class: warn(pw[loteUncertain], "nivel-erro"), Href: admin(loteBase + "?ver=" + loteUncertain)}},
 			Href: admin(loteBase), Action: "Definir ou trocar em vários"},
 		{ID: "inicializacao", Title: "Inicialização (boot)", Text: "Por onde o computador inicia: disco, pen drive ou rede. Vale para qualquer marca, e não usa a senha da BIOS.",
