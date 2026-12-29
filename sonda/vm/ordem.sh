@@ -9,9 +9,11 @@ A=$(v 'sudo efibootmgr' | sed -n 's/^BootOrder: //p'); echo "FATO efibootmgr diz
 cat > /tmp/inv.py <<'P'
 import re,sys
 t=sys.stdin.read(); m=re.search(r'FATO placa: atual \S*; (\[.*\]);',t); l=re.findall(r'ID:(\w+) Name:(.*?) Kind:(\w+) ',m.group(1)); r=[f"{i}:{k}" for i,_,k in l]
-print(','.join(r[::-1]) if sys.argv[1]=='inverte' else next((x for x in r if x.endswith(':'+sys.argv[1])),''))
+n=[x for x in r if not x.endswith((':placa',':disco'))]; d=[x for x in r if x.endswith(':disco')]; p=[x for x in r if x.endswith(':placa')]
+print(','.join(n[::-1]+d+p) if sys.argv[1]=='inverte' else ','.join(p+n+d) if sys.argv[1]=='para' else next((x for x in r if x.endswith(':'+sys.argv[1])),''))
 P
 INV=$(o ver | python3 /tmp/inv.py inverte); REDE=$(o ver | python3 /tmp/inv.py rede); DISCO=$(o ver | python3 /tmp/inv.py disco); echo "FATO invertida $INV; rede $REDE; disco $DISCO"
+echo "##### a tela da placa na frente: tem de recusar"; o ordem $(o ver | python3 /tmp/inv.py para)
 o ordem $INV; v 'sudo efibootmgr' | sed -n 's/^BootOrder/FATO efibootmgr depois: &/p'
 v 'sudo reboot'; sleep 45; foto depois; espera_volta; v uptime; o ver; v 'sudo efibootmgr' | sed -n 's/^BootOrder/FATO efibootmgr depois do reinicio: &/p'
 o ordem $DISCO,$(tr , '\n' <<<"$INV" | grep -v "^$DISCO$" | paste -sd,)
