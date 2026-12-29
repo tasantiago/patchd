@@ -1916,6 +1916,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <button type="submit">Pedir alteração</button>
 <span class="muted">Só vai o que você mudou (até 20 por vez). A máquina confere de novo na própria BIOS, pausa o BitLocker até o próximo reinício (se ele estiver ligado) e grava com a senha guardada pelo patchd. As mudanças valem quando o computador reiniciar; o patchd não reinicia sozinho.</span>
 </div></form>{{end}}
+{{if and .Admin .EditableCount}}<p><a href="/painel/maquinas/{{$.D.MachineID}}/bios/iguais">Deixar os iguais com a BIOS deste →</a></p>{{end}}
 {{else}}<p class="muted">Nenhuma configuração desta BIOS está entre as que o patchd pode mudar (ligar e desligar, inicialização, segurança, portas e dispositivos), ou estão todas bloqueadas na própria BIOS.</p>{{end}}
 {{if .Others}}<details><summary>As outras {{len .Others}} configurações (só para consulta)</summary><div class="tabela"><table>
 <thead><tr><th>Configuração</th><th>Como está</th><th>Opções</th></tr></thead>
