@@ -252,6 +252,12 @@ func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen t
 		return false, err
 	}
 	return p.moveProvision(ctx, id, at, provision.EventAuthorized, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+		// Autorizada de novo depois de vencer: o pen drive de antes tem a imagem e o disco daquela autorização, e não pode voltar a valer com esta.
+		if _, err := tx.Exec(ctx, `
+			UPDATE enrollment_tokens SET revoked_at = now()
+			WHERE revoked_at IS NULL AND provision_order_id = (SELECT id FROM provision_orders WHERE id = $1 AND state = 'autorizada' FOR UPDATE)`, id); err != nil {
+			return pgconn.CommandTag{}, err
+		}
 		return tx.Exec(ctx, `
 			UPDATE provision_orders SET state = 'autorizada', authorized_at = $2, authorized_by = $3, expires_at = $4, updated_at = $2,
 			       image_revision = (SELECT i.revision FROM provision_images i WHERE i.id = image_id), disks = $6, disk_id = '', disk_seen = NULL, stage = '', stage_at = NULL
@@ -830,6 +836,9 @@ func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.
 		return false, nil
 	}
 	at, expires = at.UTC().Truncate(time.Microsecond), expires.UTC().Truncate(time.Microsecond)
+	if o.State == provision.Authorized {
+		m.revokeProvisionTokens(id)
+	}
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Authorized, &at, texto.Clean(by), &expires, at
 	o.ImageRevision = m.provision.images[o.ImageID-1].Revision
 	o.Disks, o.DiskID, o.DiskSeen, o.Stage, o.StageAt = slices.Clone(disks), "", nil, "", nil
@@ -947,13 +956,18 @@ func (m *Memory) CreateProvisionToken(ctx context.Context, order int64, hash []b
 func (m *Memory) RevokeProvisionTokens(_ context.Context, order int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.revokeProvisionTokens(order)
+	return nil
+}
+
+// revokeProvisionTokens é chamada com m.mu travado.
+func (m *Memory) revokeProvisionTokens(order int64) {
 	now := m.now()
 	for _, t := range m.tokens {
 		if t.Order == order && t.RevokedAt == nil {
 			t.RevokedAt = &now
 		}
 	}
-	return nil
 }
 
 func (m *Memory) ProvisionOrderByToken(_ context.Context, machineID string) (int64, error) {

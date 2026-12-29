@@ -704,4 +704,5 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 **P4**
 
 - [x] MP13 O pen drive ligado depois de a autorização vencer aparecia como instalação começada (defeito)
+- [x] MP14 Autorizar de novo uma ficha vencida fazia o pen drive antigo voltar a valer (defeito; T03, T10)
 - [~] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório

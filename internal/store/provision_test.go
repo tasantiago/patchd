@@ -774,4 +774,11 @@ func testarApagarUmaVez(t *testing.T, st contratoProvisionamento) {
 	if o := ficha(); o.Stage != "" || o.StageAt != nil {
 		t.Errorf("autorizada de novo, ainda conta a parada de antes: %+v", o)
 	}
+	// O pen drive da autorização que venceu tem a imagem e o disco dela: a autorização nova não o faz valer de novo.
+	quer("o pen drive de antes, com a autorização nova", pede(true, "v2", venceu.Add(3*time.Hour)), provision.StageMayNot)
+	if o := ficha(); o.WipeAt != nil || o.State != provision.Authorized {
+		t.Errorf("o pen drive de antes mexeu na ficha: %+v", o)
+	}
+	h = token()
+	quer("o pen drive novo", pede(true, "v2", venceu.Add(4*time.Hour)), provision.StageMay)
 }
