@@ -173,10 +173,15 @@ aceita, e toda mudança passa de novo pela lista fechada (seção 3), no servido
 | Senha de administrador | a senha da guarda valendo na BIOS | é a senha em lote (`docs/bios-senha.md`, seção 12) |
 | Wake on LAN ligado | o WoL da placa cabeada (não o do Wi-Fi, o da dock nem a política de senha do WoL) e a economia profunda do desligado, que corta a energia da placa | HP `Wake On LAN`: Disable → Boot to Hard Drive; HP `S5 Maximum Power Savings`: Enable → Disable; Dell `WakeOnLan`: Disabled → LanOnly (WlanOnly → LanWlan); Dell `DeepSleepCtrl` → Disabled; Lenovo `WakeOnLAN`: Disable → ACOnly (notebook) ou Primary (desktop) |
 | Boot por USB desligado | a configuração que liga o boot por armazenamento USB | HP `USB Storage Boot`: Enable → Disable; Dell `UsbEmu` ("Enable USB Boot Support"): Enabled → Disabled; outros nomes com "USB Boot" / "Boot from USB" |
+| Volta a ligar depois de faltar luz | o que o computador faz quando a energia volta | HP `After Power Loss`: Power Off → Previous State; Dell `AcPwrRcvry`: Off → Last; ThinkCentre `AfterPowerLoss`: Power Off → Last State |
 
 Para ligar o WoL, o valor preferido mantém o boot normal ("Boot to Hard Drive", "LanOnly",
 "ACOnly"...); "Boot to Network" (a máquina acorda e tenta o PXE) só entra se for o único.
 Um WoL já ligado, com qualquer valor, conta como conforme.
+
+Depois da falta de luz, o valor preferido é **como estava**: quem estava ligado volta, quem estava desligado fica. "Ligar sempre" também conta como conforme, mas só é
+gravado se não houver o outro: um prédio inteiro ligando junto puxa energia à toa bem na volta dela. Notebook não tem a opção, porque tem bateria, e fica em "o
+modelo não tem a configuração".
 
 Ficam de fora de propósito: a `UsbEmuNoUsbBoot` das Dell antigas (o sentido é o contrário), a
 ordem de boot (é lista, não escolha), o suporte legado a USB da Lenovo (`USBBIOSSupport`: é o
@@ -206,7 +211,7 @@ máquina**, com as mesmas regras de sempre (seção 4): BitLocker suspenso por u
 chamada por configuração, parar na primeira senha recusada, a senha da guarda fechada para a
 caixa da máquina. A trilha `bios.padrao.lote` é gravada antes de qualquer job; cada máquina
 ganha o `bios.config.job` de sempre, com a impressão do lote. Uma alteração de risco alto
-(seção 3) nunca sai pelo padrão; os três objetivos não têm nenhuma.
+(seção 3) nunca sai pelo padrão; os objetivos do padrão não têm nenhuma.
 
 **A ordem recomendada:** 1 máquina de cada fabricante e modelo, conferida na frente dela
 depois do reinício (o WoL acorda? o pendrive deixa de aparecer no menu de boot?); depois o

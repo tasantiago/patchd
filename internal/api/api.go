@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/aftereffect"
+	"github.com/tasantiago/patchd/internal/bioschange"
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/canal"
@@ -304,6 +305,9 @@ type Store interface {
 	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
 	// As versões da BIOS (docs/bios-versoes.md).
 	BIOSMinimums(ctx context.Context) ([]store.BIOSMinimum, error)
+	// O que mudou na BIOS (docs/bios-mudancas.md).
+	AddBIOSChanges(ctx context.Context, machineID string, at time.Time, changes []bioschange.Change) error
+	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
 	// A senha da BIOS que ficou no registro de antes (docs/bios-senha.md, seção 13).
 	InheritBIOSPassword(ctx context.Context, b store.BIOSPassword) (store.BIOSPassword, bool, error)
 	SetBIOSMinimum(ctx context.Context, m store.BIOSMinimum) error
@@ -941,6 +945,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/gravar", a.sameOrigin(a.adminAction(a.writeBIOSAction)))     // Aula 21.5
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/resolver", a.sameOrigin(a.adminAction(a.resolveBIOSAction))) // Aula 21.5
 	mux.Handle("GET /painel/bios/versoes", a.panelPage(a.biosVersionPage))                                            // docs/bios-versoes.md
+	mux.Handle("GET /painel/bios/mudancas", a.panelPage(a.biosChangesPage))                                           // docs/bios-mudancas.md
 	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
 	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
 	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                                  // docs/bios-config.md, seção 9
@@ -1078,6 +1083,14 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 			"entradas", n, "agent_version", rep.AgentVersion)
 	}
 
+	var before protocol.InventoryReport
+	if rep.Hardware != nil && rep.Hardware.Firmware != nil {
+		var err error
+		if before, _, err = a.store.LatestInventory(r.Context(), id); err != nil {
+			a.internalError(w, r, "ler o inventário anterior", err)
+			return
+		}
+	}
 	stored, err := a.store.SaveInventory(r.Context(), id, rep)
 	if err != nil {
 		a.internalError(w, r, "gravar inventário", err)
@@ -1091,6 +1104,7 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 	a.checkClock(r, id, rep.CollectedAt)
 	if stored {
 		a.checkSoftwarePolicy(r.Context(), id, rep)
+		a.noteBIOSChanges(r.Context(), id, before, rep)
 	}
 
 	status, code := "unchanged", http.StatusOK

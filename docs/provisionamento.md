@@ -296,7 +296,7 @@ e Lenovo de linha corporativa):
 1. **Antes de formatar.** Se o computador não inicia por pen drive, o passo *Formatar* avisa e oferece **Liberar o pen drive na BIOS**. Peça antes de ir até ele: o agente grava no
    próximo contato, e vale quando reiniciar.
 2. **Na hora.** Não acha a tecla? [Peça que ele já pare nas opções de inicialização](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla).
-3. **Na entrega.** O item **BIOS** confere três coisas: a senha está na guarda, o pen drive voltou a ser bloqueado, e o computador liga pela rede. **Aplicar o padrão** acerta o que
+3. **Na entrega.** O item **BIOS** confere: a senha está na guarda, o pen drive voltou a ser bloqueado, o computador liga pela rede e volta a ligar depois de faltar luz. **Aplicar o padrão** acerta o que
    faltar de uma vez, e traz a [senha que ficou no registro de antes](bios-senha.md#13-o-computador-formatado).
 4. **A versão.** Se a casa exige uma [mínima](bios-versoes.md) daquele modelo, a entrega diz se ele está abaixo.
 

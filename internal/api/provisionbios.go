@@ -145,7 +145,8 @@ func (a *api) biosItems(ctx context.Context, id string, inv protocol.InventoryRe
 		if err != nil {
 			return err
 		}
-		for _, g := range []struct{ goal, ok, bad string }{{biosstd.GoalUSBBoot, "pen drive bloqueado", "inicia por pen drive"}, {biosstd.GoalWake, "liga pela rede", "não liga pela rede"}} {
+		for _, g := range []struct{ goal, ok, bad string }{{biosstd.GoalUSBBoot, "pen drive bloqueado", "inicia por pen drive"}, {biosstd.GoalWake, "liga pela rede", "não liga pela rede"},
+			{biosstd.GoalPower, "volta a ligar depois de faltar luz", "não volta a ligar depois de faltar luz"}} {
 			switch f := biosstd.Evaluate(g.goal, fw.Settings); f.State {
 			case biosstd.StateOK:
 				good = append(good, g.ok)

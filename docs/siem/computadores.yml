@@ -109,3 +109,14 @@ detection:
   sel: {event.action: maquina.desaparecida_vista}
   condition: sel
 level: high
+---
+title: Proteção da BIOS tirada por fora do patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c11
+status: stable
+description: Alguém tirou a senha da BIOS, desligou o Secure Boot ou voltou a permitir a partida por pen drive, sem ser por um pedido do patchd.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.bios_aberta_por_fora}
+  condition: sel
+level: high
+tags: [attack.defense-evasion, attack.persistence, attack.t1542]
