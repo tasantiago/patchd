@@ -316,7 +316,7 @@ ingresso *offline* da Microsoft:
 - Na tela de entrada, a conta local passa a se escrever `.\suporte`: sem o `.\`, o Windows a procura no domínio.
 - O arquivo serve **uma vez**: para refazer a instalação, rode o comando de novo e baixe outro pacote.
 - Sem rede até o controlador, o computador entra no domínio do mesmo jeito, mas a primeira entrada com uma conta do domínio precisa dele.
-- Sem o arquivo, pôr no domínio continua sendo um passo do técnico, e pode ficar no [roteiro da casa](#o-roteiro-da-casa).
+- Sem o arquivo, pôr no domínio continua sendo um passo do técnico, e pode ficar no [roteiro da casa](#o-roteiro-da-casa-e-o-termo).
 - Na conferência da entrega aparece **Domínio**, com o que o último diagnóstico do computador viu: em qual ele está, e se o controlador o reconhece.
 
 ### Acompanhar a instalação

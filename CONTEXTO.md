@@ -27,7 +27,9 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo), MP5 (contrato dos instaladores e simulação), MP6 (a instalação que falha avisa), MP7 (ler a mídia), MP8 (o espelho dos pacotes) e MP9 (API de consulta e `/readyz`). Também MP10 (resultados por modelo), MP11 (o pen drive confere os próprios arquivos) e MP12 (guia de recuperação). Em andamento: MP99 (matriz de testes, caça a bugs e relatório).
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado), MP4 (catálogo), MP5 (contrato dos instaladores e simulação), MP6 (a instalação que falha avisa), MP7 (ler a mídia), MP8 (o espelho dos pacotes) e MP9 (API de consulta e `/readyz`). Também MP10 (resultados por modelo), MP11 (o pen drive confere os próprios arquivos) e MP12 (guia de recuperação). MP13 e MP14 são defeitos achados na caça a bugs. MP99 terminou: a matriz T01 a T14 está em `docs/provisionamento-requisitos.md`, com o que cada teste prova.
+
+**Falta, e depende de gente:** enviar o `main` numa branch para o CI rodar (inclusive os testes que só existem no Windows), ensaiar na bancada e atualizar o servidor.
 
 ## Decisões
 
@@ -43,4 +45,5 @@ Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da ima
 | A API só consulta | Autorizar a formatação por programa pularia as conferências que a pessoa lê na tela |
 | O contêiner continua no `/healthz` | Reiniciar o patchd não conserta o banco; o `/readyz` é para balanceador e monitor |
 | O pen drive do Windows confere o tamanho, e não o conteúdo | O instalador dele não traz com que calcular um resumo; o `certutil` é justamente o que os antivírus vigiam |
+| Autorizar de novo uma ficha vencida derruba o pen drive anterior | Ele tem a imagem e o disco da outra autorização. O computador que já estivesse sendo instalado com ele aparece em *Registros recusados* |
 | Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |
