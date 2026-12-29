@@ -70,7 +70,7 @@ func TestImagemQueTrouxeOAgente(t *testing.T) {
 // O confere.cmd rodado pelo cmd de verdade, com cada resultado que a conferência pode dar. Só o número combinado deixa seguir; com a imagem da casa, o disco certo chega
 // ao aplica.cmd. O defeito que este teste segura: num .cmd, um "set" antes de ler o errorlevel o apaga, e tudo parava.
 func TestConferenciaDecideQuemSegue(t *testing.T) {
-	kit := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11"}
+	kit := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11", Agent: []byte("msi")}
 	propria := kit
 	propria.Own, propria.Answer.Index = true, 1
 	semSerie := propria
@@ -87,11 +87,12 @@ func TestConferenciaDecideQuemSegue(t *testing.T) {
 		{"imagem da casa, recusado", propria, 1, "", false}, {"imagem da casa, sem o cscript", propria, 9009, "", false}, {"imagem da casa, tudo certo não basta", propria, 0, "", false},
 		{"sem série, escolheu o 1", semSerie, 101, "1", false}, {"sem série, recusado", semSerie, 1, "", false},
 	} {
-		t.Run(c.nome, func(t *testing.T) {
+		t.Run(strings.ReplaceAll(c.nome, ",", ""), func(t *testing.T) { // a vírgula iria para o nome da pasta, e o cmd corta nela
+			t.Parallel()
 			pen := t.TempDir()
 			arquivos := pacote(t, c.k)
 			arquivos["patchd/confere.vbs"] = fmt.Sprintf("WScript.Quit %d\r\n", c.sai)
-			arquivos["patchd/aplica.cmd"] = "@echo off\r\necho disco=%2> %1\\aplicou.txt\r\nexit 0\r\n"
+			arquivos["patchd/aplica.cmd"] = "@echo off\r\n> %1\\aplicou.txt echo disco=%2\r\nexit 0\r\n" // o redirecionamento antes: em "echo 0> x", o cmd lê "0>"
 			for p, conteudo := range arquivos {
 				p = filepath.Join(pen, filepath.FromSlash(p))
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

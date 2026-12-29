@@ -41,7 +41,7 @@ func TestReiniciarNaTelaDaBIOS(t *testing.T) {
 	certo := func(tela string) url.Values {
 		return url.Values{"tela": {tela}, "aviso": {"5"}, "ciente": {"1"}}
 	}
-	const bios, opcoes = `name="tela" value="bios"`, `name="tela" value="opcoes"`
+	const bios, shift = `name="tela" value="bios"`, "segure <b>Shift</b>"
 
 	maquina("windows", protocol.FirmwareUEFI)
 	if b := tela(sessaoAdmin); strings.Contains(b, bios) || !strings.Contains(b, "o agente desta máquina ainda não sabe fazer isso") {
@@ -57,21 +57,21 @@ func TestReiniciarNaTelaDaBIOS(t *testing.T) {
 	if l := pede(certo("bios")); l != "erro=parar-nao-da" {
 		t.Errorf("Mac: %s", l)
 	}
-	// Em modo antigo, a placa não recebe recado: sobram as opções do Windows.
+	// Em modo antigo, a placa não recebe recado.
 	maquina("windows", protocol.FirmwareLegacy, protocol.CapabilityRestartInto)
-	if b := tela(sessaoAdmin); strings.Contains(b, bios) || !strings.Contains(b, opcoes+" checked") {
+	if b := tela(sessaoAdmin); strings.Contains(b, `id="parar"`) {
 		t.Error("modo antigo")
 	}
 	if l := pede(certo("bios")); l != "erro=parar-nao-da" {
 		t.Errorf("modo antigo: %s", l)
 	}
 	maquina("linux", protocol.FirmwareUEFI, protocol.CapabilityRestartInto)
-	if b := tela(sessaoAdmin); !strings.Contains(b, bios) || strings.Contains(b, opcoes) {
-		t.Error("no Linux, só a tela da BIOS")
+	if b := tela(sessaoAdmin); !strings.Contains(b, bios) || strings.Contains(b, shift) {
+		t.Error("no Linux, sem a dica do Windows")
 	}
 
 	maquina("windows", protocol.FirmwareUEFI, protocol.CapabilityRestartInto)
-	if b := tela(sessaoAdmin); !strings.Contains(b, bios) || !strings.Contains(b, opcoes) || strings.Contains(b, "protegido pelo BitLocker") {
+	if b := tela(sessaoAdmin); !strings.Contains(b, bios) || !strings.Contains(b, shift) || strings.Contains(b, "protegido pelo BitLocker") {
 		t.Error("Windows em UEFI")
 	}
 	if b := tela(sessaoTeste); strings.Contains(b, `id="parar"`) {
@@ -130,7 +130,10 @@ func TestReiniciarNaTelaDaBIOS(t *testing.T) {
 	if b := pagina(h, "GET", maq+"?aba=bios&parar=bios&job=1", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "reinicia e para na tela da BIOS") {
 		t.Error("o aviso depois do pedido")
 	}
-	if l := pede(certo("opcoes")); l != "erro=reinicio-aberto&job=1" {
+	if l := pede(certo("opcoes")); l != "erro=parar-form" {
+		t.Errorf("as opções do Windows não existem mais: %s", l)
+	}
+	if l := pede(certo("bios")); l != "erro=reinicio-aberto&job=1" {
 		t.Errorf("dois ao mesmo tempo: %s", l)
 	}
 }

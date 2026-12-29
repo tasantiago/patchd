@@ -16,7 +16,7 @@ Nada foi instalado em produção, nenhum arquivo seu foi apagado e o `.env` não
 
 | O que há de novo | Para quê |
 |---|---|
-| **Reiniciar e parar na tela da BIOS**, ou na escolha do pen drive | Ninguém mais procura F2, F10 ou F12. É para quem está na frente do computador |
+| **Reiniciar e parar na tela da BIOS** | Ninguém mais procura F2, F10 ou Del. É para quem está na frente do computador |
 | **Versões da BIOS por modelo** | Quem está atrasado em relação aos iguais. Você pode dizer a mínima que a casa exige |
 | **A BIOS na ficha** | Antes de formatar, libera o pen drive. Na entrega, bloqueia de novo, traz a senha da placa e confere o resto |
 | **Deixar os iguais com a BIOS deste** | Acerte um computador na mão e leve aos outros do mesmo modelo, com conferência antes |

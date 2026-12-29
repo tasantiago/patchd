@@ -53,17 +53,14 @@ type RebootParams struct {
 	// Force, com Asked: reinicia mesmo com algo por salvar, e mesmo que o Mac fique fora da rede até alguém digitar a senha
 	// do FileVault.
 	Force bool `json:"force,omitempty"`
-	// Into, com Asked (docs/bios-config.md, seção 11): a tela em que o computador para, em vez de voltar ao sistema: a da BIOS, ou as
-	// opções de inicialização do Windows, onde se escolhe o pen drive ou a rede. Só vai a agentes que anunciam
-	// protocol.CapabilityRestartInto: os anteriores recusam o campo.
+	// Into, com Asked (docs/bios-config.md, seção 11): a tela em que o computador para, em vez de voltar ao sistema: a da BIOS. Só vai a
+	// agentes que anunciam protocol.CapabilityRestartInto: os anteriores recusam o campo.
 	Into string `json:"tela,omitempty"`
 }
 
-// As telas em que o reinício pode parar.
-const (
-	RebootIntoBIOS    = "bios"
-	RebootIntoOptions = "opcoes"
-)
+// RebootIntoBIOS é a tela em que o reinício pode parar. As opções de inicialização do Windows ficaram de fora: o shutdown /o recusa quem não é um usuário com sessão, e o
+// agente é o SYSTEM (conferido no Windows 11, no Server 2022 e no 2025).
+const RebootIntoBIOS = "bios"
 
 // Delay devolve o aviso como duração.
 func (p RebootParams) Delay() time.Duration { return time.Duration(p.DelayMinutes) * time.Minute }
@@ -100,7 +97,7 @@ func ParseRebootParams(raw json.RawMessage) (RebootParams, error) {
 	}
 	switch p.Into {
 	case "":
-	case RebootIntoBIOS, RebootIntoOptions:
+	case RebootIntoBIOS:
 		if !p.Asked || p.At != nil || p.Quiet || p.Force { // alguém está na frente do computador, à espera da tela
 			return p, errors.New("o reinício que para numa tela é pedido na hora, sem outras opções")
 		}
