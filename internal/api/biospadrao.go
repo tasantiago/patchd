@@ -258,6 +258,7 @@ type stdMachineRow struct {
 type stdView struct {
 	pageBase
 	NoJobs    bool
+	Auto      *stdAutoView
 	Total     int
 	Buckets   []string
 	Goals     []stdGoalRow
@@ -354,6 +355,13 @@ func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		return ""
 	}
 
+	if v.Auto, err = a.biosStdAutoView(r.Context(), plans, machine); a.canceled(r, err) {
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "ler o padrão automático da BIOS", err)
+		return
+	}
 	if goal, bucket, ok := strings.Cut(q.Get("ver"), "."); ok && slices.Contains(biosstd.Goals, goal) && stdBucketLabel[bucket] != "" {
 		v.Listing = biosstd.GoalLabel[goal] + " › " + strings.ToLower(stdBucketLabel[bucket])
 		for _, p := range plans {
@@ -518,7 +526,11 @@ func stdFlash(q url.Values, v *stdView) {
 			v.Flash += fmt.Sprintf(" %d ficaram de fora (o motivo está no log do servidor).", sk)
 		}
 	}
+	if q.Has("continua") {
+		v.Flash = "O padrão automático continua. Ele recomeça por um computador de cada modelo."
+	}
 	v.Error = map[string]string{
+		"solta":     "Essa parada já não existe: alguém mandou continuar antes.",
 		"sem-jobs":  "O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE): a alteração vai como job assinado.",
 		"vazio":     "Nenhuma máquina neste lote: marque ao menos um objetivo com máquinas a corrigir.",
 		"motivo":    fmt.Sprintf("Informe o motivo (de %d a %d caracteres): o chamado ou a ordem de serviço.", minReasonLength, maxReasonLength),

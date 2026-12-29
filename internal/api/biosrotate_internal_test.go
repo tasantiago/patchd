@@ -52,6 +52,18 @@ func (b *bancadaBIOS) inventario(id, marca, modelo string, temSenha bool) {
 	}
 }
 
+// ficha: o computador está na bancada, com uma ficha de provisionamento aberta.
+func (b *bancadaBIOS) ficha(id string) {
+	b.t.Helper()
+	ctx := b.t.Context()
+	if _, _, err := b.st.SaveProvisionImage(ctx, provision.Image{Name: "Windows 11", OS: provision.Windows, Kind: provision.KindWindows, Edition: "Windows 11 Pro", Arch: "amd64", Active: true, UpdatedAt: b.agora, UpdatedBy: "ana"}); err != nil {
+		b.t.Fatal(err)
+	}
+	if _, err := b.st.CreateProvisionOrder(ctx, provision.Order{ImageID: 1, ImageName: "Windows 11", MachineID: id, Hostname: id, CreatedBy: "ana", CreatedAt: b.agora}, ""); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
 // ativa: a senha pw vale neste computador há tantos dias.
 func (b *bancadaBIOS) ativa(id, modelo, pw string, dias int) store.BIOSPassword {
 	b.t.Helper()
@@ -242,12 +254,7 @@ func TestQuemATrocaAutomaticaNaoToca(t *testing.T) {
 	b.ativa("pc-04", "D", "dbcd2345efgh", 200)
 	ctx := t.Context()
 	// pc-01: na bancada, com uma ficha aberta.
-	if _, _, err := b.st.SaveProvisionImage(ctx, provision.Image{Name: "Windows 11", OS: provision.Windows, Kind: provision.KindWindows, Edition: "Windows 11 Pro", Arch: "amd64", Active: true, UpdatedAt: b.agora, UpdatedBy: "ana"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.st.CreateProvisionOrder(ctx, provision.Order{ImageID: 1, ImageName: "Windows 11", MachineID: "pc-01", Hostname: "pc-01", CreatedBy: "ana", CreatedAt: b.agora}, ""); err != nil {
-		t.Fatal(err)
-	}
+	b.ficha("pc-01")
 	// pc-02: uma mudança de parâmetro a caminho, que leva a senha de hoje.
 	if _, err := jobs.Issue(ctx, b.st, b.a.jobKey, jobs.Request{MachineID: "pc-02", Type: jobs.TypeBIOSSettings, TTL: time.Hour, By: "ana",
 		Params: json.RawMessage(`{"vendor":"hp","box_key":"` + strings.Repeat("a", 12) + `","changes":[{"name":"Wake On LAN","value":"Enable"}]}`)}, b.agora); err != nil {

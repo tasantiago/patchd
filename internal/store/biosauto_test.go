@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/biosauto"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 func testarParadasDaBIOS(t *testing.T, st interface {
@@ -54,4 +55,53 @@ func TestParadasDaBIOSPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	testarParadasDaBIOS(t, NewPostgres(pool))
+}
+
+func testarMudancasPor(t *testing.T, st interface {
+	SaveInventory(context.Context, string, protocol.InventoryReport) (bool, error)
+	NextJobID(context.Context) (int64, error)
+	CreateJob(context.Context, NewJob) error
+	FinishJob(context.Context, int64, string, string, time.Time) (bool, error)
+	BIOSSettingsBy(context.Context, string, time.Time) ([]JobRow, error)
+}) {
+	ctx, agora := t.Context(), time.Now().UTC().Truncate(time.Second)
+	if _, err := st.SaveInventory(ctx, "pc-01", protocol.InventoryReport{SchemaVersion: 1, Hash: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	pede := func(tipo, quem string) int64 {
+		t.Helper()
+		id, err := st.NextJobID(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateJob(ctx, NewJob{ID: id, MachineID: "pc-01", Type: tipo, CreatedBy: quem, NotAfter: agora.Add(time.Hour),
+			Signed: protocol.SignedJob{Payload: "{}", Signature: "x"}}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	um := pede("bios_settings", "auto")
+	pede("bios_settings", "ana")
+	pede("scan", "auto")
+	dois := pede("bios_settings", "auto")
+	if ok, err := st.FinishJob(ctx, um, "concluido", "ok", agora); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	l, err := st.BIOSSettingsBy(ctx, "auto", agora.Add(-time.Hour))
+	if err != nil || len(l) != 2 || l[0].ID != um || l[0].State != "concluido" || l[0].FinishedAt == nil || !l[0].FinishedAt.Equal(agora) || l[1].ID != dois || l[1].State != "pendente" || l[1].MachineID != "pc-01" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if l, err := st.BIOSSettingsBy(ctx, "auto", agora.Add(time.Hour)); err != nil || len(l) != 0 {
+		t.Errorf("antes da data não conta: %+v %v", l, err)
+	}
+}
+
+func TestMudancasPorMemoria(t *testing.T) { testarMudancasPor(t, NewMemory()) }
+
+func TestMudancasPorPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(t.Context(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	testarMudancasPor(t, NewPostgres(pool))
 }

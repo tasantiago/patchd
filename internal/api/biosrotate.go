@@ -252,7 +252,7 @@ func (a *api) provisioningNow(ctx context.Context) (map[string]bool, error) {
 	return out, nil
 }
 
-// biosAutoLoop troca as senhas da BIOS que estão na hora.
+// biosAutoLoop troca as senhas da BIOS que estão na hora, e devolve ao padrão quem saiu dele.
 func (a *api) biosAutoLoop(ctx context.Context) {
 	t := time.NewTicker(biosAutoEvery)
 	defer t.Stop()
@@ -262,10 +262,16 @@ func (a *api) biosAutoLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		// Uma depois da outra: a mudança de parâmetro leva a senha de hoje, e não pode cruzar com a troca dela.
 		if n, err := a.biosRotatePass(ctx); err != nil && ctx.Err() == nil {
 			a.logger.Warn("senha da BIOS: a passada automática falhou; tento de novo na próxima", "error", err, "trocas", n)
 		} else if n > 0 {
 			a.logger.Info("senha da BIOS: trocas automáticas pedidas", "trocas", n)
+		}
+		if n, err := a.biosStdAutoPass(ctx); err != nil && ctx.Err() == nil {
+			a.logger.Warn("padrão da BIOS: a passada automática falhou; tento de novo na próxima", "error", err, "pedidos", n)
+		} else if n > 0 {
+			a.logger.Info("padrão da BIOS: mudanças automáticas pedidas", "pedidos", n)
 		}
 	}
 }

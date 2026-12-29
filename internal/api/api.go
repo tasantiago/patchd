@@ -321,6 +321,7 @@ type Store interface {
 	AddBIOSChanges(ctx context.Context, machineID string, at time.Time, changes []bioschange.Change) error
 	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
 	BIOSHolds(ctx context.Context, kind string) ([]biosauto.Hold, error)
+	BIOSSettingsBy(ctx context.Context, by string, since time.Time) ([]store.JobRow, error)
 	HoldBIOSAuto(ctx context.Context, kind string, s biosauto.Stop, at time.Time) (bool, error)
 	ResumeBIOSAuto(ctx context.Context, kind, scope, by string, at time.Time) (bool, error)
 	// A senha da BIOS que ficou no registro de antes (docs/bios-senha.md, seção 13).
@@ -991,7 +992,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/bios/parametros", a.sameOrigin(a.adminAction(a.biosParamAction)))
 	mux.Handle("GET /painel/bios/padrao", a.adminAction(a.biosStdPage))                  // docs/bios-config.md, seção 9
 	mux.Handle("POST /painel/bios/padrao", a.sameOrigin(a.adminAction(a.biosStdAction))) // idem
-	mux.Handle("GET /painel/bios/rotacao", a.adminAction(a.biosRotatePage))              // docs/bios-rotacao.md
+	mux.Handle("POST /painel/bios/padrao/continuar", a.sameOrigin(a.adminAction(a.biosStdResumeAction)))
+	mux.Handle("GET /painel/bios/rotacao", a.adminAction(a.biosRotatePage)) // docs/bios-rotacao.md
 	mux.Handle("POST /painel/bios/copia", a.sameOrigin(a.adminAction(a.biosCopyDownload)))
 	mux.Handle("GET /painel/bios/rotacao.csv", a.adminAction(a.biosAgesCSV))
 	mux.Handle("POST /painel/bios/rotacao/continuar", a.sameOrigin(a.adminAction(a.biosResumeAction)))

@@ -16,6 +16,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/biosstd"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/helpdesk"
@@ -570,16 +571,39 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return strings.Join(l, ", ")
 			}},
-		{Key: api.BIOSRotateKey, Group: "Senha da BIOS", Label: "Trocar a senha da BIOS por prazo", Kind: settings.Select, Options: biosRotateChoices,
+		{Key: api.BIOSRotateKey, Group: "Senha da BIOS e padrão", Label: "Trocar a senha da BIOS por prazo", Kind: settings.Select, Options: biosRotateChoices,
 			Default: "0", Help: "Só onde a senha que vale já está na guarda: o servidor sorteia outra e a grava, com a de hoje tirada da guarda. Um computador de cada modelo vai antes; os outros esperam a resposta dele. Uma falha para o modelo, três param tudo, e o aviso vai para o canal: senha errada repetida trava a placa, então só uma pessoa manda continuar. Quem está com ficha de provisionamento aberta fica de fora. Precisa da chave de guarda (PATCHD_BIOS_ESCROW_KEY_FILE). Antes de ligar, troque à mão uma de cada modelo e entre na BIOS com ela. docs/bios-rotacao.md.",
 			Effect: "em até 10 minutos", Check: checkChoice(biosRotateChoices, "use 0, 90, 180 ou 365"), Show: showChoice(biosRotateChoices)},
-		{Key: api.BIOSRotateSeenKey, Group: "Senha da BIOS", Label: "Trocar a senha da BIOS que alguém viu", Kind: settings.Select, Options: biosSeenChoices,
+		{Key: api.BIOSRotateSeenKey, Group: "Senha da BIOS e padrão", Label: "Trocar a senha da BIOS que alguém viu", Kind: settings.Select, Options: biosSeenChoices,
 			Default: "0", Help: "Quem revela a senha para um atendimento continua sabendo dela depois. Com um prazo escolhido, ela é trocada sozinha, com os mesmos cuidados do parâmetro acima. docs/bios-rotacao.md.",
 			Effect: "em até 10 minutos", Check: checkChoice(biosSeenChoices, "use 0, 8, 24 ou 72"), Show: showChoice(biosSeenChoices)},
-		{Key: api.BIOSRotateNewKey, Group: "Senha da BIOS", Label: "Definir a senha em quem está sem nenhuma", Kind: settings.Select, Options: biosNewChoices,
+		{Key: api.BIOSRotateNewKey, Group: "Senha da BIOS e padrão", Label: "Definir a senha em quem está sem nenhuma", Kind: settings.Select, Options: biosNewChoices,
 			Default: "0", Help: "Ligado: o computador novo, ou o que perdeu a senha, ganha uma sorteada, guardada cifrada. Em parte dos Dell e Lenovo a primeira senha só entra pela tela da BIOS: nesses, a primeira tentativa falha, o modelo para e o aviso diz. docs/bios-rotacao.md.",
 			Effect: "em até 10 minutos", Check: checkChoice(biosNewChoices, "use 0 (não) ou 1 (definir)"), Show: showChoice(biosNewChoices)},
-		{Key: api.BIOSAutoLimitKey, Group: "Senha da BIOS", Label: "Quantos computadores por dia, no máximo", Kind: settings.Select, Options: biosLimitChoices,
+		{Key: api.BIOSStdAutoKey, Group: "Senha da BIOS e padrão", Label: "Manter o padrão da BIOS sozinho", Kind: settings.Multi, Options: biosStdChoices(),
+			Help:   "O computador que sai do que estiver marcado volta sozinho, com os mesmos cuidados da troca da senha: um de cada modelo antes, limite por dia, e a parada quando começa a falhar. Em vários modelos o valor novo só vale depois do reinício, que o patchd não força. Quem sai do padrão três vezes em 30 dias deixa de ser corrigido, e a página diz. docs/bios-rotacao.md.",
+			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
+				var out []string
+				for _, k := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' }) {
+					if !slices.Contains(biosstd.Goals, k) {
+						return "", errors.New("use " + strings.Join(biosstd.Goals, ", "))
+					}
+					if !slices.Contains(out, k) {
+						out = append(out, k)
+					}
+				}
+				return strings.Join(out, ","), nil
+			}, Show: func(v string) string {
+				if v == "" {
+					return "nada"
+				}
+				l := strings.Split(v, ",")
+				for i, k := range l {
+					l[i] = showChoice(biosStdChoices())(k)
+				}
+				return strings.Join(l, ", ")
+			}},
+		{Key: api.BIOSAutoLimitKey, Group: "Senha da BIOS e padrão", Label: "Quantos computadores por dia, no máximo", Kind: settings.Select, Options: biosLimitChoices,
 			Default: "50", Help: "O limite do que o patchd muda sozinho na BIOS em 24 horas. Para trocar as senhas de 3.500 computadores em 180 dias bastam 20 por dia. docs/bios-rotacao.md.",
 			Effect: "em até 10 minutos", Check: checkChoice(biosLimitChoices, "use 10, 25, 50, 100 ou 200"), Show: showChoice(biosLimitChoices)},
 		{Key: "PATCHD_TELEGRAM_CHAT", Group: "Telegram", Label: "Canal dos avisos",
@@ -775,6 +799,14 @@ var (
 	biosNewChoices    = []settings.Option{{Value: "0", Label: "não"}, {Value: "1", Label: "sim, sorteada e guardada"}}
 	biosLimitChoices  = []settings.Option{{Value: "10", Label: "10"}, {Value: "25", Label: "25"}, {Value: "50", Label: "50"}, {Value: "100", Label: "100"}, {Value: "200", Label: "200"}}
 )
+
+// biosStdChoices: os objetivos do padrão da BIOS.
+func biosStdChoices() (out []settings.Option) {
+	for _, g := range biosstd.Goals {
+		out = append(out, settings.Option{Value: g, Label: biosstd.GoalLabel[g]})
+	}
+	return out
+}
 
 // checkChoice aceita só o que está na lista.
 func checkChoice(l []settings.Option, msg string) func(string) (string, error) {

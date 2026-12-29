@@ -97,3 +97,32 @@ func (m *Memory) ResumeBIOSAuto(_ context.Context, kind, scope, by string, at ti
 	m.biosHolds[k] = h
 	return true, nil
 }
+
+// BIOSSettingsBy lista os jobs que mudam parâmetros da BIOS pedidos por alguém, desde uma data, na ordem em que foram pedidos. É o que o padrão automático já fez.
+func (p *Postgres) BIOSSettingsBy(ctx context.Context, by string, since time.Time) ([]JobRow, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT id, machine_id, state, created_at, finished_at FROM jobs WHERE type = 'bios_settings' AND created_by = $1 AND created_at >= $2 ORDER BY id`, by, since)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (JobRow, error) {
+		j := JobRow{Type: "bios_settings", CreatedBy: by}
+		err := r.Scan(&j.ID, &j.MachineID, &j.State, &j.CreatedAt, &j.FinishedAt)
+		j.CreatedAt, j.FinishedAt = j.CreatedAt.UTC(), utc(j.FinishedAt)
+		return j, err
+	})
+}
+
+// BIOSSettingsBy na memória.
+func (m *Memory) BIOSSettingsBy(_ context.Context, by string, since time.Time) ([]JobRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []JobRow{}
+	for _, j := range m.jobs {
+		if j.Type == "bios_settings" && j.CreatedBy == by && !j.CreatedAt.Before(since) {
+			out = append(out, j.JobRow)
+		}
+	}
+	slices.SortFunc(out, func(a, b JobRow) int { return int(a.ID - b.ID) })
+	return out, nil
+}

@@ -163,6 +163,9 @@ O pedido (10/11/2026): padronizar a BIOS do parque inteiro, independente de mode
 **senha de administrador**, **Wake on LAN ligado** e **boot por USB desligado**. Fica em
 **Computadores › Controle da BIOS › Padrão da casa** (`/painel/bios/padrao`, só admin).
 
+A correção pode ficar **automática**: o computador que sai do padrão volta sozinho, com freio e desligada de fábrica
+([bios-rotacao.md](bios-rotacao.md), "O padrão que se mantém sozinho").
+
 **Objetivos, não nomes.** Cada fabricante (e às vezes cada geração) chama a mesma coisa de um
 jeito, com valores diferentes. O padrão é escrito como objetivo, e `internal/biosstd` o resolve
 para cada máquina com as configurações que **a própria BIOS informou** no inventário (seção 2).

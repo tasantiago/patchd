@@ -729,6 +729,6 @@ Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de n
 - [x] ROT3 A página *Rotação das senhas*: idade, próximas, paradas e por quê, da BIOS e do administrador local, com planilha
 - [x] ROT4 A cópia de emergência: baixar pelo painel, saber quando ficou velha, e provar que a chave do cofre abre
 - [x] ROT5 Trocar a própria chave de guarda, sem perder nenhuma senha
-- [ ] ROT6 O padrão da casa mantido sozinho: quem saiu dele volta, com o mesmo freio
+- [x] ROT6 O padrão da casa mantido sozinho: quem saiu dele volta, com o mesmo freio
 - [ ] ROT7 Desfazer uma mudança da BIOS
 - [ ] ROT99 Caça a bugs, testes que faltam, documentos e relatório

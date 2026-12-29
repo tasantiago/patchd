@@ -2498,6 +2498,14 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </form>
 {{else}}<p class="muted">Nenhuma máquina a corrigir nos objetivos e no grupo escolhidos.</p>{{end}}
 </div>{{end}}
+{{with .Auto}}<div class="card" id="automatico"><div class="card-cab"><h2>Manter sozinho</h2><span class="nivel-pill {{if .Holds}}erro{{else if .Goals}}ok{{end}}">{{if not .Goals}}desligado{{else if .Holds}}parado{{else}}ligado{{end}}</span></div>
+{{range $i, $h := .Holds}}<div class="aviso erro" role="alert"><p><b>Parado em {{$h.Label}}</b>, desde {{$h.When}}: {{$h.Reason}}.</p>
+<form class="acao" method="post" action="/painel/bios/padrao/continuar"><input type="hidden" name="escopo" value="{{$h.Scope}}"><label for="cont-{{$i}}">Já viu o que falhou?</label> <input id="cont-{{$i}}" name="motivo" required minlength="{{$.Auto.MinReason}}" maxlength="{{$.Auto.MaxReason}}" placeholder="O que foi visto e resolvido"> <button type="submit">Continuar</button></form></div>
+{{end}}{{if .Goals}}<p>O computador que sai daqui volta sozinho: {{range $i, $g := .Goals}}{{if $i}}; {{end}}<b>{{$g}}</b>{{end}}. Até {{.Limit}} por dia; hoje ainda cabem {{.Left}}.</p>
+{{if .Rows}}<div class="tabela"><table><thead><tr><th>Computador</th><th>O que muda</th><th>O que falta</th></tr></thead><tbody>
+{{range .Rows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a><br><small class="muted">{{.Vendor}}</small></td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td><td>{{if .Detail}}{{.Detail}}{{else}}<span class="nivel-ok">vai na próxima passada, em até 10 minutos</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .More}}<p class="muted">E mais {{.More}}.</p>{{end}}{{else}}<p class="muted">Nada a pedir agora. Quem espera o reinício, tem uma tarefa a caminho ou falhou há pouco está na contagem de cada objetivo, acima.</p>{{end}}{{else}}<p>Hoje, quem sai do padrão só volta quando alguém monta um lote. Ligado, o patchd corrige sozinho os objetivos escolhidos, um computador de cada modelo antes dos outros, e para se der errado.</p>{{end}}
+<p class="muted"><a href="/painel/configuracao?aba=parametros">Mudar em Parâmetros › Senha da BIOS e padrão</a></p></div>{{end}}
 {{if .Listing}}<div class="card" id="lista"><div class="card-cab"><h2>{{.Listing}}</h2><span class="muted"><a href="/painel/bios/padrao">fechar a lista</a></span></div>
 {{if .ListRows}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Na BIOS</th><th>Detalhe</th></tr></thead><tbody>
 {{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{else}}—{{end}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}

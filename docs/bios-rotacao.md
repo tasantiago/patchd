@@ -8,7 +8,7 @@ administrador escolher, e o que começa a dar errado para sozinho.
 
 ## Ligar
 
-Antes: troque à mão a senha de **um computador de cada modelo** e entre na BIOS dele com a senha revelada. Depois, em **Configuração › Parâmetros › Senha da BIOS**:
+Antes: troque à mão a senha de **um computador de cada modelo** e entre na BIOS dele com a senha revelada. Depois, em **Configuração › Parâmetros › Senha da BIOS e padrão**:
 
 | Parâmetro | Escolhas | O que faz |
 |---|---|---|
@@ -45,6 +45,22 @@ O aviso vai para o canal e para o e-mail (tipo **seguranca**) e para o SIEM (`bi
 escreve o que encontrou e clica em **Continuar** (`bios.auto.continuar` na auditoria). A troca recomeça por um computador de cada modelo. O computador que falhou não
 é tentado de novo: a senha da guarda não é a que está nele, e alguém a acerta na aba BIOS.
 
+## O padrão que se mantém sozinho
+
+O mesmo cuidado, para os parâmetros: em **Configuração › Parâmetros › Senha da BIOS e padrão › Manter o padrão da BIOS sozinho** (`PATCHD_BIOS_PADRAO_AUTO`), marque
+o que a casa quer sempre igual: Wake on LAN ligado, boot por USB desligado, volta a ligar depois de faltar luz. Nada marcado, nada muda.
+
+O computador que sai do padrão volta na passada seguinte: o novo, e o que alguém mudou. Vale tudo de cima (um de cada modelo antes, limite por dia, ficha aberta, parada
+que só uma pessoa solta), com a conta separada: a parada das senhas não para o padrão, e a do padrão não para as senhas. O cartão **Manter sozinho**, em *Padrão da casa*,
+mostra quem vai e por que alguém espera. Além daqueles motivos:
+
+- **a última alteração falhou**: não tenta de novo, nem no dia seguinte; veja o motivo na aba BIOS;
+- **a BIOS aceitou e continua com o valor antigo**: insistir não resolve. O valor novo só aparece depois do reinício, que o patchd não força; passada uma semana, confira na
+  tela dela;
+- **três vezes em 30 dias**: alguém, ou outro programa, está desfazendo. *O que mudou nesta BIOS* diz quando.
+
+Com senha na BIOS, a de hoje sai da guarda. Quem tem uma que a guarda não conhece fica de fora até a primeira troca.
+
 ## A idade de cada uma
 
 *Há quanto tempo valem* conta as senhas que estão na guarda, da BIOS e do [administrador local](admin-local.md), por idade: quantas têm mais de um ano, quantas
@@ -55,4 +71,4 @@ desde quando vale, quem a viu e se está na hora de trocar; nunca a senha. A exp
 
 Em **Senha › em lote**, marque *Já com a senha da guarda* e escolha a idade: 90, 180 ou 365 dias. É a mesma troca, na hora que você quiser, com a conferência antes.
 
-**Por dentro**: `internal/biosauto` decide a vez e a parada; `internal/api/biosrotate.go` faz; as paradas ficam em `bios_auto_holds` (migração 0171).
+**Por dentro**: `internal/biosauto` decide a vez e a parada; `internal/api/biosrotate.go` e `biosstdauto.go` fazem; as paradas ficam em `bios_auto_holds` (migração 0171).
