@@ -27,8 +27,6 @@ O caminho inteiro, tela por tela, está em `docs/provisionamento-passo-a-passo.m
 
 Tudo funciona no claro, no escuro e no celular, sem JavaScript e sem nada de fora.
 
-@@WIM@@
-
 ## Defeitos que achei e consertei
 
 - **A página com erro escondia os botões, no painel inteiro.** Se a entrega era recusada, a página voltava sem o formulário, e o que a pessoa escreveu se perdia. A causa
@@ -37,4 +35,4 @@ Tudo funciona no claro, no escuro e no celular, sem JavaScript e sem nada de for
 - **Sem nenhuma imagem cadastrada**, dava para chegar a um formulário impossível de gravar. Agora a tela diz o que falta.
 - Nomes muito compridos alargavam a página em quatro lugares novos, e o verde de "feito" tinha pouco contraste. Os testes pegaram antes do `main`.
 
-@@TESTE@@
+O relatório completo, com a BIOS e as provas, vem na PR seguinte.
