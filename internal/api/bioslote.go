@@ -373,7 +373,7 @@ const loteBase = "/painel/bios/lote"
 // biosLotePage mostra a contagem da frota, o formulário do lote e, com um lote escolhido, a
 // prévia a conferir.
 func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	v := loteView{pageBase: a.baseFor(r.Context(), s, "Senha da BIOS em lote", "configuracao"), On: a.escrow != nil, NoJobs: a.jobKey == nil,
+	v := loteView{pageBase: a.baseFor(r.Context(), s, "Senha da BIOS em lote", "bios"), On: a.escrow != nil, NoJobs: a.jobKey == nil,
 		MaxCurrent: maxCurrentPassword, MinReason: minRevealReason, MaxReason: maxRevealReason, MaxFailures: loteMaxFailures}
 	q := r.URL.Query()
 	loteFlash(q, &v)
@@ -621,7 +621,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 func loteFlash(q url.Values, v *loteView) {
 	if n, err := strconv.Atoi(q.Get("feitas")); err == nil && q.Has("feitas") {
 		sk, _ := strconv.Atoi(q.Get("puladas"))
-		v.Flash = fmt.Sprintf("Gravação pedida para %d máquina(s). Cada uma grava no próximo check-in e responde no cartão Senha da BIOS; a contagem abaixo acompanha.", n)
+		v.Flash = fmt.Sprintf("Gravação pedida para %d máquina(s). Cada uma grava no próximo check-in e responde no cartão Senha, na aba BIOS; a contagem abaixo acompanha.", n)
 		if sk > 0 {
 			v.Flash += fmt.Sprintf(" %d ficaram de fora (mudaram de situação entre a conferência e o pedido; o motivo está no log do servidor).", sk)
 		}

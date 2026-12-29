@@ -46,7 +46,7 @@ const (
 	maxRevealReason = 200
 )
 
-// biosCard é o cartão "Senha da BIOS" na aba Hardware.
+// biosCard é o cartão "Senha da BIOS" na aba BIOS.
 type biosCard struct {
 	On         bool   // o servidor tem a chave de guarda
 	KeyID      string // a impressão dela
@@ -83,7 +83,7 @@ var biosStateLabel = map[string]struct{ label, level string }{
 	store.BIOSReplaced:  {"substituída", ""},
 }
 
-// biosView monta o cartão (só na aba Hardware).
+// biosView monta o cartão (só na aba BIOS).
 func (a *api) biosView(r *http.Request, id string, admin bool) (*biosCard, error) {
 	if err := a.settleBIOS(r.Context(), id); err != nil {
 		return nil, err
@@ -154,7 +154,7 @@ func (a *api) biosView(r *http.Request, id string, admin bool) (*biosCard, error
 	return c, nil
 }
 
-func biosBack(id, query string) string { return machinePath(id) + "?aba=hardware&" + query }
+func biosBack(id, query string) string { return machinePath(id) + "?aba=bios&" + query }
 
 // prepareBIOSAction sorteia e guarda uma senha nova (pendente). Nada muda na máquina.
 func (a *api) prepareBIOSAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
@@ -342,7 +342,7 @@ func biosFlash(q map[string][]string, v *machineView) bool {
 		"sem-jobs":     "A gravação usa um job assinado, e o servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE).",
 		"incerta":      "Há uma senha incerta nesta máquina: confira na BIOS qual vale e resolva antes de gravar outra.",
 		"nao-pendente": "Esta senha não está mais esperando a gravação (outro pedido chegou antes?).",
-		"bloqueada":    "A gravação não pode seguir nesta máquina: o motivo está no cartão Senha da BIOS.",
+		"bloqueada":    "A gravação não pode seguir nesta máquina: o motivo está no cartão Senha.",
 		"senha-atual":  fmt.Sprintf("A BIOS desta máquina já tem senha: informe a atual (a padrão do parque, até %d caracteres; na Lenovo, sem acento, espaço, vírgula ou ponto e vírgula) ou cadastre a senha padrão do fabricante em Configuração › BIOS.", maxCurrentPassword),
 		"resolver":     "Escolha qual senha vale (a nova ou a anterior); só uma senha incerta pode ser resolvida.",
 	}[get("bios-erro")]

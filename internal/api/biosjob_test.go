@@ -26,7 +26,7 @@ func TestGravacaoDaSenhaDaBIOS(t *testing.T) {
 	ctx := context.Background()
 	const id = "60ef97e4-0001"
 	const maq = "/painel/maquinas/" + id
-	hw := maq + "?aba=hardware"
+	hw := maq + "?aba=bios"
 	guardaPriv, _ := machinebox.Generate()
 	_, jobPriv, _ := jobs.GenerateKey()
 	caixaPriv, _ := machinebox.Generate()

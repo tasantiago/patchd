@@ -175,7 +175,7 @@ func (a *api) biosCertsPage(w http.ResponseWriter, r *http.Request) {
 		a.sendCSV(w, r, "patchd-secure-boot-"+a.now().UTC().Format("20060102-1504")+".csv", len(data), func(b *bytes.Buffer) error { return export.Table(b, header, data) })
 		return
 	}
-	v.pageBase = a.base(r, "Certificados do Secure Boot", "bios-versoes")
+	v.pageBase = a.base(r, "Certificados do Secure Boot", "bios")
 	href := func(path, see string) string {
 		p := url.Values{}
 		if model != "" {
@@ -229,7 +229,7 @@ func certSummary(fw *protocol.Firmware) biosSummaryRow {
 
 func init() {
 	template.Must(pages.New("bios-certificados").Parse(`{{template "topo" .}}
-<p>{{if .One}}<a href="/painel/bios/certificados">← Todos os modelos</a>{{else}}<a href="/painel/bios/versoes">← Versões da BIOS</a>{{end}}</p>
+<p>{{if .One}}<a href="/painel/bios/certificados">← Todos os modelos</a>{{else}}<a href="/painel/bios">← Controle da BIOS</a>{{end}}</p>
 <h1>Certificados do Secure Boot{{with .One}}: {{.Name}}{{end}}</h1>
 <p class="muted">Os certificados da Microsoft de 2011, que dizem à placa em quem confiar na partida, venceram em 2026. Quem só tem esses <b>continua ligando</b>, mas deixa de receber as correções da partida.</p>
 {{if not .Total}}<p class="vazio"><strong>Nada para mostrar ainda</strong>A lista aparece quando os inventários chegarem. Máquinas virtuais e Macs ficam de fora.</p>{{else}}
