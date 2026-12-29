@@ -734,3 +734,18 @@ Pedido: *"Melhore o controle da Bios, rotacionamento de senha e o que achar de n
 - [x] ROT8 A cópia de emergência leva também as chaves do FileVault dos Macs
 - [x] ROT99 Caça a bugs, testes que faltam, documentos e relatório
 - [x] ROT10 A primeira senha, digitada na bancada: a ficha gera uma fácil, o técnico a põe na BIOS sem senha, e a troca parte dela (pedido de 29/12)
+
+## Fase 29: o agente que volta sozinho (pedido de 29/12/2026)
+
+Pedido: *"técnicas de recuperação de falhas, o agente parou, ou foi excluído sem querer ou pelo antivírus, alguém finalizou o serviço e não foi o servidor tentando atualizar, algum usuário administrador excluiu o programa principal... Preciso de uma solução automática para esse problema"*.
+
+**O que orienta.** (1) O que o sistema já sabe fazer vem primeiro: o gerenciador de serviços, o systemd, o launchd. (2) Nada que se pareça com vírus: nenhuma cópia escondida, nenhuma permissão tirada do administrador, nome e descrição que dizem o que é, e a desinstalação tira tudo de uma vez. (3) Contra o antivírus não se insiste: uma tentativa por dia, e o servidor avisa. (4) Quem para de propósito tem como dizer isso. (5) O servidor sabe o que houve em cada computador, e quem volta sempre a parar.
+
+- [x] REC1 As regras: o que está errado, quando agir, quando esperar, quando desistir
+- [ ] REC2 Windows: o serviço *patchd recovery*, no mesmo executável, pelo instalador e nos computadores que já têm o agente
+- [ ] REC3 Linux e Mac: o temporizador do sistema, e o processo encerrado por fora
+- [ ] REC4 O agente que roda e não anda (travado)
+- [ ] REC5 A atualização interrompida no meio, e a versão nova que não fica de pé volta para a anterior
+- [ ] REC6 No servidor: o que houve, onde, quem precisa de uma pessoa; parâmetro para desligar; aviso
+- [ ] REC7 O que nada no computador resolve (o antivírus tirou o arquivo): a GPO que conserta, e o que fazer
+- [ ] REC99 Caça a bugs, testes que faltam, documentos e relatório
