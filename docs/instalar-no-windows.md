@@ -22,15 +22,9 @@ dele ([macos.md](macos.md)) e o Linux, o `.deb` e o `.rpm` ([linux.md](linux.md)
 | *O serviço do agente não iniciou, e nada foi instalado* | Em geral, o antivírus segurou o programa: veja [antivirus.md](antivirus.md) |
 | *O administrador do sistema definiu diretivas para impedir esta instalação* | Quem abriu não é administrador, e a política não deixa pedir a senha de um. Num Prompt de Comando aberto com a conta dele: `msiexec /i` e o arquivo |
 
-<<<<<<< HEAD
-**O Windows protegeu o computador?** É o SmartScreen, com o arquivo que veio pelo navegador ou por e-mail: o agente não tem a assinatura
-de uma empresa que a Microsoft conheça. Clique em **Mais informações** e em **Executar assim mesmo**. De uma pasta da rede, o Windows pode
-só pedir para confirmar. Pela GPO ou por uma ferramenta da equipe, ninguém vê pergunta nenhuma.
-=======
 **O Windows protegeu o computador?** É o SmartScreen, com o arquivo que veio pelo navegador ou por e-mail: o instalador não tem a assinatura
 de uma empresa que a Microsoft conheça. Clique em **Mais informações** e em **Executar assim mesmo**. Aberto de uma pasta da rede ou
 copiado por uma ferramenta da equipe, ele não pergunta.
->>>>>>> prov/telegram
 
 ## Em muitos de uma vez
 

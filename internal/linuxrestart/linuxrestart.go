@@ -59,6 +59,11 @@ func (r *Restarter) Schedule(ctx context.Context, jobID int64, delay time.Durati
 	return r.schedule(ctx, jobID, delay, forUpdates)
 }
 
+// ScheduleWhy marca o reinício com outro motivo.
+func (r *Restarter) ScheduleWhy(ctx context.Context, jobID int64, delay time.Duration, why string) error {
+	return r.schedule(ctx, jobID, delay, why)
+}
+
 // O motivo, como a pessoa o lê.
 const (
 	forUpdates = "para concluir atualizações"

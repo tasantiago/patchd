@@ -173,10 +173,15 @@ aceita, e toda mudança passa de novo pela lista fechada (seção 3), no servido
 | Senha de administrador | a senha da guarda valendo na BIOS | é a senha em lote (`docs/bios-senha.md`, seção 12) |
 | Wake on LAN ligado | o WoL da placa cabeada (não o do Wi-Fi, o da dock nem a política de senha do WoL) e a economia profunda do desligado, que corta a energia da placa | HP `Wake On LAN`: Disable → Boot to Hard Drive; HP `S5 Maximum Power Savings`: Enable → Disable; Dell `WakeOnLan`: Disabled → LanOnly (WlanOnly → LanWlan); Dell `DeepSleepCtrl` → Disabled; Lenovo `WakeOnLAN`: Disable → ACOnly (notebook) ou Primary (desktop) |
 | Boot por USB desligado | a configuração que liga o boot por armazenamento USB | HP `USB Storage Boot`: Enable → Disable; Dell `UsbEmu` ("Enable USB Boot Support"): Enabled → Disabled; outros nomes com "USB Boot" / "Boot from USB" |
+| Volta a ligar depois de faltar luz | o que o computador faz quando a energia volta | HP `After Power Loss`: Power Off → Previous State; Dell `AcPwrRcvry`: Off → Last; ThinkCentre `AfterPowerLoss`: Power Off → Last State |
 
 Para ligar o WoL, o valor preferido mantém o boot normal ("Boot to Hard Drive", "LanOnly",
 "ACOnly"...); "Boot to Network" (a máquina acorda e tenta o PXE) só entra se for o único.
 Um WoL já ligado, com qualquer valor, conta como conforme.
+
+Depois da falta de luz, o valor preferido é **como estava**: quem estava ligado volta, quem estava desligado fica. "Ligar sempre" também conta como conforme, mas só é
+gravado se não houver o outro: um prédio inteiro ligando junto puxa energia à toa bem na volta dela. Notebook não tem a opção, porque tem bateria, e fica em "o
+modelo não tem a configuração".
 
 Ficam de fora de propósito: a `UsbEmuNoUsbBoot` das Dell antigas (o sentido é o contrário), a
 ordem de boot (é lista, não escolha), o suporte legado a USB da Lenovo (`USBBIOSSupport`: é o
@@ -206,7 +211,7 @@ máquina**, com as mesmas regras de sempre (seção 4): BitLocker suspenso por u
 chamada por configuração, parar na primeira senha recusada, a senha da guarda fechada para a
 caixa da máquina. A trilha `bios.padrao.lote` é gravada antes de qualquer job; cada máquina
 ganha o `bios.config.job` de sempre, com a impressão do lote. Uma alteração de risco alto
-(seção 3) nunca sai pelo padrão; os três objetivos não têm nenhuma.
+(seção 3) nunca sai pelo padrão; os objetivos do padrão não têm nenhuma.
 
 **A ordem recomendada:** 1 máquina de cada fabricante e modelo, conferida na frente dela
 depois do reinício (o WoL acorda? o pendrive deixa de aparecer no menu de boot?); depois o
@@ -255,20 +260,38 @@ pacote confere que o mesmo assunto tem o mesmo nome em cada marca.
 
 ## 11. Abrir a BIOS sem procurar a tecla
 
-F2, F10, F12, Del ou Esc? Cada marca tem a sua, e a janela para apertar dura dois segundos. Na aba **BIOS** do equipamento, **Abrir a BIOS sem procurar a
-tecla** reinicia o computador e o deixa parado na tela escolhida:
-
-| Onde parar | Serve para | Em que computador |
-|---|---|---|
-| **Na tela da BIOS** | no lugar de F2, F10 ou Del | Windows e Linux em UEFI |
-| **Nas opções de inicialização do Windows** | em *Usar um dispositivo*, escolher o pen drive ou a rede, no lugar de F12 | Windows, também em modo antigo |
+F2, F10, Del ou Esc? Cada marca tem a sua, e a janela para apertar dura dois segundos. Na aba **BIOS** do equipamento, **Abrir a BIOS sem procurar a
+tecla** reinicia o computador e o deixa parado na tela da BIOS. Vale no Windows e no Linux, em UEFI.
 
 É para quem está **na frente do computador**: ele fica fora da rede até alguém sair da tela. Por isso o pedido exige essa confirmação e vale só por 20
 minutos. Quem está usando recebe o aviso de sempre, com o prazo.
 
-- **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` e `/r /o` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
-- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
+**Quer só escolher o pen drive, no lugar de F12?** O Windows já faz isso: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*.
+O patchd não consegue pedir essa tela por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
+
+- **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
+- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa, em até 20 minutos. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
+- **Conferido em 29/12/2026** num Windows 11 e num Ubuntu 24.04, em máquinas virtuais: do pedido no painel até a tela da BIOS, e a volta. Numa placa HP, Dell ou Lenovo, ainda não.
+- **Três coisas que o `shutdown /fw` não conta**, conferidas no Windows 11, no Server 2022 e no 2025: numa placa que nunca recebeu o recado, a primeira tentativa dá o erro
+  203, *mas grava o recado* (o agente tenta de novo, e aí funciona); se ele falha de vez, o recado fica (o agente o apaga); e cancelar sem haver reinício marcado dá o erro
+  1116, *mas apaga o recado* (não é falha).
 - **BitLocker**: abrir a BIOS não pede nada. Mudar o Secure Boot ou a ordem de inicialização pode fazer o Windows pedir a chave de recuperação: a página avisa.
 - A senha da BIOS continua valendo: a tela a pede. Ela está na guarda ([bios-senha.md](bios-senha.md)).
 - O job é o `reboot`, com um campo novo (`tela`). Só vai a agentes que anunciam `reiniciar-tela-v1`; os anteriores recusariam o campo.
 - No provisionamento, o passo *Ligue o computador pelo pen drive* leva até aqui.
+
+## 12. Deixar os iguais com a BIOS de um computador
+
+Acerte um computador na mão, confira, e leve o resultado aos outros do mesmo modelo. Na aba **BIOS**, *Deixar os iguais com a BIOS deste*:
+
+1. A página mostra só o que está diferente: como está neste e como está nos outros, com quantos. Marque o que levar.
+2. **Conferir** lista os computadores do lote e o que muda em cada um. Quem não entra agora aparece com o motivo: senha fora da guarda, job a caminho, à
+   espera do reinício.
+3. **Aplicar** pede o motivo. Cada um grava no próximo contato, e vale quando reiniciar. Comece por um.
+
+- **Mesmo modelo** quer dizer o mesmo fabricante e modelo que o inventário lê, como em [bios-versoes.md](bios-versoes.md).
+- **Só o que está na lista fechada, sem risco alto** (seção 3). Secure Boot, virtualização, Wi-Fi e portas USB continuam uma a uma, na tela de cada computador.
+- O nome da configuração tem de ser o mesmo, e o valor, um dos que a BIOS daquele computador aceita. O que não bate não vai.
+- Até 20 mudanças por computador, como na seção 4. A gravação, a senha e o BitLocker seguem as mesmas regras.
+- **Isso não vira regra**: um computador que chegar depois não é ajustado sozinho. Para o parque inteiro, de qualquer modelo, use o padrão da BIOS (seção 9).
+- Na trilha: `bios.iguais.lote` com o que foi levado, e `bios.config.job` em cada computador.

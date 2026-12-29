@@ -46,12 +46,30 @@ oficial da Microsoft com o `install.wim` trocado, e a ficha faz o resto: confere
 - **O número da imagem dentro do `.wim`** diz qual instalar. É 1 quando há uma só; `dism /Get-ImageInfo /ImageFile:install.wim` mostra. O nome que a captura recebeu
   não importa.
 - **A edição** continua sendo a do Windows (*Windows 11 Pro*): serve para a chave de volume e para a conferência da entrega.
-- **Rode `reagentc /disable` antes de generalizar.** O Windows em uso guarda o ambiente de recuperação (`Winre.wim`) numa partição à parte, e o instalador do Windows 11 o
-  procura dentro da imagem. O comando o devolve para lá; no computador instalado, o Windows o liga de novo sozinho.
+- **Trabalhe sem internet no computador de referência.** Conectado, o Windows se atualiza sozinho no meio: a loja faz o sysprep recusar, e o Edge recém-atualizado faz a
+  captura parar com *Erro 6: o identificador é inválido*.
+- **Rode `reagentc /disable` antes de generalizar.** O Windows em uso guarda o ambiente de recuperação (`Winre.wim`) numa partição à parte, que a captura não leva. O
+  comando o devolve para dentro da imagem, e a ficha o põe na partição dele em cada computador. Sem isso, o Windows funciona, mas sem o *Restaurar o PC*.
 - **Generalize antes de capturar** (`sysprep /generalize /oobe /shutdown`). Sem isso, todos saem com a mesma identidade, e a ficha avisa que a imagem é clonada.
-- **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio.
-- **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. O instalador as acha sozinho.
+- **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio. Se o agente for junto por engano, a ficha tira a identidade dele antes de pôr a do
+  computador.
+- **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. Ele as acha sozinho.
 - A mídia da Microsoft tem de ser da mesma versão da imagem, ou mais nova.
+
+**Quem põe a imagem no disco é o DISM, e não o instalador.** O instalador que vem com o Windows 11 desde a versão 24H2 copia uma imagem capturada e desiste depois, com *A
+instalação do Windows 11 falhou*, sem dizer por quê. O registro dele diz: a imagem capturada já traz o
+`Windows\Panther\unattend-original.xml` do computador de referência, e ele não aceita que o arquivo exista (erro `0x80070050`). Por isso a ficha segue o caminho que a
+Microsoft documenta para esse caso, com os programas que já estão na mídia dela: o `aplica.cmd` prepara o disco (partida, Windows e recuperação), aplica a imagem, deixa lá as respostas da ficha e reinicia. Muda para o técnico:
+
+- **O disco escolhido é apagado inteiro.** Em *O técnico escolhe na tela*, a caixa mostra o modelo e o tamanho de cada disco, e confirma antes. Uma partição só, não dá.
+- **Só em UEFI**, como o Windows 11 exige.
+- Nada é apagado antes de a imagem abrir: sem o arquivo, ou com o número errado, ele para e diz.
+- Se algo falhar depois, a tela diz em que ponto, e o registro fica no pen drive, em `patchd\dism.log`.
+- **A janela do instalador pode ficar em branco na frente do aviso** enquanto a imagem é copiada. É assim mesmo: não a feche. O computador reinicia sozinho.
+
+**Conferido em 29/12/2026, numa máquina virtual**: um Windows 11 Pro 25H2 com um programa a mais, generalizado, capturado com o DISM (7 GB) e dividido em dois arquivos no
+pen drive. Do pen drive ao computador registrado, com o nome da ficha: 16 minutos. O programa veio junto, e não sobrou no disco nem a senha da ficha nem a do computador de
+referência. Com o agente dentro da imagem, por engano, a ficha tirou a identidade dele antes de pôr a nova. Num computador de verdade, ainda não.
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 
@@ -304,6 +322,20 @@ ela vai procurar primeiro. Para a lista existir, faça o [diagnóstico](diagnost
 escrito. O relatório é **guardado como estava** naquela hora: o que o computador virar depois não o muda.
 
 A folha sai no papel (Ctrl+P), com o lugar das assinaturas de quem entregou e de quem recebeu.
+
+## A BIOS
+
+O [padrão da BIOS](bios-config.md) bloqueia a partida por pen drive, e a formatação precisa dela. A ficha cuida das duas pontas, nos computadores em que o patchd lê a BIOS (HP, Dell
+e Lenovo de linha corporativa):
+
+1. **Antes de formatar.** Se o computador não inicia por pen drive, o passo *Formatar* avisa e oferece **Liberar o pen drive na BIOS**. Peça antes de ir até ele: o agente grava no
+   próximo contato, e vale quando reiniciar.
+2. **Na hora.** Não acha a tecla? Se o Windows ainda liga, segure Shift e clique em Reiniciar, na tela de entrada; ou [peça que ele pare na tela da BIOS](bios-config.md#11-abrir-a-bios-sem-procurar-a-tecla).
+3. **Na entrega.** O item **BIOS** confere: a senha está na guarda, o pen drive voltou a ser bloqueado, o computador liga pela rede e volta a ligar depois de faltar luz. **Aplicar o padrão** acerta o que
+   faltar de uma vez, e traz a [senha que ficou no registro de antes](bios-senha.md#13-o-computador-formatado).
+4. **A versão.** Se a casa exige uma [mínima](bios-versoes.md) daquele modelo, a entrega diz se ele está abaixo.
+
+Só o administrador muda a BIOS; quem atende vê o aviso. Uma casa sem a chave de guarda não é cobrada da senha.
 
 ## 7. O histórico de formatações
 

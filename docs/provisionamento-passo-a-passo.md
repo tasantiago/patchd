@@ -19,10 +19,11 @@ Quem faz é o administrador do painel.
 ### Com a imagem de vocês (.wim)
 
 1. No computador de referência, instale o Windows e os programas. **Não ponha o agente do patchd** nem entre no domínio: a ficha faz isso em cada um.
+   Trabalhe **sem internet**: conectado, o Windows atualiza a loja (e o sysprep recusa) e o Edge (e a captura para com o erro 6).
 2. Desligue a criptografia do disco. Depois, num Prompt de administrador:
    `reagentc /disable`
    `C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown`
-   O primeiro devolve à imagem o ambiente de recuperação: sem ele, o instalador do Windows 11 recusa a imagem.
+   O primeiro guarda na imagem o ambiente de recuperação: sem ele, os computadores ficam sem o *Restaurar o PC*.
 3. Capture, ligando por um pen drive do Windows (Shift+F10):
    `dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity`
 4. No pen drive de instalação, na pasta `sources`, apague o `install.esd` (ou `install.wim`) da Microsoft e ponha o de vocês, com o nome `install.wim`.
@@ -57,9 +58,13 @@ No Ubuntu, no Fedora e no RHEL, os arquivos vão num segundo pen drive; a ficha 
 
 ### 4. Instalar (técnico)
 
+*A ficha diz que a BIOS não inicia por pen drive?* O administrador clica em **Liberar o pen drive na BIOS** antes de alguém ir até o computador.
+
 1. Confira o tombo e a série na plaqueta.
 2. Ligue o cabo de rede e o pen drive, e abra o menu de inicialização: F12 na maioria; F9, F11 ou Esc em outros.
+   Se o Windows ainda liga, é mais fácil: na tela de entrada, segure **Shift**, clique em **Reiniciar** e escolha *Usar um dispositivo*.
 3. Espere. Se for o computador errado, ele para **antes de tocar no disco** e avisa na tela.
+   Com a imagem de vocês, a janela do instalador pode ficar em branco por alguns minutos: não feche. Ele reinicia sozinho.
 
 O Windows entra com o nome certo, a conta local, o domínio (se for o caso) e o agente. Você pode acompanhar pela ficha, pela **Bancada** ou pelo Telegram.
 
@@ -68,6 +73,7 @@ O Windows entra com o nome certo, a conta local, o domínio (se for o caso) e o 
 Quando o agente fala com o servidor, a ficha passa sozinha para *pronto para entregar*, e o canal avisa.
 
 1. Clique em **Conferir e entregar**. O que falta vem primeiro, cada item com o botão para resolver.
+   Em **BIOS**, *Aplicar o padrão* bloqueia o pen drive de novo e traz a senha da placa para o registro novo.
 2. Marque os passos do roteiro da casa.
 3. Imprima (Ctrl+P), se vocês usam o papel com assinatura.
 4. Escreva quem recebeu e clique em **Registrar a entrega**.

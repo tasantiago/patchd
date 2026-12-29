@@ -5,7 +5,7 @@ sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qe
 CGO_ENABLED=0 go build -o /tmp/facil ./sonda/facil && CGO_ENABLED=0 go build -o /tmp/mao ./sonda/mao && CGO_ENABLED=0 go build -o /tmp/ag ./cmd/agent || exit 1
 mkdir -p /tmp/vm && cd /tmp/vm || exit 1
 acha() { echo "$1$(curl -fsSL "$1" | grep -oE "$2" | sort -u | tail -1)"; }
-[ "$2" = parar ] && { sudo apt-get install -y -qq ovmf >/dev/null 2>&1; cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vm/vars.fd; FW="-machine q35 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/vm/vars.fd"; }
+[ "$2" = parar -o "$2" = ordem ] && { sudo apt-get install -y -qq ovmf >/dev/null 2>&1; cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vm/vars.fd; FW="-machine q35 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/vm/vars.fd"; }
 case $2 in mesa|gnomex11) RAM=6144; CPU=4 ;; esac
 case $alvo in
 ubuntu22) url=https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img ;;

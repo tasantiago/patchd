@@ -8,7 +8,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
 | Achar a pessoa que ligou, os computadores e a conta dela ([quem-ligou.md](quem-ligou.md)) | não | sim | sim |
-| Ver [qual computador trocar primeiro](renovacao.md) e o [relatório do mês](relatorio-do-mes.md) | sim | sim | sim |
+| Ver [qual computador trocar primeiro](renovacao.md), as [versões da BIOS](bios-versoes.md), [o que mudou nela](bios-mudancas.md), os [certificados do Secure Boot](bios-certificados.md) e o [relatório do mês](relatorio-do-mes.md) | sim | sim | sim |
 | Pedir a folha [Antes de formatar](antes-de-formatar.md) | não | sim | sim |
 | Abrir, alterar e cancelar uma ficha de [provisionamento](provisionamento.md) | não | sim | sim |
 | Autorizar a formatação de um computador | não | só com o parâmetro ligado | sim |

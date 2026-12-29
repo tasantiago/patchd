@@ -69,7 +69,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (81)
+## Sessão (página) (86)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -93,6 +93,11 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/autenticador` |
 | GET | `/painel/autoatendimento` |
 | GET | `/painel/avisos` |
+| GET | `/painel/bios/certificados.csv` |
+| GET | `/painel/bios/certificados` |
+| GET | `/painel/bios/mudancas` |
+| GET | `/painel/bios/versoes.csv` |
+| GET | `/painel/bios/versoes` |
 | GET | `/painel/buscar` |
 | GET | `/painel/campanhas/{id}/resultado.csv` |
 | GET | `/painel/campanhas/{id}` |
@@ -241,7 +246,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (25)
+## Admin (leitura) (26)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -258,6 +263,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/descoberta` |
 | GET | `/painel/imagens/{id}` |
 | GET | `/painel/macs/programas/incluir` |
+| GET | `/painel/maquinas/{id}/bios/iguais` |
 | GET | `/painel/maquinas/{id}/historico/{kind}/{report}` |
 | GET | `/painel/maquinas/{id}/historico` |
 | GET | `/painel/maquinas/{id}/mesclar` |
@@ -273,7 +279,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (151)
+## Admin (ação) (156)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -295,6 +301,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/avisos/{id}/encerrar` |
 | POST | `/painel/bios/lote` |
 | POST | `/painel/bios/padrao` |
+| POST | `/painel/bios/versoes/minima` |
 | POST | `/painel/campanhas/arquivar-encerradas` |
 | POST | `/painel/campanhas/nova` |
 | POST | `/painel/campanhas/{id}/{op}` |
@@ -360,6 +367,9 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/maquinas/{id}/aposentar` |
 | POST | `/painel/maquinas/{id}/atualizar` |
 | POST | `/painel/maquinas/{id}/bios/configurar` |
+| POST | `/painel/maquinas/{id}/bios/herdar` |
+| POST | `/painel/maquinas/{id}/bios/iguais` |
+| POST | `/painel/maquinas/{id}/bios/ordem` |
 | POST | `/painel/maquinas/{id}/bios/parar` |
 | POST | `/painel/maquinas/{id}/bios/preparar` |
 | POST | `/painel/maquinas/{id}/bios/{guarda}/gravar` |
@@ -403,6 +413,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/perguntas` |
 | POST | `/painel/provisionamento/autorizar` |
 | POST | `/painel/provisionamento/roteiro` |
+| POST | `/painel/provisionamento/{id}/bios` |
 | POST | `/painel/scripts/{id}/configurar` |
 | POST | `/painel/scripts/{id}/excluir` |
 | POST | `/painel/scripts/{id}/executar` |

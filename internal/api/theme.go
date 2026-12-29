@@ -40,7 +40,7 @@ const themeCSS = `
 .descoberta-atividade time{color:var(--muted);font-size:.8rem}
 @media(max-width:700px){.descoberta-campos{grid-template-columns:1fr}.descoberta-atividade li{grid-template-columns:1fr;gap:.2rem}}
 /* Ajustes de largura (telas largas e celular): por último, para vencer as regras acima. */
-select{max-width:100%}form.grade>span:last-child>.muted{flex:1 1 16rem;min-width:0}
+fieldset{min-width:0}select{max-width:100%}form.grade>span:last-child>.muted{flex:1 1 16rem;min-width:0}
 @media (max-width:600px){dl.dados{grid-template-columns:minmax(0,1fr);gap:.1rem}dl.dados dt{margin-top:.5rem}form.grade{grid-template-columns:minmax(0,1fr);gap:.3rem}form.grade>span:empty{display:none}form.grade>span:last-child{grid-column:1/-1;margin-top:.4rem}}
 ` + ui.LayoutCSS + `
 main{padding:1.5rem 1.75rem 3rem;overflow-wrap:break-word} /* nome longo sem espaço quebra, em vez de a página rolar de lado */
@@ -146,7 +146,7 @@ details.host summary{cursor:pointer;color:var(--azul);font-size:.84rem}details.r
 .lote{margin-top:.8rem;display:flex;flex-wrap:wrap;gap:.6rem .9rem;align-items:center}
 th.col-lote,td.col-lote{width:1%;text-align:center}div.acao{display:flex}div.acao input{flex:1 1 20rem}
 /* Lista de escolhas fora do formulário de campanha (a limpeza): uma opção por linha, com a explicação embaixo. */
-table.bios-cfg{table-layout:fixed;width:100%}table.bios-cfg th.c-cfg{width:38%}table.bios-cfg th.c-val{width:18%}table.bios-cfg th.c-new{width:22%}table.bios-cfg select{width:100%}
+table.bios-cfg{table-layout:fixed;width:100%}table.bios-cfg th.c-cfg{width:38%}table.bios-cfg th.c-val{width:18%}table.bios-cfg th.c-new{width:22%}table.bios-cfg select{width:100%}input.pos{width:4.5rem}
 @media (max-width:700px){table.bios-cfg{table-layout:auto}}
 fieldset.escolhas{display:flex;flex-direction:column;gap:.35rem;margin:0 0 1rem;padding:0;border:0;min-width:0;max-width:52rem}
 fieldset.escolhas legend{max-width:100%;overflow-wrap:anywhere;font-weight:600;font-size:.88rem;padding:0;margin-bottom:.45rem}fieldset.escolhas legend small{font-weight:400;color:var(--muted);margin-left:.4rem}
@@ -172,7 +172,7 @@ form.campanha .campo>label:not(.opcao):not(.anel),form.campanha legend{font-weig
 form.campanha legend small{font-weight:400}
 form.campanha small{font-size:.8rem}
 form.campanha .opcao{display:flex;align-items:flex-start;gap:.6rem;padding:.55rem .75rem;border:1px solid var(--borda);border-radius:6px;cursor:pointer;background:#fff;margin-bottom:.35rem}
-form.campanha .opcao span{display:flex;flex-direction:column;gap:.1rem}form.campanha .opcao small.linha{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.88rem;color:var(--texto)}form.campanha .opcao small.linha input,form.campanha .opcao small.linha select{width:auto}
+form.campanha .opcao span{display:flex;flex-direction:column;gap:.1rem;min-width:0}form.campanha .opcao small.linha{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.88rem;color:var(--texto)}form.campanha .opcao small.linha input,form.campanha .opcao small.linha select{width:auto}
 form.campanha .opcao small{color:var(--muted)}
 form.campanha .opcao input{margin-top:.25rem}
 form.campanha .opcao:has(input:checked){border-color:var(--azul);background:#eef5fd}

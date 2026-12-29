@@ -955,6 +955,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/bios/lote", a.adminAction(a.biosLotePage))                                   // docs/bios-senha.md, seção 12
 	mux.Handle("POST /painel/bios/lote", a.sameOrigin(a.adminAction(a.biosLoteAction)))                  // idem
 	mux.Handle("POST /painel/maquinas/{id}/bios/parar", a.sameOrigin(a.adminAction(a.rebootIntoAction))) // docs/bios-config.md, seção 11
+	mux.Handle("POST /painel/maquinas/{id}/bios/ordem", a.sameOrigin(a.adminAction(a.bootOrderAction))) // docs/bios-inicializacao.md
 	mux.Handle("GET /painel/maquinas/{id}/bios/iguais", a.adminAction(a.biosEqualPage))                  // docs/bios-config.md, seção 12
 	mux.Handle("POST /painel/maquinas/{id}/bios/iguais", a.sameOrigin(a.adminAction(a.biosEqualAction)))
 	mux.Handle("POST /painel/maquinas/{id}/bios/herdar", a.sameOrigin(a.adminAction(a.inheritBIOSAction)))       // docs/bios-senha.md, seção 13
