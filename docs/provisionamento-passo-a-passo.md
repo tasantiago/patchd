@@ -64,6 +64,7 @@ No Ubuntu, no Fedora e no RHEL, os arquivos vão num segundo pen drive; a ficha 
 2. Ligue o cabo de rede e o pen drive, e abra o menu de inicialização: F12 na maioria; F9, F11 ou Esc em outros. Ou peça pela ficha que ele
    já pare nas opções de inicialização.
 3. Espere. Se for o computador errado, ele para **antes de tocar no disco** e avisa na tela.
+   Com a imagem de vocês, a janela do instalador pode ficar em branco por alguns minutos: não feche. Ele reinicia sozinho.
 
 O Windows entra com o nome certo, a conta local, o domínio (se for o caso) e o agente. Você pode acompanhar pela ficha, pela **Bancada** ou pelo Telegram.
 
