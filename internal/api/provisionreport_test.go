@@ -164,6 +164,24 @@ func TestProvisionamentoEntregaLinux(t *testing.T) {
 	if strings.Contains(s, "a imagem da ficha é") {
 		t.Error("o grupo de programas foi comparado com o nome do sistema")
 	}
+	// Voltou com outra distribuição: a mesma família não basta.
+	outra := inv
+	outra.OS.ID, outra.OS.Name, outra.OS.Version, outra.CollectedAt = "debian", "Debian GNU/Linux", "13", time.Now().UTC()
+	outra.Hash, _ = outra.ContentHash()
+	b, _ = json.Marshal(outra)
+	if r := envia(h, "POST", "/api/v1/agent/inventory", m.cred, b); r.Code != http.StatusCreated && r.Code != http.StatusOK {
+		t.Fatalf("inventário: %d %s", r.Code, r.Body)
+	}
+	n.tem("outra distribuição", n.ver(sessaoAdmin, p+"/entrega"), "Debian GNU/Linux 13; a imagem da ficha é Fedora")
+	// O que o agente não soube dizer não é conforme; e, no Linux, o SELinux e o AppArmor desligados aparecem.
+	for _, c := range []struct{ mac, diz, nao string }{{"", "o agente não soube dizer", "conferências em ordem"}, {"nenhum", "Segurança: SELinux ou AppArmor", "não soube dizer"}, {"SELinux", "1 conferência em ordem", "Segurança: SELinux"}} {
+		if err := st.SavePosture(context.Background(), store.MachinePosture{MachineID: m.id, Data: protocol.Posture{OS: "linux", MAC: c.mac}, SeenAt: time.Now()}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if s := n.ver(sessaoAdmin, p+"/entrega"); !strings.Contains(s, c.diz) || strings.Contains(s, c.nao) {
+			t.Errorf("com %q, a entrega não diz %q, ou diz %q", c.mac, c.diz, c.nao)
+		}
+	}
 }
 
 // O domínio na conferência: só quando a imagem pede um, e pelo que o último diagnóstico do computador viu.

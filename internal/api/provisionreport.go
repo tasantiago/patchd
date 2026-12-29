@@ -186,6 +186,9 @@ func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.In
 	switch {
 	case inv.OS.Family != image.OS:
 		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+osLabel(image.OS))
+	case !image.Matches(inv.OS.Family, inv.OS.ID, inv.OS.Name, inv.OS.Version):
+		p, _ := provision.ProductOf(image.Product)
+		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+strings.TrimSpace(p.Label+" "+image.Version))
 	case image.OS == provision.Windows && image.Edition != "" && !strings.Contains(strings.ToLower(inv.OS.Name), strings.ToLower(image.Edition)):
 		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+image.Edition)
 	default:
@@ -277,8 +280,12 @@ func (a *api) securityItems(ctx context.Context, id string, inv protocol.Invento
 			good++
 		}
 	}
-	if bad == 0 {
-		add("Segurança", provision.Pass, fmt.Sprintf("%d conferências em ordem", good))
+	switch {
+	case bad > 0:
+	case good == 0:
+		add("Segurança", provision.NotSeen, "o agente não soube dizer nada das defesas deste computador")
+	default:
+		add("Segurança", provision.Pass, count(good, "conferência em ordem", "conferências em ordem"))
 	}
 	return nil
 }

@@ -50,7 +50,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | C02 a C06 Windows | [x] | Provado em máquina virtual em 29/12/2026 (`docs/provisionamento.md`, "A nossa") |
 | DEB01 a DEB03 | [~] | `internal/linuxmedia`. O vigia do registro conta a falha. Falta a máquina virtual, que depende do CI |
 | UBU01 a UBU03 | [~] | Idem, com `error-commands`; a resposta passa no esquema oficial |
-| RHL01 a RHL04 | [~] | Idem, com `%onerror`; passa no pykickstart do RHEL 8 ao 10. O espelho é conferido antes do disco (`TestEspelhoQueNaoResponde`). Falta o SELinux na conferência; o registro na Red Hat fica de fora, por levar um segredo |
+| RHL01 a RHL04 | [~] | Idem, com `%onerror`; passa no pykickstart do RHEL 8 ao 10. O espelho é conferido antes do disco (`TestEspelhoQueNaoResponde`). O SELinux desligado aparece na entrega (`TestProvisionamentoEntregaLinux`); o registro na Red Hat fica de fora, por levar um segredo |
 
 ## D · Primeiro boot
 

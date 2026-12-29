@@ -63,3 +63,39 @@ func TestProdutoPeloNome(t *testing.T) {
 		}
 	}
 }
+
+// O que voltou é o que a imagem instala? Só se diz que não com o que se sabe.
+func TestSistemaQueVoltou(t *testing.T) {
+	for _, c := range []struct {
+		produto, versao      string
+		familia, id, nome, v string
+		quer                 bool
+	}{
+		{"ubuntu", "24.04.2 LTS", Linux, "ubuntu", "Ubuntu", "24.04", true},
+		{"ubuntu-server", "", Linux, "ubuntu", "Ubuntu", "24.04", true},
+		{"ubuntu", "24.04", Linux, "debian", "Debian GNU/Linux", "13", false},
+		{"ubuntu", "24.04", Linux, "ubuntu", "Ubuntu", "22.04", false},
+		{"debian", "13", Linux, "debian", "Debian GNU/Linux", "", true}, // a de testes não diz a versão
+		{"rhel", "9.4", Linux, "rhel", "Red Hat Enterprise Linux", "9.6", true},
+		{"alma", "9", Linux, "almalinux", "AlmaLinux", "9.6", true},
+		{"alma", "9", Linux, "rocky", "Rocky Linux", "9.6", false},
+		{"oracle", "9", Linux, "ol", "Oracle Linux Server", "9.6", true},
+		{"windows-11", "25H2", Windows, "windows", "Windows 11 Pro", "10.0.26200", true},
+		{"windows-11", "", Windows, "windows", "Windows 10 Pro", "10.0.19045", false},
+		{"derivado", "22", Linux, "linuxmint", "Linux Mint", "22", true},
+		{"", "", Linux, "fedora", "Fedora Linux", "45", true},   // a de antes do catálogo
+		{"fedora", "45", Linux, "", "Fedora Linux", "45", true}, // o agente não disse qual é
+		{"fedora", "45", Windows, "windows", "Windows 11 Pro", "", false},
+	} {
+		if g := (Image{OS: imagemOS(c.produto), Product: c.produto, Version: c.versao}).Matches(c.familia, c.id, c.nome, c.v); g != c.quer {
+			t.Errorf("%s %s voltou como %s %s: %v", c.produto, c.versao, c.nome, c.v, g)
+		}
+	}
+}
+
+func imagemOS(produto string) string {
+	if strings.HasPrefix(produto, "windows") {
+		return Windows
+	}
+	return Linux
+}

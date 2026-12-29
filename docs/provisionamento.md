@@ -438,7 +438,7 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 | Item | Conforme quando |
 |---|---|
 | **Nome na rede** | É o da ficha |
-| **Sistema** | É o da imagem, com a edição dela |
+| **Sistema** | É o da imagem: a edição, no Windows; a distribuição e a versão principal, no Linux |
 | **Contato com o patchd** | O agente falou nas últimas 24 horas |
 | **Atualizações** | Nenhuma correção faltando, nem reinício pendente |
 | **Segurança** | Cada defesa fora do lugar é uma linha: cifra do disco, firewall, antivírus ([seguranca-dispositivos.md](seguranca-dispositivos.md)) |

@@ -706,4 +706,6 @@ Pedido: o documento *Servidor de provisionamento multiplataforma, versão 2.0*, 
 - [x] MP13 O pen drive ligado depois de a autorização vencer aparecia como instalação começada (defeito)
 - [x] MP14 Autorizar de novo uma ficha vencida fazia o pen drive antigo voltar a valer (defeito; T03, T10)
 - [x] MP15 O pen drive do Linux diz por que o servidor não responde: rede, relógio ou servidor (B02)
+- [x] MP16 Na entrega, o computador que não informa nenhuma defesa aparecia como conforme (defeito; RHL04)
+- [x] MP17 Na entrega, outra distribuição do Linux passava como o sistema certo (defeito)
 - [x] MP99 Matriz T01 a T14 em teste, caça a bugs, relatório

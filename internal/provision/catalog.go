@@ -98,3 +98,32 @@ func older(v, since string) bool {
 	b, _ := parts(since)
 	return ok && (a[0] < b[0] || a[0] == b[0] && a[1] < b[1])
 }
+
+// releases: o ID que cada distribuição escreve no /etc/os-release.
+var releases = map[string]string{"ubuntu": "ubuntu", "ubuntu-server": "ubuntu", "debian": "debian", "fedora": "fedora", "rhel": "rhel", "rocky": "rocky", "alma": "almalinux", "oracle": "ol",
+	"centos-stream": "centos"}
+
+// Matches: o sistema que voltou é o que a imagem instala. Falso só com certeza: outra família, outra distribuição, outra versão principal, outro Windows.
+func (i Image) Matches(family, id, name, version string) bool {
+	if family != i.OS {
+		return false
+	}
+	p, ok := ProductOf(i.Product)
+	if !ok {
+		return true
+	}
+	if i.OS == Windows {
+		return p.Kind != KindWindows || strings.Contains(strings.ToLower(name), strings.ToLower(p.Label))
+	}
+	if want := releases[p.ID]; want == "" || id == "" {
+		return true
+	} else if want != id {
+		return false
+	}
+	major := func(s string) string {
+		s = strings.TrimSpace(s)
+		return s[:len(s)-len(strings.TrimLeft(s, "0123456789"))]
+	}
+	a, b := major(i.Version), major(version)
+	return a == "" || b == "" || a == b
+}
