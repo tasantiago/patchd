@@ -87,3 +87,22 @@ func TestORemovedorConheceOServicoDoAgente(t *testing.T) {
 		t.Error("o serviço de um programa comum ficaria para trás")
 	}
 }
+
+// O temporizador precisa voltar com o computador e repetir; e o motivo só aparece quando o systemd deu um.
+func TestTemporizadorEMotivoDoSystemd(t *testing.T) {
+	for _, linha := range []string{"OnBootSec=5min\n", "OnUnitActiveSec=5min\n", "WantedBy=timers.target\n"} {
+		if !strings.Contains(recoveryTimer, linha) {
+			t.Errorf("falta %q em:\n%s", linha, recoveryTimer)
+		}
+	}
+	for resultado, quer := range map[string]string{"oom-kill": "memória", "signal": "sinal", "core-dump": "quebrou"} {
+		if veio := systemdWhy(resultado); !strings.Contains(veio, quer) {
+			t.Errorf("%s: %q", resultado, veio)
+		}
+	}
+	for _, resultado := range []string{"success", "exit-code", ""} {
+		if veio := systemdWhy(resultado); veio != "" {
+			t.Errorf("%q não diz nada a quem lê, e veio %q", resultado, veio)
+		}
+	}
+}
