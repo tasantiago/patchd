@@ -491,7 +491,7 @@ func TestProvisionamentoPostgres(t *testing.T) {
 func testarRevisoes(t *testing.T, st contratoProvisionamento) {
 	ctx := context.Background()
 	agora := time.Now().UTC().Truncate(time.Microsecond)
-	i := provision.Image{Name: "Congelada", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Edition: "Windows 11 Pro", Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
+	i := provision.Image{Name: "Congelada", OS: provision.Windows, Kind: provision.KindWindows, Product: "windows-11", Arch: "amd64", Edition: "Windows 11 Pro", Active: true, UpdatedAt: agora, UpdatedBy: "ana"}
 	grava := func(muda func(*provision.Image)) {
 		t.Helper()
 		muda(&i)
@@ -549,9 +549,24 @@ func testarRevisoes(t *testing.T, st contratoProvisionamento) {
 		t.Error("a observação mexeu na ficha")
 	}
 	// Mudar a edição cria a segunda, e a primeira fica como era.
-	grava(func(i *provision.Image) { i.Edition, i.Kind, i.OS = "", provision.KindUbuntu, provision.Linux })
+	provada := func(quando string, entregues, andando int) {
+		t.Helper()
+		l, err := st.ProvisionImages(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := slices.IndexFunc(l, func(x provision.Image) bool { return x.ID == i.ID })
+		if l[k].Proven != entregues || l[k].Trying != andando || l[k].Product != i.Product {
+			t.Errorf("%s: %d entregues, %d em andamento, produto %q", quando, l[k].Proven, l[k].Trying, l[k].Product)
+		}
+	}
+	provada("autorizada", 0, 1)
+	grava(func(i *provision.Image) {
+		i.Edition, i.Kind, i.OS, i.Product = "", provision.KindUbuntu, provision.Linux, "ubuntu"
+	})
+	provada("a revisão nova ainda não foi usada", 0, 0)
 	l := revisoes()
-	if len(l) != 2 || l[0].Number != 2 || l[0].Content.Kind != provision.KindUbuntu || l[1].Content.Edition != "Windows 11 Pro" || l[1].Content.Kind != provision.KindWindows {
+	if len(l) != 2 || l[0].Number != 2 || l[0].Content.Kind != provision.KindUbuntu || l[1].Content.Edition != "Windows 11 Pro" || l[1].Content.Kind != provision.KindWindows || l[1].Content.Product != "windows-11" || l[0].Content.Product != "ubuntu" {
 		t.Fatalf("revisões: %+v", l)
 	}
 	if o := um(); o.State != provision.Authorized || o.ImageRevision != 1 || o.ImageLatest != 2 || o.ImageOS != provision.Windows || o.ImageKind != provision.KindWindows {

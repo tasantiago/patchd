@@ -119,23 +119,26 @@ const (
 // Image é uma imagem ou mídia de instalação que a TI usa. O arquivo fica onde sempre esteve (pasta da rede, pen drive, servidor de imagens): o
 // patchd guarda o que é, onde está e a impressão dele.
 type Image struct {
-	ID        int64
-	Name      string // "Windows 11 Pro 25H2, padrão"
-	OS, Kind  string
-	Version   string // "25H2"
-	Edition   string // Windows: o nome da edição dentro da mídia ("Windows 11 Pro")
-	Arch      string // "amd64" ou "arm64"
-	Source    string // onde está: caminho, endereço ou "pen drive azul, gaveta 2"
-	SHA256    string // opcional
-	Notes     string
-	Answer    Answer // o que ela responde ao instalador, no pen drive
-	Active    bool
-	Uses      int // fichas com ela (só na leitura)
-	Revision  int // a versão de agora: muda quando muda o que se instala
-	CreatedAt time.Time
-	CreatedBy string
-	UpdatedAt time.Time
-	UpdatedBy string
+	ID       int64
+	Name     string // "Windows 11 Pro 25H2, padrão"
+	OS, Kind string
+	Product  string // do catálogo (catalog.go); vazio nas de antes dele
+	Version  string // "25H2"
+	Edition  string // Windows: o nome da edição dentro da mídia ("Windows 11 Pro")
+	Arch     string // "amd64" ou "arm64"
+	Source   string // onde está: caminho, endereço ou "pen drive azul, gaveta 2"
+	SHA256   string // opcional
+	Notes    string
+	Answer   Answer // o que ela responde ao instalador, no pen drive
+	Active   bool
+	Uses     int // fichas com ela (só na leitura)
+	// Proven: computadores entregues com a revisão de agora. Trying: os que estão autorizados ou instalando com ela (só na leitura).
+	Proven, Trying int
+	Revision       int // a versão de agora: muda quando muda o que se instala
+	CreatedAt      time.Time
+	CreatedBy      string
+	UpdatedAt      time.Time
+	UpdatedBy      string
 }
 
 // Content é o que se instala com uma imagem: a parte dela que a autorização congela. Mudar as observações, ou tirá-la de uso, não muda o que vai no pen
@@ -144,6 +147,7 @@ type Content struct {
 	Name    string `json:"nome"`
 	OS      string `json:"sistema"`
 	Kind    string `json:"instalador"`
+	Product string `json:"produto,omitempty"`
 	Version string `json:"versao,omitempty"`
 	Edition string `json:"edicao,omitempty"`
 	Arch    string `json:"arquitetura"`
@@ -154,13 +158,13 @@ type Content struct {
 
 // Content: o que se instala com a imagem.
 func (i Image) Content() Content {
-	return Content{i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Answer}
+	return Content{i.Name, i.OS, i.Kind, i.Product, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Answer}
 }
 
 // With devolve a imagem com o conteúdo de uma versão dela.
 func (i Image) With(r Revision) Image {
 	c := r.Content
-	i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Answer = c.Name, c.OS, c.Kind, c.Version, c.Edition, c.Arch, c.Source, c.SHA256, c.Answer
+	i.Name, i.OS, i.Kind, i.Product, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Answer = c.Name, c.OS, c.Kind, c.Product, c.Version, c.Edition, c.Arch, c.Source, c.SHA256, c.Answer
 	i.Revision = r.Number
 	return i
 }
@@ -186,6 +190,11 @@ func (c Content) Changes(old Content) (out []string) {
 	if c.Kind == KindOther || old.Kind == KindOther {
 		add("sistema", old.OS, c.OS)
 	}
+	product := func(id string) string {
+		p, _ := ProductOf(id)
+		return p.Label
+	}
+	add("sistema da imagem", product(old.Product), product(c.Product))
 	add("versão", old.Version, c.Version)
 	add("edição", old.Edition, c.Edition)
 	add("processador", old.Arch, c.Arch)
@@ -256,6 +265,9 @@ func (i *Image) Normalize() {
 	if i.Arch == "" {
 		i.Arch = "amd64"
 	}
+	if i.Product == "" {
+		i.Product = guessProduct(i.Kind, i.Name, i.Edition)
+	}
 }
 
 // Validate confere a imagem, já normalizada. A mensagem vai para a tela.
@@ -279,7 +291,7 @@ func (i Image) Validate() error {
 			if k.OS != "" && k.OS != i.OS {
 				return fmt.Errorf("o instalador %q não é do sistema escolhido", k.Label)
 			}
-			return nil
+			return i.checkProduct()
 		}
 	}
 	return errors.New("escolha o instalador da lista")

@@ -163,7 +163,7 @@ func TestPenDriveParaVariosNoLinux(t *testing.T) {
 	h, _, _ := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-linux-amd64": "ELF wait-enroll"})), "v0.90.0"))
 	n := navegador{t, h}
 	for _, instalador := range []string{"ubuntu", "kickstart", "debian"} {
-		img := url.Values{"nome": {"Linux " + instalador}, "sistema": {"linux"}, "instalador": {instalador}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "conta": {"suporte"}, "idioma": {"pt-BR"}, "teclado": {"0416:00010416"}}
+		img := url.Values{"nome": {"Linux " + instalador}, "sistema": {"linux"}, "instalador": {instalador}, "produto": {produtoDe[instalador]}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "conta": {"suporte"}, "idioma": {"pt-BR"}, "teclado": {"0416:00010416"}}
 		if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
 			t.Fatalf("imagem: %d %s", c, b)
 		}

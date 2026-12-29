@@ -64,6 +64,9 @@ func (n navegador) tem(onde, s string, quer ...string) {
 	}
 }
 
+// produtoDe: um sistema que cada instalador instala.
+var produtoDe = map[string]string{"ubuntu": "ubuntu", "debian": "debian", "kickstart": "fedora"}
+
 func imagemWindows() url.Values {
 	return url.Values{"nome": {"Windows 11 Pro 25H2"}, "sistema": {"windows"}, "instalador": {"windows"}, "versao": {"25H2"}, "edicao": {"Windows 11 Pro"}, "arquitetura": {"amd64"},
 		"origem": {`\\servidor.exemplo.local\imagens\win11.iso`}, "em-uso": {"sim"}}
@@ -91,13 +94,18 @@ func TestProvisionamentoImagens(t *testing.T) {
 	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", errada); c != http.StatusUnprocessableEntity || !strings.Contains(b, "o SHA-256 tem 64") || !strings.Contains(b, "name=\"sha256\" maxlength=\"100\" spellcheck=\"false\" value=\"abc\"") || !strings.Contains(b, `value="Windows 11 Pro 25H2"`) {
 		t.Errorf("SHA-256 errado: %d", c)
 	}
+	trocada := imagemWindows() // o Ubuntu com o instalador do Windows
+	trocada.Set("produto", "ubuntu")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", trocada); c != http.StatusUnprocessableEntity || !strings.Contains(b, "Ubuntu Desktop com o instalador") || !strings.Contains(b, `value="ubuntu" selected`) {
+		t.Errorf("combinação que não funciona: %d", c)
+	}
 	if c, loc, _ := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusSeeOther || loc != "/painel/imagens?feito=gravada" {
 		t.Fatalf("cadastrar: %d %s", c, loc)
 	}
 	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusUnprocessableEntity || !strings.Contains(b, "já existe uma imagem com esse nome") {
 		t.Errorf("nome repetido: %d", c)
 	}
-	n.tem("lista", n.ver(sessaoTeste, "/painel/imagens"), "Windows 11 Pro 25H2", "<dd>25H2, Windows 11 Pro</dd>", `\\servidor.exemplo.local\imagens\win11.iso`)
+	n.tem("lista", n.ver(sessaoTeste, "/painel/imagens"), "experimental", "nenhum computador entregue ainda com esta revisão", "Windows 11 Pro 25H2", "<dd>25H2, Windows 11 Pro</dd>", `\\servidor.exemplo.local\imagens\win11.iso`)
 	n.tem("alterar", n.ver(sessaoAdmin, "/painel/imagens/1"), `name="id" value="1"`, "Alterar")
 	for _, x := range []string{"/painel/imagens/9", "/painel/imagens/x"} {
 		if r := pagina(h, "GET", x, sessaoAdmin, nil); r.Code != http.StatusNotFound {

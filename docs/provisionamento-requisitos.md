@@ -25,7 +25,7 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | A08 Console e simulação | [ ] | Falta ver o que vai no pen drive antes de gerar |
 | A09 Auditoria e eventos | [x] | Trilha encadeada por hash, história da ficha, sinal repetido não duplica |
 | A10 Contrato dos adaptadores | [ ] | As escolhas por instalador estão espalhadas pelo código |
-| A11 Seleção explícita | [ ] | Produto e versão são texto livre: dá para cadastrar um Ubuntu com o instalador do Debian |
+| A11 Seleção explícita | [x] | `internal/provision/catalog.go`: o cadastro recusa a combinação que não funciona, e diz qual seria a certa |
 | A12 Conteúdo por execução | [~] | Os campos são restritos e testados. A revisão da imagem fica na ficha. Falta a prévia |
 | A13 Fontes de pacotes | [ ] | O Debian usa sempre `deb.debian.org`; os outros, o que a mídia disser |
 
@@ -86,6 +86,6 @@ Como se lê a coluna **Estado**: `[x]` feito e testado · `[~]` feito em parte �
 | G03 Reinstalação remota | [~] | *Só na próxima vez* pelo pen drive; sem ele, não |
 | G04 Integração com o patchd | [x] | É o próprio patchd |
 | G05 Versões dos modelos | [x] | Revisões, com o que mudou em cada uma e a volta a uma anterior. As autorizadas não mudam |
-| G06 Novas distribuições | [ ] | Ver A11 |
+| G06 Novas distribuições | [x] | Uma linha no catálogo, com o instalador e a versão mínima. O derivado sem perfil só entra como *Outra ferramenta*. *Experimental* até a primeira entrega |
 | G07 Imagem Linux pronta | [-] | Sem pedido; a instalação automática já serve |
 

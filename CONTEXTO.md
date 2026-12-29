@@ -27,7 +27,7 @@ dois testes de navegador (`TestLayoutComNomesLongos`, `TestAcessibilidadeDoPaine
 
 ## Onde estou
 
-Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só) e MP3 (o disco autorizado). Em andamento: MP4 (catálogo).
+Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da imagem), MP2 (apagar uma vez só), MP3 (o disco autorizado) e MP4 (catálogo). Em andamento: MP5 (contrato dos instaladores e simulação).
 
 ## Decisões
 
@@ -37,4 +37,5 @@ Linha de base verde em `c134c623`. Plano escrito. Prontas: MP1 (revisões da ima
 | A imagem que muda atualiza a hora das fichas ainda não autorizadas | É o que faz a autorização de quem leu a versão antiga ser recusada, sem mudar a assinatura das funções |
 | A permissão de apagar sem perguntar é gasta por partida do computador (`boot_id`) | O pedido repetido por falta de resposta não pode travar a instalação, e o reinício não pode apagar de novo |
 | Pen drive antigo continua como era | Ele só entende *nao*; uma resposta nova seria lida como *pode* |
+| *Experimental* avisa, e não impede | Mudar até o caminho do arquivo cria revisão: barrar o lote por isso só ensinaria a ignorar o aviso |
 | Sem PXE | Muda o DHCP da casa e a série não prova quem é o computador (`docs/fog.md`) |

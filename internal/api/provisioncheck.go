@@ -70,6 +70,13 @@ func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, im
 		if i.ID == o.ImageID && !i.Active {
 			add(checkWarn, "Imagem", "“"+i.Name+"” saiu de uso depois que a ficha foi feita.")
 		}
+		switch {
+		case i.ID != o.ImageID || i.Proven > 0:
+		case i.Trying > 0:
+			add(checkOK, "Imagem experimental", fmt.Sprintf("Nenhum computador foi entregue ainda com a revisão %d desta imagem, e já há %d em andamento com ela. Termine um antes: um erro na imagem se repete em todos.", i.Revision, i.Trying))
+		default:
+			add(checkOK, "Imagem experimental", fmt.Sprintf("Este é o primeiro computador com a revisão %d desta imagem. Vá até a entrega com ele antes de fazer os outros.", i.Revision))
+		}
 	}
 	// Quem é este computador, pelo que o parque diz hoje.
 	var bySerial, byTombo []equip

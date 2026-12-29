@@ -379,6 +379,7 @@ type provisionAuthView struct {
 	Ready, Look []authRowView
 	Terms       []int
 	More        int
+	Unproven    []string // as imagens dos prontos com que ninguém foi entregue ainda
 }
 
 // provisionAuthPage: GET /painel/provisionamento/autorizar, só admin, mesmo com o parâmetro que deixa o atendimento autorizar um a um: as fichas que esperam autorização, com as que não têm aviso nenhum prontas para autorizar juntas.
@@ -427,6 +428,9 @@ func (a *api) renderAuth(w http.ResponseWriter, r *http.Request, s panel.Session
 		}
 		if x.Warns = strings.Join(warns, "; "); x.Warns == "" {
 			v.Ready = append(v.Ready, x)
+			if slices.ContainsFunc(images, func(i provision.Image) bool { return i.ID == o.ImageID && i.Proven == 0 }) && !slices.Contains(v.Unproven, o.ImageName) {
+				v.Unproven = append(v.Unproven, o.ImageName)
+			}
 		} else {
 			v.Look = append(v.Look, x)
 		}
@@ -529,6 +533,7 @@ func init() {
 {{template "pv-abas" (abasProvisionamento "inicio")}}
 {{if .Ready}}<form class="formulario pv-varios" method="post" action="/painel/provisionamento/autorizar">
 <section class="card pv-agora"><div class="card-cab"><h2>Sem aviso nenhum <span class="muted">({{len .Ready}})</span></h2><span class="muted">Marque os que podem ser formatados</span></div>
+{{with .Unproven}}<p class="aviso atencao" id="experimental"><b>Comece por um computador.</b> Nenhum foi entregue ainda com a revisão de agora de: {{range $i, $n := .}}{{if $i}}; {{end}}{{$n}}{{end}}. Um erro na imagem se repete em todos.</p>{{end}}
 <ul class="pv-marcar">{{range .Ready}}<li><label><input type="checkbox" name="ficha" value="{{.ID}}:{{.Version}}" aria-label="Autorizar {{.Hostname}}"><span class="pv-quem"><b>{{.Hostname}}</b><small class="muted">{{if .Tombo}}tombo {{.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></span><span class="pv-para">{{if .Place}}{{.Place}}{{else}}<span class="muted">sem destino na ficha</span>{{end}}<small class="muted">{{.ImageName}}</small></span></label><a href="{{.Href}}" aria-label="Ficha de {{.Hostname}}">Ficha</a></li>{{end}}</ul>
 <div class="pv-campos"><div class="campo"><label for="la-quantos">Quantos computadores você marcou?</label><input type="text" id="la-quantos" name="quantos" inputmode="numeric" maxlength="3" required autocomplete="off"><small class="muted">Escreva o número, para confirmar.</small></div>
 <div class="campo"><label for="la-prazo">Vale por</label><select id="la-prazo" name="prazo">{{range .Terms}}<option value="{{.}}">{{.}} {{if eq . 1}}dia{{else}}dias{{end}}</option>{{end}}</select></div></div>

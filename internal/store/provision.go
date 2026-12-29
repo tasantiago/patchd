@@ -73,9 +73,9 @@ func (p *Postgres) SaveProvisionImage(ctx context.Context, i provision.Image) (i
 	i.Revision = 1
 	if i.ID == 0 {
 		err = tx.QueryRow(ctx, `
-			INSERT INTO provision_images (name, os, kind, version, edition, arch, source, sha256, notes, active, created_at, created_by, updated_at, updated_by, answer)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12, $13) RETURNING id`,
-			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer).Scan(&i.ID)
+			INSERT INTO provision_images (name, os, kind, version, edition, arch, source, sha256, notes, active, created_at, created_by, updated_at, updated_by, answer, product)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12, $13, $14) RETURNING id`,
+			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer, i.Product).Scan(&i.ID)
 	} else {
 		var doc []byte
 		if err := tx.QueryRow(ctx, `
@@ -92,8 +92,8 @@ func (p *Postgres) SaveProvisionImage(ctx context.Context, i provision.Image) (i
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE provision_images SET name = $2, os = $3, kind = $4, version = $5, edition = $6, arch = $7, source = $8, sha256 = $9, notes = $10, active = $11,
-			       updated_at = $12, updated_by = $13, answer = $14, revision = $15 WHERE id = $1`,
-			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer, i.Revision)
+			       updated_at = $12, updated_by = $13, answer = $14, revision = $15, product = $16 WHERE id = $1`,
+			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer, i.Revision, i.Product)
 	}
 	if err != nil {
 		return 0, false, provisionConflict(err)
@@ -135,18 +135,20 @@ func (p *Postgres) ProvisionRevisions(ctx context.Context, image int64) ([]provi
 	})
 }
 
-// ProvisionImages: as em uso antes, por nome, com quantas fichas cada uma já teve.
+// ProvisionImages: as em uso antes, por nome, com quantas fichas cada uma já teve. A entrega de antes das revisões conta para a primeira.
 func (p *Postgres) ProvisionImages(ctx context.Context) ([]provision.Image, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT i.id, i.name, i.os, i.kind, i.version, i.edition, i.arch, i.source, i.sha256, i.notes, i.active, i.created_at, i.created_by, i.updated_at, i.updated_by,
-		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada'), i.answer, i.revision
+		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada'), i.answer, i.revision, i.product,
+		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state = 'entregue' AND greatest(o.image_revision, 1) = i.revision),
+		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state IN ('autorizada', 'instalando', 'instalada') AND o.image_revision = i.revision)
 		FROM provision_images i ORDER BY i.active DESC, lower(i.name)`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (i provision.Image, err error) {
 		var answer []byte
-		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses, &answer, &i.Revision)
+		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses, &answer, &i.Revision, &i.Product, &i.Proven, &i.Trying)
 		if err == nil {
 			err = json.Unmarshal(answer, &i.Answer)
 		}
@@ -711,6 +713,13 @@ func (m *Memory) ProvisionImages(_ context.Context) ([]provision.Image, error) {
 		for _, o := range m.provision.orders {
 			if o.ImageID == out[i].ID && o.State != provision.Canceled {
 				out[i].Uses++
+			}
+			switch {
+			case o.ImageID != out[i].ID:
+			case o.State == provision.Delivered && max(o.ImageRevision, 1) == out[i].Revision:
+				out[i].Proven++
+			case (o.State == provision.Authorized || o.State == provision.Installing || o.State == provision.Installed) && o.ImageRevision == out[i].Revision:
+				out[i].Trying++
 			}
 		}
 	}

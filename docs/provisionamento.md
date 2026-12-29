@@ -31,12 +31,34 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 |---|---|
 | **Nome** | Como ela aparece para escolher na ficha. Não se repete |
 | **Instalador** | De que família é: Windows, Ubuntu, Fedora e RHEL, Debian. *Outra ferramenta* serve para o que já tem o próprio jeito de instalar, e aí o sistema é escolhido à parte. A tela só mostra os campos que servem para ele |
+| **Sistema** | Qual é, na lista: Windows 11, Ubuntu Desktop, Debian, Rocky... Precisa combinar com o instalador, e a tela recusa o que não funciona (veja abaixo) |
 | **Versão** e **Edição** | "25H2", "Windows 11 Pro" |
 | **Onde está o arquivo** | O caminho na rede, o endereço ou a gaveta do pen drive. O arquivo não é enviado ao patchd |
 | **SHA-256** | Opcional: para o técnico conferir que o arquivo é o certo |
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
 | **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
 | **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
+
+### O sistema e o instalador combinam
+
+Cada instalador lê um arquivo de resposta diferente. O Ubuntu não lê o do Debian, e o Mint não lê nenhum dos dois. Antes isso só aparecia na bancada; agora o
+cadastro recusa a combinação, e diz qual seria a certa:
+
+| Sistema | Instalador | Desde a versão |
+|---|---|---|
+| Windows 10, 11 e Server | Windows | — |
+| Ubuntu Desktop | Ubuntu | 23.04 (antes, a mídia da área de trabalho trazia outro instalador) |
+| Ubuntu Server | Ubuntu | 20.04 |
+| Debian | Debian | 11 |
+| Fedora | Fedora e RHEL | 38 |
+| RHEL, Rocky, Alma, Oracle | Fedora e RHEL | 8 |
+| CentOS Stream | Fedora e RHEL | 9 |
+| Mint, Zorin, Pop!_OS, openSUSE e outros | *Outra ferramenta* | O patchd acompanha a ficha, e não gera o pen drive |
+
+As imagens cadastradas antes ganham o sistema pelo nome, na próxima vez que forem gravadas; se o nome não disser, a tela pergunta.
+
+**Experimental ou provada.** A imagem é *experimental* até um computador ser entregue com a revisão dela que está valendo. Ao lado dela aparece quantos já foram. A
+ficha e a tela de autorizar vários lembram de começar por um. É um aviso, e não impede: quem decide é a pessoa.
 
 ### A imagem de vocês (.wim)
 

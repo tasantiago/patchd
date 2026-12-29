@@ -1055,6 +1055,7 @@ type imageVersion struct {
 type imageForm struct {
 	provision.Image
 	Kinds                []struct{ ID, OS, Label string }
+	Products             []provision.Product
 	Languages, Keyboards []struct{ ID, Label string }
 }
 
@@ -1069,7 +1070,7 @@ func (a *api) imagesView(r *http.Request, s panel.Session) (imagesView, error) {
 		v.Rows = append(v.Rows, imageRow{i, provision.KindLabel(i.Kind), osLabel(i.OS), a.stamp(i.UpdatedAt), fmt.Sprintf("%s/%d", imagesHref, i.ID)})
 	}
 	if v.Admin {
-		v.Form = &imageForm{Image: provision.Image{OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true}, Kinds: provision.Kinds, Languages: winmedia.Languages, Keyboards: winmedia.Keyboards}
+		v.Form = &imageForm{Image: provision.Image{OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true}, Kinds: provision.Kinds, Products: provision.Products, Languages: winmedia.Languages, Keyboards: winmedia.Keyboards}
 	}
 	return v, err
 }
@@ -1189,7 +1190,7 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		return
 	}
 	f := r.PostFormValue
-	i := provision.Image{Name: f("nome"), Kind: f("instalador"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Notes: f("notas"),
+	i := provision.Image{Name: f("nome"), Kind: f("instalador"), Product: f("produto"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Notes: f("notas"),
 		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username,
 		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Own: f("midia") == "propria", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
@@ -1388,9 +1389,9 @@ func init() {
 	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
 {{template "pv-abas" (abasProvisionamento "imagens")}}
-{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
+{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{else if not .Proven}}<span class="nivel-pill atencao">experimental</span>{{end}}</header>
 <dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
-<footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>revisão {{.Revision}}, alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
+<footer class="muted"><span>{{if .Proven}}provada: {{.Proven}} {{if eq .Proven 1}}computador entregue{{else}}computadores entregues{{end}} com esta revisão{{else}}nenhum computador entregue ainda com esta revisão{{end}}</span><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>revisão {{.Revision}}, alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
 {{with .Form}}<form class="formulario pv-ficha im-form" method="post" action="/painel/imagens">{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
 <section class="card"><h2>O que é</h2>
@@ -1398,6 +1399,7 @@ func init() {
 {{end}}</fieldset>
 <div class="campo so-outra"><label for="im-sistema">Que sistema ela instala</label><select id="im-sistema" name="sistema"><option value="windows"{{if eq .OS "windows"}} selected{{end}}>Windows</option><option value="linux"{{if eq .OS "linux"}} selected{{end}}>Linux</option></select><small class="muted">Destas o patchd acompanha a ficha, e não gera pen drive.</small></div>
 <div class="pv-campos dois"><div class="campo"><label for="im-nome">Nome</label><input type="text" id="im-nome" name="nome" minlength="3" maxlength="80" required value="{{.Name}}" placeholder="Windows 11 Pro 25H2, padrão da casa"><small class="muted">Como ela aparece na hora de escolher.</small></div>
+<div class="campo so-pen"><label for="im-produto">Sistema</label><select id="im-produto" name="produto">{{$p := .Product}}<option value="">Escolha…</option>{{range .Products}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">Precisa combinar com o instalador acima: cada um lê um arquivo de resposta diferente.</small></div>
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
 <div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>

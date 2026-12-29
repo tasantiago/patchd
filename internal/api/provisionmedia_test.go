@@ -272,7 +272,7 @@ func TestPenDriveDoLinux(t *testing.T) {
 			h, st, log := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", agentes)), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)))
 			parqueDeProvisionamento(t, st)
 			n := navegador{t, h}
-			img := url.Values{"nome": {"Linux padrão"}, "sistema": {"linux"}, "instalador": {instalador}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "conta": {"Suporte.TI"}, "idioma": {"pt-BR"}, "teclado": {"0409:00020409"}}
+			img := url.Values{"nome": {"Linux padrão"}, "sistema": {"linux"}, "instalador": {instalador}, "produto": {produtoDe[instalador]}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "conta": {"Suporte.TI"}, "idioma": {"pt-BR"}, "teclado": {"0409:00020409"}}
 			if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusUnprocessableEntity || !strings.Contains(b, "letras minúsculas") {
 				t.Errorf("conta do Windows no Linux: %d", c)
 			}
