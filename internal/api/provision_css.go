@@ -194,7 +194,7 @@ form.im-form:has(input[name=instalador]:checked):not(:has(input[name=instalador]
 .im-cartoes h2 a:hover{text-decoration:underline}
 .pv-area .im-cartoes footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .im-cartoes footer span{grid-column:1}
-.im-cartoes footer .btn{grid-row:1/3;grid-column:2;font-size:.82rem}
+.im-cartoes footer .btn{grid-row:1/4;grid-column:2;font-size:.82rem}
 .im-cartoes .card:has(a:hover),.im-cartoes .card:focus-within{border-color:var(--azul)}
 form.lt-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr))}
 .lt-form .pv-gravar{grid-column:1/-1}
@@ -207,17 +207,13 @@ form.lt-form .pv-campos{grid-template-columns:repeat(auto-fit,minmax(min(12rem,1
 .lt-colunas code{background:#e4ecf8}
 }
 @media(max-width:780px){
-.pv-abas{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.25rem}
-.pv-abas a{grid-column:span 2;padding:.4rem .2rem;line-height:1.25;font-size:.83rem}
-.pv-abas a:nth-last-child(-n+2){grid-column:span 3}
+.pv-abas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem}
+.pv-abas a{padding:.4rem .2rem;line-height:1.25;font-size:.83rem}
 .pv-abas a .ic{width:1rem;height:1rem}
 .pv-area .maq-acoes{gap:.4rem}
 .pv-area .maq-acoes .btn{flex:auto;font-size:.82rem}
 }
 @media(max-width:520px){
-.pv-abas{grid-template-columns:repeat(7,minmax(0,1fr))}
-.pv-abas a:first-child{grid-column:span 3}
-.pv-abas a:last-child{grid-column:span 4}
 .pv-abas a{flex-direction:column;gap:.25rem;text-align:center;font-size:.78rem}
 .pv-abas a .ic{margin:0}
 .pv-area .pv-ic{grid-row:1;grid-column:1;width:2rem;height:2rem}

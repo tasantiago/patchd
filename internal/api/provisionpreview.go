@@ -162,14 +162,14 @@ func previewSteps(o provision.Order, i provision.Image, in installer, wipe bool)
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-simular").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><p class="muted"><a href="{{.Row.Href}}">Voltar à ficha de {{.Row.Hostname}}</a></p><h1>Simulação do pen drive</h1><p class="muted">O que ele vai fazer e responder, com {{.Image.Name}} (revisão {{.Revision}}). <b>Nada é gerado nem apagado</b>: o token e a senha abaixo são de mentira.</p></div></header>
+	template.Must(pages.New("provisionamento-simular").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "inicio")}}
+<header class="pv-cab"><div class="maq-id"><p class="muted"><a href="{{.Row.Href}}">Voltar à ficha de {{.Row.Hostname}}</a></p><h1>Simulação do pen drive</h1><p class="muted">O que ele vai fazer e responder, com {{.Image.Name}} (revisão {{.Revision}}). <b>Nada é gerado nem apagado</b>: o token e a senha abaixo são de mentira.</p></div></header>
 {{if .Problem}}<p class="aviso atencao" id="problema">{{.Problem}}</p>{{else}}
 <nav class="abas" aria-label="como o disco é escolhido"><a href="{{.Row.Href}}/simular"{{if not .Wipe}} class="ativa" aria-current="page"{{end}}>O técnico escolhe o disco</a>{{if .CanWipe}}<a href="{{.Row.Href}}/simular?disco=apagar"{{if .Wipe}} class="ativa" aria-current="page"{{end}}>Apagar sem perguntar</a>{{end}}</nav>
 <section class="card"><h2>O que acontece, na ordem</h2><p class="aviso {{if .NowOK}}ok{{else}}atencao{{end}}" id="agora">{{.Now}}</p>
 <ol class="pv-passos">{{range .Steps}}<li><b>{{.What}}.</b> {{.Detail}}</li>{{end}}</ol></section>
 <section class="card" id="arquivos"><h2>Os arquivos <span class="muted">({{len .Files}})</span></h2><p class="muted">Os que vão no pacote, além do agente.</p>
 {{range .Files}}<details class="pv-mais"><summary><code>{{index . 0}}</code></summary><pre class="comando">{{index . 1}}</pre></details>{{end}}</section>{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }

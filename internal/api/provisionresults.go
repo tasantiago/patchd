@@ -238,9 +238,9 @@ func (a *api) provisionResultsCSV(w http.ResponseWriter, r *http.Request) {
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-resultados").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Que imagem já foi entregue em que modelo, e quantas instalações deram certo. Sai das fichas: não há o que preencher.</p></div></header>
+	template.Must(pages.New("provisionamento-resultados").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "historico")}}
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Que imagem já foi entregue em que modelo, e quantas instalações deram certo. Sai das fichas: não há o que preencher.</p></div></header>
 <form class="busca" method="get" action="/painel/provisionamento/resultados"><label class="sr" for="re-dias">Quando</label><select id="re-dias" name="dias">{{$d := .H.Days}}{{range .Days}}<option value="{{.Days}}"{{if eq .Days $d}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 {{if .Places}}<label class="sr" for="re-predio">Prédio</label><select id="re-predio" name="predio"><option value="">Todos os prédios</option>{{$p := .H.Place}}{{range .Places}}<option value="{{.}}"{{if eq . $p}} selected{{end}}>{{localNome .}}</option>{{end}}</select>{{end}}<button type="submit">Mostrar</button></form>
 <section class="card"><h2>{{if .HasSum}}{{.Rate}}% deram certo{{else}}Nenhuma instalação terminou ainda{{end}}</h2>
@@ -251,5 +251,5 @@ func init() {
 <div class="pv-quem"><span>{{or .Model "Modelo não conhecido"}}</span></div><div class="hi-que"><span>{{.ImageName}}</span>{{if .Revision}}<small class="muted">entregue com a revisão {{.Revision}}{{if .Old}}; a de agora é a {{.Latest}}{{end}}</small>{{end}}</div>
 <div class="pv-para"><span>{{.Success}} {{if eq .Success 1}}entregue{{else}}entregues{{end}}{{if .Failure}} · {{.Failure}} {{if eq .Failure 1}}falhou{{else}}falharam{{end}}{{end}}</span>{{if .When}}<small class="muted">a última em {{.When}}</small>{{end}}{{if .Stops}}<small class="muted">parou com erro {{.Stops}} {{if eq .Stops 1}}vez{{else}}vezes{{end}}</small>{{end}}{{if .Pending}}<small class="muted">{{.Pending}} em andamento</small>{{end}}{{if .Canceled}}<small class="muted">{{.Canceled}} {{if eq .Canceled 1}}cancelada{{else}}canceladas{{end}}</small>{{end}}</div></li>{{end}}</ul>
 {{else}}<p class="vazio"><strong>Nenhuma ficha neste período</strong></p>{{end}}</div>
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }

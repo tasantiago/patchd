@@ -661,18 +661,18 @@ func (a *api) isoKit(w http.ResponseWriter, r *http.Request, s panel.Session) {
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-iso").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Uma ISO só para todos os computadores. Ligue o computador por ela: a tela mostra um código, e a imagem vem pela rede.</p></div>{{if .Admin}}<div class="maq-acoes"><a class="btn" href="{{.Setup}}">Ajustes da ISO</a></div>{{end}}</header>
+	template.Must(pages.New("provisionamento-iso").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "iso")}}
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Uma ISO só para todos os computadores. Ligue o computador por ela: a tela mostra um código, e a imagem vem pela rede.</p></div>{{if .Admin}}<div class="maq-acoes"><a class="btn" href="{{.Setup}}">Ajustes da ISO</a></div>{{end}}</header>
 {{if not .Ready}}<div class="card" id="falta"><h2>O que falta para usar</h2><ul>{{if .NoHTTPS}}<li>O endereço público do servidor precisa ser https.</li>{{end}}{{if .NoKey}}<li>O servidor precisa da chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>).</li>{{end}}{{if not .Shares}}<li>Uma pasta de rede com as imagens.</li>{{end}}{{if not .Sequences}}<li>Uma sequência: qual imagem, qual arquivo e quais programas.</li>{{end}}</ul>{{if .Admin}}<p class="acoes"><a class="btn pv-principal" href="{{.Setup}}">Abrir os ajustes</a></p>{{else}}<p class="muted">Quem ajusta é o administrador do painel.</p>{{end}}</div>
 {{else if .Support}}<div class="card pv-agora"><form class="formulario" method="post" action="/painel/provisionamento/iso"><div class="campo"><label for="iso-codigo">O código que está na tela do computador</label><input type="text" id="iso-codigo" name="codigo" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2346" value="{{.Code}}"><small class="muted">{{if eq .Waiting 0}}Nenhum computador está esperando agora.{{else if eq .Waiting 1}}Um computador está esperando.{{else}}{{.Waiting}} computadores estão esperando.{{end}}</small></div>
 <p class="acoes"><button type="submit">Continuar</button></p></form></div>{{end}}
 <div class="card"><h2>Como funciona</h2><ol class="pv-guia"><li><b>Ligue pela ISO</b><br>Num pen drive ou numa máquina virtual, com o cabo de rede. Nada é apagado ao ligar.</li><li><b>Escreva o código aqui</b><br>É ele que prova qual é o computador da sua frente.</li><li><b>Escolha a sequência e o disco</b><br>{{if .MayOnTheRun}}Se ainda não houver ficha, ela é aberta e autorizada na hora.{{else}}Se a ficha ainda não foi autorizada, quem autoriza libera antes.{{end}}</li><li><b>Tire o pen drive quando ele pedir</b><br>O Windows termina sozinho, com o agente e os programas do setor.</li></ol></div>
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 
-	template.Must(pages.New("provisionamento-iso-pc").Parse(`{{template "topo" .}}
-<header class="pv-cab">{{template "pv-sistema" false}}<div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Serial}}série {{.Serial}}{{else}}sem número de série{{end}}{{with .Memory}} · {{.}} de memória{{end}}{{with .Known}} · no parque: {{.}}{{end}}</p></div></header>
+	template.Must(pages.New("provisionamento-iso-pc").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "iso")}}
+<header class="pv-cab">{{template "pv-sistema" false}}<div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Serial}}série {{.Serial}}{{else}}sem número de série{{end}}{{with .Memory}} · {{.}} de memória{{end}}{{with .Known}} · no parque: {{.}}{{end}}</p></div></header>
 {{if .Old}}<p class="aviso atencao">A ISO deste computador é de uma versão anterior. Ela ainda instala; monte outra quando puder.</p>{{end}}
 {{if .Running}}<div class="card pv-agora{{if .Bad}} pv-atencao{{end}}" id="andamento"><p class="pv-vez">{{if .Done}}Terminado{{else if .Bad}}Precisa de alguém{{else}}Agora é com o computador{{end}}</p><div class="pv-titulo"><h2>{{.Stage}}</h2>{{with .StageWhen}}<span class="muted">há {{.}}</span>{{end}}</div>
 {{if .Bad}}<p>O motivo está na tela dele e na ficha. Para tentar de novo, use o código novo que ele mostrar.</p>{{else if not .Done}}<p>Esta página se atualiza sozinha. Quando ele pedir, tire o pen drive.</p>{{end}}
@@ -705,11 +705,11 @@ func init() {
 <div class="campo"><label for="iso-confirma">Para apagar, escreva o {{.ConfirmLabel}} do computador</label><input type="text" id="iso-confirma" name="confirma" required maxlength="120" autocomplete="off" spellcheck="false"><small class="muted">O da plaqueta ou da etiqueta do equipamento que está na sua frente.</small></div>
 {{if .Warned}}<p><label><input type="checkbox" name="ciente" value="sim" required> Li os avisos acima, e este computador pode ser formatado assim mesmo</label></p>{{end}}
 <p class="acoes"><button type="submit" class="perigo">Apagar o disco e instalar</button></p></section></form>{{end}}{{end}}{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 
-	template.Must(pages.New("provisionamento-iso-ajustes").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">De onde vêm as imagens, o que cada sequência instala, e os arquivos com que se monta a ISO.</p></div></header>
+	template.Must(pages.New("provisionamento-iso-ajustes").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "iso")}}
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">De onde vêm as imagens, o que cada sequência instala, e os arquivos com que se monta a ISO.</p></div></header>
 {{if .NoHTTPS}}<p class="aviso atencao">O endereço público do servidor não é https: a ISO não fala com ele.</p>{{end}}{{if .NoKey}}<p class="aviso atencao">O servidor está sem a chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>): ela fecha a senha da conta que lê a pasta.</p>{{end}}
 <section class="card" id="pastas"><h2>1. As pastas de imagens</h2><p class="muted">Uma por prédio, com os mesmos arquivos dentro. O computador recebe a senha desta conta para abrir a pasta: use uma que <b>só leia</b> esta pasta e não sirva para mais nada.</p>
 {{if .Shares}}<div class="tabela pv-iso"><table><thead><tr><th>Pasta</th><th>Caminho</th><th>Redes</th><th>Conta</th><th></th></tr></thead><tbody>{{range .Shares}}<tr><td>{{.Name}}{{if not .Active}} (fora de uso){{end}}</td><td><code>{{.Path}}</code></td><td>{{range $i, $n := .Networks}}{{if $i}}, {{end}}{{$n}}{{else}}quem escolhe é a pessoa{{end}}</td><td><code>{{.User}}</code></td><td><a href="?pasta={{.ID}}#pasta">Alterar<span class="sr"> {{.Name}}</span></a></td></tr>{{end}}</tbody></table></div>{{end}}
@@ -731,5 +731,5 @@ func init() {
 <p><label><input type="checkbox" name="em-uso" value="sim"{{if .Seq.Active}} checked{{end}}> Em uso</label></p><p class="acoes"><button type="submit">Gravar a sequência</button></p></form></details>{{end}}</section>
 <section class="card" id="iso"><h2>3. A ISO</h2><p>O pacote tem o programa que roda na ISO e um roteiro que a monta com as ferramentas da Microsoft (o ADK), num Windows de vocês. O LEIA-ME explica. A ISO não leva senha nem token, só o endereço <code>{{.Server}}</code>.</p>
 <p class="acoes">{{if .NoHTTPS}}<span class="muted">Falta o endereço https.</span>{{else}}<a class="btn pv-principal" href="/painel/provisionamento/iso/arquivos.zip">Baixar os arquivos da ISO (.zip)</a>{{end}}</p></section>
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }
