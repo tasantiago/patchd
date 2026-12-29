@@ -272,3 +272,19 @@ minutos. Quem está usando recebe o aviso de sempre, com o prazo.
 - A senha da BIOS continua valendo: a tela a pede. Ela está na guarda ([bios-senha.md](bios-senha.md)).
 - O job é o `reboot`, com um campo novo (`tela`). Só vai a agentes que anunciam `reiniciar-tela-v1`; os anteriores recusariam o campo.
 - No provisionamento, o passo *Ligue o computador pelo pen drive* leva até aqui.
+
+## 12. Deixar os iguais com a BIOS de um computador
+
+Acerte um computador na mão, confira, e leve o resultado aos outros do mesmo modelo. Na aba **BIOS**, *Deixar os iguais com a BIOS deste*:
+
+1. A página mostra só o que está diferente: como está neste e como está nos outros, com quantos. Marque o que levar.
+2. **Conferir** lista os computadores do lote e o que muda em cada um. Quem não entra agora aparece com o motivo: senha fora da guarda, job a caminho, à
+   espera do reinício.
+3. **Aplicar** pede o motivo. Cada um grava no próximo contato, e vale quando reiniciar. Comece por um.
+
+- **Mesmo modelo** quer dizer o mesmo fabricante e modelo que o inventário lê, como em [bios-versoes.md](bios-versoes.md).
+- **Só o que está na lista fechada, sem risco alto** (seção 3). Secure Boot, virtualização, Wi-Fi e portas USB continuam uma a uma, na tela de cada computador.
+- O nome da configuração tem de ser o mesmo, e o valor, um dos que a BIOS daquele computador aceita. O que não bate não vai.
+- Até 20 mudanças por computador, como na seção 4. A gravação, a senha e o BitLocker seguem as mesmas regras.
+- **Isso não vira regra**: um computador que chegar depois não é ajustado sozinho. Para o parque inteiro, de qualquer modelo, use o padrão da BIOS (seção 9).
+- Na trilha: `bios.iguais.lote` com o que foi levado, e `bios.config.job` em cada computador.
