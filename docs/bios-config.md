@@ -271,7 +271,7 @@ minutos. Quem está usando recebe o aviso de sempre, com o prazo.
 também faz: na tela de entrada, segure **Shift** e clique em **Reiniciar**; depois, *Usar um dispositivo*. Essa tela o patchd não consegue pedir por você: o comando do Windows (`shutdown /o`) só aceita uma pessoa com a sessão aberta, e o agente roda como SYSTEM.
 
 - **Quem faz é o sistema, com um comando dele**: `shutdown /r /fw` no Windows; o systemd-logind no Linux. O patchd não mexe na BIOS.
-- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa, em até 20 minutos. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
+- **Se o reinício for cancelado**, o agente apaga o recado que deixou na placa, cinco a seis minutos depois da hora marcada, mesmo sem rede. Sem isso, o próximo reinício, por outro motivo, pararia na BIOS.
 - **Conferido em 29/12/2026** num Windows 11 e num Ubuntu 24.04, em máquinas virtuais: do pedido no painel até a tela da BIOS, e a volta. Numa placa HP, Dell ou Lenovo, ainda não.
 - **Três coisas que o `shutdown /fw` não conta**, conferidas no Windows 11, no Server 2022 e no 2025: numa placa que nunca recebeu o recado, a primeira tentativa dá o erro
   203, *mas grava o recado* (o agente tenta de novo, e aí funciona); se ele falha de vez, o recado fica (o agente o apaga); e cancelar sem haver reinício marcado dá o erro
