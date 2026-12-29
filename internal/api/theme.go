@@ -40,7 +40,7 @@ const themeCSS = `
 .descoberta-atividade time{color:var(--muted);font-size:.8rem}
 @media(max-width:700px){.descoberta-campos{grid-template-columns:1fr}.descoberta-atividade li{grid-template-columns:1fr;gap:.2rem}}
 /* Ajustes de largura (telas largas e celular): por último, para vencer as regras acima. */
-select{max-width:100%}form.grade>span:last-child>.muted{flex:1 1 16rem;min-width:0}
+fieldset{min-width:0}select{max-width:100%}form.grade>span:last-child>.muted{flex:1 1 16rem;min-width:0}
 @media (max-width:600px){dl.dados{grid-template-columns:minmax(0,1fr);gap:.1rem}dl.dados dt{margin-top:.5rem}form.grade{grid-template-columns:minmax(0,1fr);gap:.3rem}form.grade>span:empty{display:none}form.grade>span:last-child{grid-column:1/-1;margin-top:.4rem}}
 ` + ui.LayoutCSS + `
 main{padding:1.5rem 1.75rem 3rem;overflow-wrap:break-word} /* nome longo sem espaço quebra, em vez de a página rolar de lado */
@@ -172,7 +172,7 @@ form.campanha .campo>label:not(.opcao):not(.anel),form.campanha legend{font-weig
 form.campanha legend small{font-weight:400}
 form.campanha small{font-size:.8rem}
 form.campanha .opcao{display:flex;align-items:flex-start;gap:.6rem;padding:.55rem .75rem;border:1px solid var(--borda);border-radius:6px;cursor:pointer;background:#fff;margin-bottom:.35rem}
-form.campanha .opcao span{display:flex;flex-direction:column;gap:.1rem}form.campanha .opcao small.linha{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.88rem;color:var(--texto)}form.campanha .opcao small.linha input,form.campanha .opcao small.linha select{width:auto}
+form.campanha .opcao span{display:flex;flex-direction:column;gap:.1rem;min-width:0}form.campanha .opcao small.linha{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.88rem;color:var(--texto)}form.campanha .opcao small.linha input,form.campanha .opcao small.linha select{width:auto}
 form.campanha .opcao small{color:var(--muted)}
 form.campanha .opcao input{margin-top:.25rem}
 form.campanha .opcao:has(input:checked){border-color:var(--azul);background:#eef5fd}

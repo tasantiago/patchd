@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/bioschange"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
@@ -52,7 +54,11 @@ func TestLayoutComNomesLongos(t *testing.T) {
 func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, []string) {
 	t.Helper()
 	src := &complianceFalso{itens: map[string][]protocol.PendingItem{}}
-	h, st, _ := ambientePaginas(t, api.WithCompliance(src))
+	_, jobKey, _ := jobs.GenerateKey()
+	guarda, _ := machinebox.Generate()
+	caixa, _ := machinebox.Generate()
+	caixaPub, _ := machinebox.Public(caixa)
+	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithJobKey(jobKey), api.WithBIOSEscrow(guarda))
 	srv := httptest.NewServer(h)
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
@@ -62,6 +68,16 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	inv := protocol.InventoryReport{SchemaVersion: protocol.InventorySchemaVersion, AgentVersion: "v-teste", CollectedAt: agora,
 		OS:       protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Version: "10.0.26100", Hostname: longo},
 		Software: []protocol.Software{{Name: longo, Version: strings.Repeat("9", 60), Publisher: longo, Scope: "machine", Source: "registry"}}}
+	// A BIOS no limite: o modelo, a versão, e configurações de nome e valor compridos. Um igual a ele, com tudo diferente, enche as páginas do parque.
+	bios := func(valor, certs string) *protocol.Hardware {
+		ligado, senha := true, false
+		opcoes := []string{"Disable", "Enable", longo[:200], longo[:199]}
+		return &protocol.Hardware{Sources: []string{}, Manufacturer: longo[:60], Model: longo[:120], SerialNumber: "BRJ" + valor[:3], BIOSVersion: valor[:1] + longo[:60], BIOSDate: "2025-08-01",
+			Firmware: &protocol.Firmware{Mode: protocol.FirmwareUEFI, SecureBoot: &ligado, TPM: "2.0", Interface: protocol.FirmwareHP, AdminPassword: &senha, SecureBootCerts: certs, SecureBootCertsError: "0x80070013",
+				Settings: []protocol.BIOSSetting{{Name: "Fast Boot", Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes}, {Name: "Fast Boot " + longo[:100], Kind: protocol.BIOSKindEnum, Value: valor, Possible: opcoes},
+					{Name: "USB Storage Boot", Kind: protocol.BIOSKindEnum, Value: "Enable", Possible: opcoes}, {Name: longo[:120], Kind: protocol.BIOSKindString, Value: longo[:250]}}}}
+	}
+	inv.Hardware = bios(longo[:200], "2011")
 	inv.Hash, _ = inv.ContentHash()
 	b, _ := json.Marshal(inv)
 	if r := envia(h, "POST", "/api/v1/agent/inventory", maq.Credential, b); r.Code != http.StatusCreated {
@@ -103,6 +119,17 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	if err := st.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "900001", Building: longo[:120], Room: longo[:80]}}, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
 		t.Fatal(err)
 	}
+	igual := protocol.InventoryReport{SchemaVersion: 1, Hash: "h-igual", OS: protocol.OSInfo{Family: "windows", Hostname: longo[:250]}, Hardware: bios("Enable", "andamento")}
+	if _, err := st.SaveInventory(ctx, "igual-0001", igual); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveHostState(ctx, "igual-0001", &protocol.MachineState{CollectedAt: agora, BoxKey: machinebox.EncodePublic(caixaPub)}, "192.0.2.11"); err != nil {
+		t.Fatal(err)
+	}
+	for _, causa := range []string{bioschange.Outside, bioschange.ByPatchd} {
+		_ = st.AddBIOSChanges(ctx, maq.MachineID, agora, []bioschange.Change{{Name: longo[:120], From: longo[:200], To: longo[:199], Weaker: true, Cause: causa, Job: 1}, {Name: bioschange.Version, From: longo[:60], To: longo[:61], Cause: causa, Job: 1}})
+	}
+	_ = st.SetBIOSMinimum(ctx, store.BIOSMinimum{Model: "x", Name: "x", Version: longo[:60], SetBy: longo[:60], SetAt: agora})
 	// Sugestão de programa com os textos no limite e sem espaço (Automação › Autoatendimento).
 	_, _ = st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: maq.MachineID, Account: `EXEMPLO\` + longo[:100],
 		Name: longo[:100], Detail: longo + longo[:245]})
@@ -136,7 +163,9 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
-		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/imagens?nova=1", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/pendrive", "/painel/provisionamento/roteiro", "/painel/provisionamento/bancada?pausa=1", "/painel/provisionamento/bancada?pausa=1&tv=1", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1"}
+		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/imagens?nova=1", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/pendrive", "/painel/provisionamento/roteiro", "/painel/provisionamento/bancada?pausa=1", "/painel/provisionamento/bancada?pausa=1&tv=1", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1",
+		"/painel/bios/versoes", "/painel/bios/versoes?ver=atrasado", "/painel/bios/versoes?ver=em-dia", "/painel/bios/certificados", "/painel/bios/certificados?ver=erro", "/painel/bios/mudancas", "/painel/bios/mudancas?ver=todas", "/painel/bios/padrao", "/painel/bios/padrao?ver=usb.corrigir",
+		"/painel/bios/padrao?objetivo=usb&limite=10", "/painel/bios/lote", "/painel/configuracao?aba=bios", m + "/bios/iguais", m + "/bios/iguais?cfg=fastboot&limite=10#conferencia", m + "?aba=tempo&tipo=bios"}
 	return srv, paginas
 }
 
