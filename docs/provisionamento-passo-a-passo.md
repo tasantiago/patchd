@@ -58,8 +58,11 @@ No Ubuntu, no Fedora e no RHEL, os arquivos vão num segundo pen drive; a ficha 
 
 ### 4. Instalar (técnico)
 
+*A ficha diz que a BIOS não inicia por pen drive?* O administrador clica em **Liberar o pen drive na BIOS** antes de alguém ir até o computador.
+
 1. Confira o tombo e a série na plaqueta.
-2. Ligue o cabo de rede e o pen drive, e abra o menu de inicialização: F12 na maioria; F9, F11 ou Esc em outros.
+2. Ligue o cabo de rede e o pen drive, e abra o menu de inicialização: F12 na maioria; F9, F11 ou Esc em outros. Ou peça pela ficha que ele
+   já pare nas opções de inicialização.
 3. Espere. Se for o computador errado, ele para **antes de tocar no disco** e avisa na tela.
 
 O Windows entra com o nome certo, a conta local, o domínio (se for o caso) e o agente. Você pode acompanhar pela ficha, pela **Bancada** ou pelo Telegram.
@@ -69,6 +72,7 @@ O Windows entra com o nome certo, a conta local, o domínio (se for o caso) e o 
 Quando o agente fala com o servidor, a ficha passa sozinha para *pronto para entregar*, e o canal avisa.
 
 1. Clique em **Conferir e entregar**. O que falta vem primeiro, cada item com o botão para resolver.
+   Em **BIOS**, *Aplicar o padrão* bloqueia o pen drive de novo e traz a senha da placa para o registro novo.
 2. Marque os passos do roteiro da casa.
 3. Imprima (Ctrl+P), se vocês usam o papel com assinatura.
 4. Escreva quem recebeu e clique em **Registrar a entrega**.

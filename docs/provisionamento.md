@@ -57,8 +57,9 @@ oficial da Microsoft com o `install.wim` trocado, e a ficha faz o resto: confere
 - A mídia da Microsoft tem de ser da mesma versão da imagem, ou mais nova.
 
 **Quem põe a imagem no disco é o DISM, e não o instalador.** O instalador que vem com o Windows 11 desde a versão 24H2 copia uma imagem capturada e desiste depois, com *A
-instalação do Windows 11 falhou*, sem motivo. Por isso a ficha segue o caminho que a Microsoft documenta para esse caso, com os programas que já estão na mídia dela: o
-`aplica.cmd` prepara o disco (partida, Windows e recuperação), aplica a imagem, deixa lá as respostas da ficha e reinicia. Muda para o técnico:
+instalação do Windows 11 falhou*, sem dizer por quê. O registro dele diz: a imagem capturada já traz o
+`Windows\Panther\unattend-original.xml` do computador de referência, e ele não aceita que o arquivo exista (erro `0x80070050`). Por isso a ficha segue o caminho que a
+Microsoft documenta para esse caso, com os programas que já estão na mídia dela: o `aplica.cmd` prepara o disco (partida, Windows e recuperação), aplica a imagem, deixa lá as respostas da ficha e reinicia. Muda para o técnico:
 
 - **O disco escolhido é apagado inteiro.** Em *O técnico escolhe na tela*, a caixa mostra o modelo e o tamanho de cada disco, e confirma antes. Uma partição só, não dá.
 - **Só em UEFI**, como o Windows 11 exige.
