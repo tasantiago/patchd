@@ -143,10 +143,10 @@ input[type=checkbox],input[type=radio]{padding:0}
 form.acao{margin-top:.6rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}form.acao input{flex:1 1 20rem}
 td form{margin:0}form.inline{display:inline;margin-left:.6rem}details.excluir{margin-top:.4rem}details.excluir summary{cursor:pointer;color:var(--vermelho);font-size:.84rem}details.excluir form{margin-top:.4rem}pre.andamento{margin-top:.6rem;max-height:18rem;overflow-y:auto}.dias label{margin-right:.7rem}
 details.host summary{cursor:pointer;color:var(--azul);font-size:.84rem}details.retorno{margin-top:.8rem}details.retorno summary{cursor:pointer;color:var(--azul);font-weight:600}.help-acoes{align-items:center}details.host .metodo{margin-top:.7rem}p.rot-metodo{margin:.2rem 0 .25rem;font-weight:600;font-size:.84rem}form.linha-faixa{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}form.linha-faixa input[type=text]{flex:1;min-width:11rem}.mt{margin-top:.8rem}
-.lote{margin-top:.8rem;display:flex;flex-wrap:wrap;gap:.6rem .9rem;align-items:center}
+.lote{margin-top:.8rem;display:flex;flex-wrap:wrap;gap:.6rem .9rem;align-items:center}.lote label{min-width:0;max-width:100%}form.lote+form>.tabela{margin-top:1rem}
 th.col-lote,td.col-lote{width:1%;text-align:center}div.acao{display:flex}div.acao input{flex:1 1 20rem}
 /* Lista de escolhas fora do formulário de campanha (a limpeza): uma opção por linha, com a explicação embaixo. */
-table.bios-cfg{table-layout:fixed;width:100%}table.bios-cfg th.c-cfg{width:38%}table.bios-cfg th.c-val{width:18%}table.bios-cfg th.c-new{width:22%}table.bios-cfg select{width:100%}
+table.bios-cfg{table-layout:fixed;width:100%}table.bios-cfg th.c-cfg{width:38%}table.bios-cfg th.c-val{width:18%}table.bios-cfg th.c-new{width:22%}table.bios-cfg select{width:100%}input.pos{width:4.5rem}
 @media (max-width:700px){table.bios-cfg{table-layout:auto}}
 fieldset.escolhas{display:flex;flex-direction:column;gap:.35rem;margin:0 0 1rem;padding:0;border:0;min-width:0;max-width:52rem}
 fieldset.escolhas legend{max-width:100%;overflow-wrap:anywhere;font-weight:600;font-size:.88rem;padding:0;margin-bottom:.45rem}fieldset.escolhas legend small{font-weight:400;color:var(--muted);margin-left:.4rem}

@@ -53,8 +53,9 @@ type RebootParams struct {
 	// Force, com Asked: reinicia mesmo com algo por salvar, e mesmo que o Mac fique fora da rede até alguém digitar a senha
 	// do FileVault.
 	Force bool `json:"force,omitempty"`
-	// Into, com Asked (docs/bios-config.md, seção 11): a tela em que o computador para, em vez de voltar ao sistema: a da BIOS. Só vai a
-	// agentes que anunciam protocol.CapabilityRestartInto: os anteriores recusam o campo.
+	// Into, com Asked (docs/bios-config.md, seção 11): a tela em que o computador para, em vez de voltar ao sistema: a da BIOS (só vai a
+	// agentes que anunciam protocol.CapabilityRestartInto); ou por onde ele inicia, só desta vez (RebootNext; protocol.CapabilityBoot). Os anteriores
+	// recusam o campo.
 	Into string `json:"tela,omitempty"`
 }
 
@@ -95,14 +96,13 @@ func ParseRebootParams(raw json.RawMessage) (RebootParams, error) {
 	if p.Force && !p.Asked {
 		return p, errors.New("reinício forçado sem ter sido pedido")
 	}
-	switch p.Into {
-	case "":
-	case RebootIntoBIOS:
+	if p.Into != "" {
+		if _, next := BootTarget(p.Into); !next && p.Into != RebootIntoBIOS {
+			return p, errors.New("tela de reinício desconhecida")
+		}
 		if !p.Asked || p.At != nil || p.Quiet || p.Force { // alguém está na frente do computador, à espera da tela
 			return p, errors.New("o reinício que para numa tela é pedido na hora, sem outras opções")
 		}
-	default:
-		return p, errors.New("tela de reinício desconhecida")
 	}
 	return p, nil
 }

@@ -105,6 +105,9 @@ type Agent struct {
 	// docs/bios-config.md). nil: o agente recusa esses jobs. Erro com jobs.ErrRefused vira
 	// "rejeitado" (a BIOS não foi tocada); outro erro, "falhou", com uma linha por configuração.
 	BIOSSettings func(ctx context.Context, jobID int64, p jobs.BIOSSettingsParams) (string, error)
+	// BIOSBoot reordena a inicialização da placa (job bios_boot, docs/bios-inicializacao.md). nil: o agente recusa esses jobs. Erro com jobs.ErrRefused
+	// vira "rejeitado" (a placa não foi tocada).
+	BIOSBoot func(ctx context.Context, jobID int64, p jobs.BIOSBootParams) (string, error)
 	// WakeOnLAN manda o pacote mágico para acordar outra máquina da mesma sub-rede (job
 	// wake_on_lan, docs/wake-on-lan.md, Aula 22.2). nil: o agente recusa esses jobs. Erro
 	// com jobs.ErrRefused vira "rejeitado" (nada saiu pela rede).
@@ -756,6 +759,21 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// (as configurações com os valores novos) vai antes do resultado, que o servidor confere.
 	if len(accepted.biosSettings) > 0 {
 		res, ran := a.runBIOSSettings(ctx, accepted.biosSettings)
+		state.PendingJobResults = append(state.PendingJobResults, res...)
+		if ctx.Err() != nil {
+			state.InventoryFirst = state.InventoryFirst || ran
+			a.saveStateOrLog(state)
+			return outcomeTransient
+		}
+		if ran {
+			a.resendInventory(ctx, &state)
+		}
+		a.saveStateOrLog(state)
+	}
+
+	// Ordem de inicialização (docs/bios-inicializacao.md): o inventário de depois vai antes do resultado, como nas configurações.
+	if len(accepted.biosBoot) > 0 {
+		res, ran := a.runBIOSBoot(ctx, accepted.biosBoot)
 		state.PendingJobResults = append(state.PendingJobResults, res...)
 		if ctx.Err() != nil {
 			state.InventoryFirst = state.InventoryFirst || ran

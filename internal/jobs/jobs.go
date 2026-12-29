@@ -43,7 +43,7 @@ const (
 
 var types = []string{TypeRescan, TypeUpdate, TypeReboot, TypeServerURL, TypeThirdParty, TypeWinUpdate, TypeBIOSPassword, TypeScript, TypeBIOSSettings,
 	TypeWakeOnLAN, TypeQuery, TypeCleanup, TypeShutdown, TypeCommand, TypeUninstall, TypeScreen, TypeNeighbors, TypeTerminalAsk, TypeDiagnose, TypeQuickFix,
-	TypeMessage, TypeIsolate, TypeLocalAdmin, TypeTempAdmin, TypeMacUpdate, TypeFileVault, TypeInstall}
+	TypeMessage, TypeIsolate, TypeLocalAdmin, TypeTempAdmin, TypeMacUpdate, TypeFileVault, TypeInstall, TypeBIOSBoot}
 
 // Types devolve todos os tipos.
 func Types() []string { return slices.Clone(types) }
@@ -232,6 +232,9 @@ func checkParams(j Job) error {
 		return err
 	case TypeBIOSSettings:
 		_, err := ParseBIOSSettingsParams(j.Params)
+		return err
+	case TypeBIOSBoot:
+		_, err := ParseBIOSBootParams(j.Params)
 		return err
 	case TypeScript:
 		_, err := ParseScriptParams(j.Params)

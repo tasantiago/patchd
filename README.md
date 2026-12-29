@@ -806,6 +806,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/relatorio-do-mes.md](docs/relatorio-do-mes.md) | O mês em uma página, para a chefia: o que foi atualizado, resolvido e protegido, ao lado do mês anterior. |
 | [docs/fog.md](docs/fog.md) | O que aproveitamos do FOG Project, o que ficou de fora, e o estudo de instalar sem pen drive. |
 | [docs/bios-certificados.md](docs/bios-certificados.md) | Os certificados do Secure Boot, que venceram em 2026: quem já recebeu os novos, quem falta e onde a troca falhou. |
+| [docs/bios-inicializacao.md](docs/bios-inicializacao.md) | Por onde o computador inicia: ver e mudar a ordem, e iniciar uma vez pelo pen drive ou pela rede, sem apertar F12. |
 | [docs/bios-mudancas.md](docs/bios-mudancas.md) | O que mudou na BIOS de cada computador, e se foi o patchd ou alguém por fora; o aviso no canal quando uma proteção é tirada. |
 | [docs/bios-versoes.md](docs/bios-versoes.md) | Versões da BIOS: quem está atrasado em relação aos iguais, e a mínima que a casa exige de cada modelo. |
 | [docs/renovacao.md](docs/renovacao.md) | Qual trocar primeiro: quem não compensa consertar, quem um SSD resolve e quem está parado, com o motivo, para o pedido de compra. |

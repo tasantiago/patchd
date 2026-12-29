@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,6 +33,8 @@ func TestWindowsFirmwareInfo(t *testing.T) {
 		{"certificados que não entraram", wmiFirmware{FirmwareType: 2, SecureBoot: &sim, CertStatus: "InProgress", CertError: 0x80070013},
 			&protocol.Firmware{Mode: "uefi", SecureBoot: &sim, SecureBootCerts: "andamento", SecureBootCertsError: "0x80070013"}},
 		{"Windows sem a chave dos certificados", wmiFirmware{FirmwareType: 2, SecureBoot: &nao, CertError: 1}, &protocol.Firmware{Mode: "uefi", SecureBoot: &nao}},
+		{"a ordem de inicialização", wmiFirmware{FirmwareType: 2, Boot: &protocol.BootConfig{Entries: []protocol.BootEntry{{ID: "0000", Kind: protocol.BootDisk}}}}, &protocol.Firmware{Mode: "uefi", Boot: &protocol.BootConfig{Entries: []protocol.BootEntry{{ID: "0000", Kind: protocol.BootDisk}}}}},
+		{"em modo antigo não há ordem", wmiFirmware{FirmwareType: 1, Boot: &protocol.BootConfig{}}, &protocol.Firmware{Mode: "legado", SecureBoot: &nao}},
 		{"Dell sem senha", wmiFirmware{FirmwareType: 2, SecureBoot: &nao, Interface: "dell",
 			Passwords: []map[string]any{{"NameId": "Admin", "IsPasswordSet": uint32(0)}, {"NameId": "System", "IsPasswordSet": uint32(0)}}},
 			&protocol.Firmware{Mode: "uefi", SecureBoot: &nao, Interface: "dell", AdminPassword: &nao, PowerOnPassword: &nao}},
@@ -78,6 +81,10 @@ func txt(f *protocol.Firmware) string {
 		}
 		return "n"
 	}
+	ordem := ""
+	if f.Boot != nil {
+		ordem = "|ordem com " + strconv.Itoa(len(f.Boot.Entries))
+	}
 	return f.Mode + "|" + b(f.SecureBoot) + "|" + f.TPM + "|" + f.Interface + "|" + b(f.AdminPassword) + "|" + b(f.PowerOnPassword) +
-		"|" + b(f.SureAdmin) + strings.TrimSuffix("|"+f.SecureBootCerts+f.SecureBootCertsError, "|")
+		"|" + b(f.SureAdmin) + strings.TrimSuffix("|"+f.SecureBootCerts+f.SecureBootCertsError, "|") + ordem
 }

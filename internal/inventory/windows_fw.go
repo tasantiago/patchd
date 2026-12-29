@@ -26,11 +26,12 @@ import (
 
 // wmiFirmware são os valores lidos para o firmware.
 type wmiFirmware struct {
-	FirmwareType uint32 // GetFirmwareType: 1 BIOS legado, 2 UEFI; 0 não se sabe
-	SecureBoot   *bool  // HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State UEFISecureBootEnabled
-	CertStatus   string // ...\SecureBoot\Servicing UEFICA2023Status
-	CertError    uint64 // ...\SecureBoot\Servicing UEFICA2023Error; 0: nenhum
-	TPMQueried   bool   // a consulta ao Win32_Tpm rodou (sem linha: sem TPM)
+	FirmwareType uint32               // GetFirmwareType: 1 BIOS legado, 2 UEFI; 0 não se sabe
+	SecureBoot   *bool                // HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State UEFISecureBootEnabled
+	CertStatus   string               // ...\SecureBoot\Servicing UEFICA2023Status
+	CertError    uint64               // ...\SecureBoot\Servicing UEFICA2023Error; 0: nenhum
+	Boot         *protocol.BootConfig // a ordem de inicialização da placa
+	TPMQueried   bool                 // a consulta ao Win32_Tpm rodou (sem linha: sem TPM)
 	TPM          map[string]any
 	Interface    string           // a interface do fabricante que respondeu
 	Passwords    []map[string]any // HP_BIOSPassword ou PasswordObject (Dell)
@@ -139,7 +140,7 @@ func windowsFirmwareInfo(w wmiFirmware) *protocol.Firmware {
 		f.SecureBoot = boolPtr(false) // sem UEFI, não há Secure Boot
 	case 2:
 		f.Mode = protocol.FirmwareUEFI
-		f.SecureBoot = w.SecureBoot
+		f.SecureBoot, f.Boot = w.SecureBoot, w.Boot
 		if f.SecureBootCerts = secureboot.FromWindows(w.CertStatus); w.CertError != 0 && f.SecureBootCerts != "" && f.SecureBootCerts != secureboot.New {
 			f.SecureBootCertsError = fmt.Sprintf("0x%08X", uint32(w.CertError)) // #nosec G115 -- um código do Windows, de 32 bits
 		}

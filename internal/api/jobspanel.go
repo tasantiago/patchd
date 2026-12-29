@@ -68,6 +68,8 @@ func typeLabel(t string) string {
 		return "gravar a senha da BIOS"
 	case jobs.TypeBIOSSettings:
 		return "alterar configurações da BIOS"
+	case jobs.TypeBIOSBoot:
+		return "mudar a ordem de inicialização"
 	case jobs.TypeWakeOnLAN:
 		return "ligar outra máquina pela rede"
 	case jobs.TypeCommand:
@@ -269,9 +271,11 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 	case get("erro") == "parar-form":
 		b.Error = "Escolha a tela e o aviso (2, 5, 15 ou 30 minutos). Nada foi pedido."
 	case get("erro") == "parar-nao-da":
-		b.Error = "Esta máquina não sabe parar nessa tela. Nada foi pedido."
+		b.Error = "Esta máquina não sabe fazer isso, ou as entradas da placa mudaram desde que a página abriu. Nada foi pedido."
 	case get("erro") == "parar-ciente":
-		b.Error = "Marque que há alguém na frente do computador: ele fica parado na tela, fora da rede, até alguém sair dela. Nada foi pedido."
+		b.Error = "Marque a confirmação: ele reinicia e pode ficar fora da rede até alguém terminar. Nada foi pedido."
+	case get("parar") == "partida" && n > 0:
+		b.Flash = fmt.Sprintf("Pedido (job %d): no próximo contato, o computador avisa, reinicia e inicia uma vez por onde você escolheu. Tem 20 minutos para começar.", n)
 	case intoScreens[get("parar")] != "" && n > 0:
 		b.Flash = fmt.Sprintf("Pedido (job %d): no próximo contato, o computador avisa, reinicia e %s. Tem 20 minutos para começar.", n, intoScreens[get("parar")])
 	case get("erro") == "reinicio-form":

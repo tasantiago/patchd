@@ -40,7 +40,7 @@ func TestReinicioQueParaNaBIOS(t *testing.T) {
 		l, _ := srv.st.Jobs(ctx, id, 1)
 		return l[0].State, l[0].Detail
 	}
-	if s, d := pede(jobs.RebootIntoParamsJSON(30*time.Minute, jobs.RebootIntoBIOS)); s != jobs.StateRejected || !strings.Contains(d, "não sabe parar na tela da BIOS") || len(comum) != 0 {
+	if s, d := pede(jobs.RebootIntoParamsJSON(30*time.Minute, jobs.RebootIntoBIOS)); s != jobs.StateRejected || !strings.Contains(d, "nem parar na tela da BIOS") || len(comum) != 0 {
 		t.Errorf("sem saber: %s %s %v", s, d, comum)
 	}
 	a.RestartInto = func(_ context.Context, _ int64, d time.Duration, tela string) error {

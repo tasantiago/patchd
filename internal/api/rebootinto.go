@@ -81,7 +81,9 @@ func (a *api) rebootIntoAction(w http.ResponseWriter, r *http.Request, s panel.S
 	fail := func(q string) { http.Redirect(w, r, biosConfigBack(id, "erro="+q), http.StatusSeeOther) }
 	delay, err := strconv.Atoi(r.PostFormValue("aviso"))
 	screen := r.PostFormValue("tela")
-	if err != nil || !slices.Contains(intoDelays, delay) || intoScreens[screen] == "" {
+	target, next := jobs.BootTarget(screen)
+	label := intoScreens[screen]
+	if err != nil || !slices.Contains(intoDelays, delay) || label == "" && !next {
 		fail("parar-form")
 		return
 	}
@@ -89,13 +91,32 @@ func (a *api) rebootIntoAction(w http.ResponseWriter, r *http.Request, s panel.S
 		fail("sem-chave")
 		return
 	}
-	c, err := a.rebootInto(r.Context(), id)
-	if err != nil {
-		a.internalError(w, r, "ler o que a máquina sabe fazer", err)
-		return
+	missing, active, done := false, 0, screen
+	if next { // iniciar, só desta vez, por outra entrada (docs/bios-inicializacao.md)
+		c, err := a.bootView(r.Context(), id, true)
+		if err != nil {
+			a.internalError(w, r, "ler a ordem de inicialização", err)
+			return
+		}
+		i := -1
+		if c != nil {
+			i, active = slices.IndexFunc(c.Next, func(e bootRow) bool { return e.Ref == target || e.Kind == target }), c.Active
+		}
+		if missing = i < 0 || !c.Able; !missing {
+			label, done = "inicia uma vez por "+c.Next[i].Name+" ("+c.Next[i].KindLabel+")", "partida"
+		}
+	} else {
+		c, err := a.rebootInto(r.Context(), id)
+		if err != nil {
+			a.internalError(w, r, "ler o que a máquina sabe fazer", err)
+			return
+		}
+		if missing = c == nil || c.Missing != ""; !missing {
+			active = c.Active
+		}
 	}
 	switch {
-	case c == nil || c.Missing != "":
+	case missing:
 		fail("parar-nao-da")
 		return
 	case r.PostFormValue("ciente") != "1":
@@ -121,6 +142,6 @@ func (a *api) rebootIntoAction(w http.ResponseWriter, r *http.Request, s panel.S
 		a.internalError(w, r, "criar job", err)
 		return
 	}
-	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s e %s · aviso %d min · sessões ativas %d", rec.ID, typeLabel(rec.Type), intoScreens[screen], delay, c.Active))
-	http.Redirect(w, r, biosConfigBack(id, fmt.Sprintf("parar=%s&job=%d", screen, rec.ID)), http.StatusSeeOther)
+	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s e %s · aviso %d min · sessões ativas %d", rec.ID, typeLabel(rec.Type), label, delay, active))
+	http.Redirect(w, r, biosConfigBack(id, fmt.Sprintf("parar=%s&job=%d", done, rec.ID)), http.StatusSeeOther)
 }
