@@ -38,6 +38,7 @@ type Memory struct {
 	provision         memProvision
 	factors           map[string]PanelFactor // o segundo fator de cada conta (panelfactors.go)
 	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1
+	support           []SupportIncident      // quem mexeu na conta de suporte (support.go); ID = posição + 1
 	diskKeys          []DiskKey              // as chaves do FileVault (diskkey.go); ID = posição + 1
 	baits             []BaitHit              // as iscas mexidas (baits.go)
 	recoveries        []Recovery             // as vezes em que o agente parou (recoveries.go)

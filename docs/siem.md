@@ -72,7 +72,7 @@ Em [siem/](siem/) há 33 regras no formato [Sigma](https://sigmahq.io), que se c
 |---|---|
 | [acesso.yml](siem/acesso.yml) | senha testada em várias contas; adivinhação que deu certo; segundo fator removido; conta local criada |
 | [segredos-e-implantacao.yml](siem/segredos-e-implantacao.yml) | senhas de vários computadores reveladas; instalador enviado e aprovado pela mesma pessoa; terminal em muitos computadores; exportação em série |
-| [computadores.yml](siem/computadores.yml) | isca mexida; proteção que cai em um ou em muitos; início suspeito; senha em texto na memória |
+| [computadores.yml](siem/computadores.yml) | isca mexida; proteção que cai em um ou em muitos; início suspeito; senha em texto na memória; conta de suporte mexida |
 | [patchd.yml](siem/patchd.yml) | trilha adulterada; envio ao SIEM desligado; registro em massa; chave gerada |
 
 ```bash

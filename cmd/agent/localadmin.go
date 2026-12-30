@@ -9,8 +9,8 @@ import (
 )
 
 // newLocalAdmin: o executor do job admin-local (docs/admin-local.md), com a caixa deste computador.
-// nil: o agente não anuncia, e recusa.
-func newLocalAdmin(boxPriv []byte, rotating func(guard int64) (bool, error)) func(context.Context, int64, jobs.LocalAdminParams) (string, error) {
+// nil: o agente não anuncia, e recusa. support, no Linux: quem troca a senha e guarda como a conta ficou.
+func newLocalAdmin(boxPriv []byte, support *localadmin.Watch, rotating func(guard int64) (bool, error)) func(context.Context, int64, jobs.LocalAdminParams) (string, error) {
 	if !localadmin.Supported || boxPriv == nil || localadmin.Refusal() != "" {
 		return nil
 	}
@@ -18,12 +18,16 @@ func newLocalAdmin(boxPriv []byte, rotating func(guard int64) (bool, error)) fun
 	if err != nil {
 		return nil
 	}
+	set := localadmin.SetSupport
+	if support != nil {
+		set = support.Set
+	}
 	return localadmin.Runner{
 		BoxKeyID:   machinebox.KeyID(pub),
 		Open:       func(purpose string, sealed []byte) ([]byte, error) { return machinebox.Open(boxPriv, purpose, sealed) },
 		Refusal:    localadmin.Refusal,
 		Set:        localadmin.Set,
-		SetSupport: localadmin.SetSupport,
+		SetSupport: set,
 		Rotating:   rotating,
 	}.Run
 }

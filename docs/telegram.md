@@ -71,7 +71,7 @@ saída é `api.telegram.org:443`.
      reconhecido no painel não avisa.
    - **Computadores menos protegidos** (`dispositivos`): a proteção de um computador caiu
      (firewall desligado, antivírus parado, logon automático...) ou apareceu um **administrador
-     novo**. Um aviso por passada, junto por conferência; a primeira coleta de uma máquina não
+     novo**; no Linux, também quando mexem na [conta de suporte](admin-local.md#se-alguém-mexer-na-conta). Um aviso por passada, junto por conferência; a primeira coleta de uma máquina não
      avisa. Quem já gravou a lista de avisos em Parâmetros precisa marcar este item. Veja
      [seguranca-dispositivos.md](seguranca-dispositivos.md).
    - **Programas não autorizados** (`programas`): um programa da lista de Inventário › Não

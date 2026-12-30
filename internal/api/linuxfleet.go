@@ -502,7 +502,12 @@ func (a *api) linuxPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.CSV = linuxQuery{Situation: v.Q.Situation, Release: v.Q.Release, Need: v.Q.Need, Q: v.Q.Q}.href(linuxPath + ".csv")
 	v.Filter = v.Q.text()
-	if v.Support, err = a.linuxSupportViewOf(r.Context(), v.Admin && len(all) > 0); err != nil {
+	if v.Support, err = a.linuxSupportViewOf(r.Context(), v.Admin && len(all) > 0, func(id string) string {
+		if i := slices.IndexFunc(all, func(m linuxRow) bool { return m.E.ID == id }); i >= 0 {
+			return cmp.Or(all[i].E.Name, short(id))
+		}
+		return short(id)
+	}); err != nil {
 		a.internalError(w, r, "ler a conta de suporte dos computadores com Linux", err)
 		return
 	}

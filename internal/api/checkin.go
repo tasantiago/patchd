@@ -47,6 +47,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	a.noteExperience(r, id, daily)
 	a.noteUSB(r, id, drives)
 	a.noteTempAdmins(r, id, req.Capabilities, temps, told)
+	a.noteSupport(r, id, state)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}

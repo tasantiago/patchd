@@ -70,6 +70,20 @@ func (l *linuxDeMentira) anota(nome string, args []string) error {
 	return nil
 }
 
+// campo troca um campo da linha da conta.
+func (l *linuxDeMentira) campo(arquivo, conta string, n int, valor string) {
+	l.t.Helper()
+	texto := ""
+	for linha := range strings.Lines(l.le(arquivo)) {
+		if f := strings.Split(strings.TrimSuffix(linha, "\n"), ":"); f[0] == conta {
+			f[n] = valor
+			linha = strings.Join(f, ":") + "\n"
+		}
+		texto += linha
+	}
+	l.grava(arquivo, texto)
+}
+
 // manda: o grupo, ou a regra só dela, dá o sudo à conta.
 func (l *linuxDeMentira) manda(conta string) bool {
 	for linha := range strings.Lines(l.le("group")) {
@@ -97,9 +111,17 @@ func (l *linuxDeMentira) Run(_ context.Context, nome string, args ...string) ([]
 		if strings.Contains(l.le("group"), "\n"+conta+":") && !slices.Contains(args, "-N") {
 			return nil, errors.New("useradd: exit status 9 (stderr: useradd: group " + conta + " exists - if you want to add this user to that group, use -g.)")
 		}
-		l.grava("passwd", l.le("passwd")+conta+":x:1002:1002:Suporte de TI:/home/"+conta+":/bin/bash\n")
+		uid := "1002"
+		if i := slices.Index(args, "-u"); i >= 0 {
+			uid = args[i+1]
+		}
+		l.grava("passwd", l.le("passwd")+conta+":x:"+uid+":"+uid+":Suporte de TI:/home/"+conta+":/bin/bash\n")
 		l.grava("shadow", l.le("shadow")+conta+":!:20811:0:99999:7:::\n")
 	case "usermod":
+		if i := slices.Index([]string{"-s", "-e"}, args[0]); i >= 0 { // o terminal e a validade
+			l.campo([]string{"passwd", "shadow"}[i], conta, []int{6, 7}[i], args[1])
+			return nil, nil
+		}
 		texto := ""
 		for linha := range strings.Lines(l.le("group")) {
 			if f := strings.Split(strings.TrimSpace(linha), ":"); f[0] == args[1] {

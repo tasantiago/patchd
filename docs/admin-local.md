@@ -133,6 +133,36 @@ uma conta. Nos dois casos, ela costuma ser a mesma em todos.
 A conta aparece na tela de entrada, como a dos Macs, e não conta como administrador fora do esperado. Se o acesso por SSH com senha estiver
 ligado no computador, ela entra também por ele; o `root`, de fábrica, não.
 
+### Se alguém mexer na conta
+
+Quem tem `sudo` para montar o próprio ambiente também consegue mudar a senha do `root` ou da conta de suporte, e a equipe perde o acesso. O agente
+confere a conta a cada minuto. Se a senha mudou, se a conta foi bloqueada ou apagada, ou se perdeu o `sudo`:
+
+1. O computador conta ao servidor em cerca de um minuto, e o servidor pede uma senha nova na mesma resposta. Ela vai para a guarda, e a conta volta
+   a administrar, com o mesmo número, o mesmo terminal e sem o bloqueio.
+2. **A conta da pessoa e o `sudo` dela não mudam.** Nada aparece na tela.
+3. O caso fica na aba **Segurança** do computador, no quadro *Conta de suporte* de **Computadores › Linux**, na auditoria e no SIEM, e vai para o
+   canal, no aviso **computadores menos protegidos** ([telegram.md](telegram.md)). O aviso espera até 10 minutos, para já dizer se foi consertado.
+
+**O freio.** Na quarta vez em 7 dias, no mesmo computador, o patchd para de consertar e só avisa: aí é caso de conversa. **Trocar agora**, na aba
+Segurança, conserta quando você quiser. Um conserto que não dá é tentado de novo em 15 minutos, depois em 1 hora, 4 horas, e uma vez por dia.
+
+Para só avisar, sem consertar: Configuração › Parâmetros › Segurança dos dispositivos › **Se mexerem na conta de suporte dos Linux**
+(`PATCHD_ADMIN_LOCAL_PROTEGER`).
+
+**Prefira uma conta só da TI, como `suporte`, ao `root`.** O `root` é a conta que os guias da internet mandam mudar; numa conta à parte, quase
+ninguém mexe sem querer.
+
+**Quem já tem a senha na guarda** só passa a ser conferido depois de uma troca feita pelo agente desta versão. O quadro da página Linux diz quantos
+faltam, e o mesmo botão resolve.
+
+**O que isto não faz:**
+
+- Não impede. Quem tem `sudo` completo pode tudo, até parar o agente: aí vale o aviso de computador ligado sem o agente. Para impedir, a pessoa não
+  pode ter `sudo` permanente: veja o [administrador por um tempo](admin-temporario.md).
+- Não diz quem mexeu, só o que mudou e quando foi visto.
+- Vale no Linux. No Windows e no Mac, a senha mudada por fora só volta a valer na próxima troca.
+
 ## O que cada situação quer dizer
 
 | Situação | |
@@ -164,5 +194,8 @@ troca.
 No Linux, a senha passa ao `chpasswd` pela entrada dele, fora das proteções do serviço do agente. Depois, o agente confere que a conta mudou e
 pergunta ao PAM se a senha nova abre; se ele disser que não, o quadro avisa. Uma regra do polkit (`/etc/polkit-1`) põe a conta de suporte no
 começo da lista de administradores, para quem não é um deles; o que o computador já aceitava continua valendo.
+
+Para saber se mexeram na conta, o agente guarda, na pasta dele (`admin-local-suporte.json`, só para o `root`), um resumo (SHA-256) da linha da conta em
+`/etc/shadow`, e nunca a senha. As ocorrências ficam em `support_incidents` (migração 0178).
 
 A máquina aposentada com uma senha guardada não pode ser excluída: ela ainda abre o computador.

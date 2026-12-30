@@ -282,6 +282,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"admin_local.trocar", "Senha do administrador local: troca pedida"},
 	{"admin_local.revelar", "Senha do administrador local revelada"},
 	{"admin_local.ligar", "Conta do administrador local: ligar para o atendimento"},
+	{"admin_local.consertar", "Conta de suporte mexida por fora: conserto pedido pelo patchd"},
+	{"admin_local.consertar.parar", "Conta de suporte: o patchd parou de consertar, porque se repetiu"},
 	{"admin_local.senha_de_hoje", "Conta de suporte dos Macs: senha de hoje guardada"},
 	{"admin_local.senha_de_hoje.apagar", "Conta de suporte dos Macs: senha de hoje apagada"},
 	{"admin_local.assumir_lote", "Conta de suporte: assumida em lote"},

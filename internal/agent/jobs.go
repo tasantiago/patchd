@@ -1225,6 +1225,9 @@ func (a *Agent) FileVaultChanged() { a.wakeFor(ReasonFileVault) }
 // TempAdminChanged: alguém entrou ou saiu do grupo de administradores, e vai já no próximo check-in.
 func (a *Agent) TempAdminChanged() { a.wakeFor(ReasonTempAdmin) }
 
+// SupportChanged: alguém mexeu na conta de suporte, ou ela voltou ao normal, e vai já no próximo check-in.
+func (a *Agent) SupportChanged() { a.wakeFor(ReasonSupport) }
+
 // IsolationChanged: a situação do isolamento mudou, e vai já no próximo check-in.
 func (a *Agent) IsolationChanged() { a.wakeFor(ReasonIsolation) }
 

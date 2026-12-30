@@ -131,3 +131,14 @@ detection:
   condition: sel
 level: high
 tags: [attack.defense-evasion, attack.persistence, attack.t1542]
+---
+title: Conta de suporte da TI mexida por fora do patchd
+id: 1f0c7b52-93ad-4e0b-8f6e-5a2d7c41b9e3
+status: stable
+description: Alguém com administrador num computador com Linux mudou a senha da conta de suporte, bloqueou ou apagou a conta, ou tirou o sudo dela.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.conta_de_suporte_mexida}
+  condition: sel
+level: high
+tags: [attack.impact, attack.persistence, attack.t1531, attack.t1098]

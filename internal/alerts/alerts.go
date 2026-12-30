@@ -83,6 +83,7 @@ type Store interface {
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
 	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
+	SupportIncidents(ctx context.Context, f store.SupportIncidentFilter) ([]store.SupportIncident, error)
 	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
@@ -292,6 +293,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 		m, err = w.bios(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+		m, err = w.support(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

@@ -841,3 +841,4 @@ Pedido: *"quando a pessoa fizer o acesso remoto, aparecer um campo borrado com u
 - [x] SEN3 Testes (auditoria que não grava, outra pessoa, só ver, LAPS, conta desligada, navegador) e documentos
 - [x] SEN4 A conta de fábrica desligada é ligada durante o atendimento e desligada na troca da senha (escolha do mesmo dia). Aqui o agente mudou: job `admin-local-ligar`, com o prazo gravado no computador
 - [x] SEN5 No Linux e no Mac, só a troca da senha, sem desligar a conta (escolha do mesmo dia): no Linux, a mesma Tela remota; no Mac, que não a tem, a troca em 5 minutos na página do computador
+- [x] SEN6 No Linux, o agente percebe quando mexem na conta de suporte (senha, bloqueio, conta apagada, `sudo`), e o servidor conserta sozinho e avisa; para na quarta vez em 7 dias (pedido do mesmo dia)

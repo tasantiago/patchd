@@ -315,6 +315,9 @@ A mesma senha de administrador em todos os computadores com Linux é o que deixa
 `root`), e cada computador ganha a própria senha, guardada cifrada e revelada com motivo. É o caminho para entrar quando o domínio está fora ou a
 pessoa não está. O quadro fica em **Computadores › Linux**. Veja [admin-local.md](admin-local.md#no-linux).
 
+Quem tem `sudo` às vezes muda a senha do `root` ou da conta de suporte. O agente percebe, o servidor põe outra senha e devolve o acesso sozinho, e o
+canal é avisado: [se alguém mexer na conta](admin-local.md#se-alguém-mexer-na-conta).
+
 ## Ver a tela da pessoa
 
 A **Tela remota** funciona também no Linux, com a mesma pergunta a quem está na máquina: ver, clicar, digitar e abrir o terminal, pelo painel e sem

@@ -552,6 +552,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}},
+		{Key: api.SupportGuardKey, Group: "Segurança dos dispositivos", Label: "Se mexerem na conta de suporte dos Linux", Kind: settings.Select, Options: supportGuardChoices,
+			Default: api.SupportFix, Help: "Quem administra o próprio computador consegue mudar a senha da conta de suporte acima, bloquear a conta ou tirar o sudo dela, e a equipe fica sem acesso. O agente confere a cada minuto. Consertando, o servidor põe uma senha nova e devolve o acesso, sem mexer na conta nem no sudo da pessoa; se acontecer mais de 3 vezes em 7 dias no mesmo computador, ele para e só avisa. Nos dois casos, o aviso vai junto com o de computadores menos protegidos. Vale para quem teve a senha trocada pelo agente desta versão em diante. docs/admin-local.md.",
+			Effect: "no próximo contato", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(supportGuardChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use consertar ou avisar")
+				}
+				return v, nil
+			}, Show: showChoice(supportGuardChoices)},
 		{Key: api.FileVaultKey, Group: "Segurança dos dispositivos", Label: "Cifrar o disco dos Macs", Kind: settings.Select, Options: fileVaultChoices,
 			Default: api.FileVaultByHand, Help: "O FileVault cifra o disco do Mac, e a chave que o abre fica guardada aqui, cifrada: sem Apple Business e sem MDM. Pedindo a todos, cada Mac sem cifra recebe o pedido. Se a conta de suporte acima abre o disco dele, o FileVault é ligado na hora; senão, o macOS pergunta à pessoa quando ela entrar de novo na conta. No Mac que já estava cifrado e tem a conta de suporte, uma chave nova é feita e guardada, e a que a pessoa tenha anotado deixa de valer. Não use junto de outro MDM que guarde essa chave: um trocaria a do outro. Precisa da chave de guarda (PATCHD_BIOS_ESCROW_KEY_FILE). docs/filevault.md.",
 			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
@@ -797,6 +806,8 @@ var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Val
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
 
 var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value: "1", Label: "segue o sistema de cada pessoa"}}
+
+var supportGuardChoices = []settings.Option{{Value: api.SupportFix, Label: "consertar e avisar"}, {Value: api.SupportTell, Label: "só avisar"}}
 
 var localAdminChoices = []settings.Option{{Value: "0", Label: "só a pedido, na página do computador"}, {Value: "7", Label: "a cada 7 dias"},
 	{Value: "30", Label: "a cada 30 dias"}, {Value: "60", Label: "a cada 60 dias"}}

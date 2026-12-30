@@ -176,6 +176,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
+	var support *localadmin.Watch                                        // docs/admin-local.md
 	var temps *tempadmin.Keeper                                          // docs/admin-temporario.md
 	mac := newMacUpdate(opts.DataDir, boxPriv, logger)                   // docs/macos.md: nil fora do macOS
 	vault := newFileVault(opts.DataDir, cred.MachineID, boxPriv, logger) // docs/filevault.md: idem
@@ -225,8 +226,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			if s.Mac = mac.State(ctx); s.Mac != nil { // docs/macos.md: nil fora do macOS
 				s.Mac.FileVault = vault.Report()
 			}
-			s.Linux = linuxState(ctx)    // docs/linux.md: nil fora do Linux
-			s.Central = central.Report() // docs/antivirus.md: nil: está no lugar, ou não é um arquivo à parte
+			s.Linux = linuxState(ctx)       // docs/linux.md: nil fora do Linux
+			s.Support = support.Report(ctx) // docs/admin-local.md: nil: não há conta de suporte a conferir
+			s.Central = central.Report()    // docs/antivirus.md: nil: está no lugar, ou não é um arquivo à parte
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -317,7 +319,13 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		builtin.Changed, rotating = posture.Refresh, builtin.Rotating
 		safego.Loop(ctx, logger, "administrador local ligado", builtin.Run)
 	}
-	if run := newLocalAdmin(boxPriv, rotating); run != nil {
+	support = localadmin.NewWatch(opts.DataDir, logger.Warn)
+	if run := newLocalAdmin(boxPriv, support, rotating); run != nil {
+		if support != nil {
+			support.Changed = ag.SupportChanged
+			safego.Loop(ctx, logger, "conta de suporte", support.Run)
+			client.Capabilities = append(client.Capabilities, protocol.CapabilitySupportWatch)
+		}
 		if builtin != nil {
 			ag.LocalAdminOn = builtin.TurnOn
 			client.Capabilities = append(client.Capabilities, protocol.CapabilityLocalAdminOn)

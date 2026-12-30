@@ -26,6 +26,8 @@ type linuxSupport struct {
 	// input roda o comando com a entrada dada, também fora delas, e devolve o que ele escreveu, nas duas saídas.
 	input func(ctx context.Context, stdin, name string, args ...string) (string, error)
 	now   func() time.Time
+	// kept: como o patchd deixou a conta na última troca (watch.go). nil: ninguém guarda.
+	kept func(account string) (keptAccount, bool)
 }
 
 const (
@@ -85,17 +87,31 @@ func (l linuxSupport) set(ctx context.Context, account, pw string, _ []string) (
 		return "", refuse("não deu para ler as contas deste computador: %w", err)
 	}
 	done := "senha de " + account + " trocada"
+	ours, kept := l.keptOf(account)
 	switch {
 	case account == linuxRoot: // já é o administrador; em algumas distribuições, sem senha até agora
 	case user == nil:
-		if err := l.create(ctx, account); err != nil {
+		if err := l.create(ctx, account, ours.UID); err != nil {
 			return "", err
 		}
 		done = "conta " + account + " criada, administradora"
 	default:
-		if err := l.ours(ctx, account, user); err != nil {
+		switch err := l.ours(ctx, account, user); {
+		case errors.Is(err, errNotAdmin) && kept && ours.UID == user[2]: // é a que o patchd pôs ou assumiu, e alguém tirou o sudo dela
+			if err := l.promote(ctx, account); err != nil {
+				return "", fmt.Errorf("a conta %s perdeu o sudo, e ele não voltou: %w", account, err)
+			}
+			done += ", e o sudo devolvido"
+		case err != nil:
 			return "", err
 		}
+	}
+	if kept && user != nil && len(user) > 6 && user[2] == ours.UID {
+		back, err := l.reopen(ctx, account, user[6], ours)
+		if err != nil {
+			return "", err
+		}
+		done += back
 	}
 	before, _ := l.entry("shadow", account)
 	if out, err := l.input(ctx, account+":"+pw+"\n", chpasswdPath); err != nil {
@@ -106,6 +122,50 @@ func (l linuxSupport) set(ctx context.Context, account, pw string, _ []string) (
 		return "", fmt.Errorf("a senha da conta %s não mudou, embora o sistema não tenha dado erro", account)
 	}
 	return done + l.note(ctx, account, pw, after) + l.askFirst(ctx, account), nil
+}
+
+// keptOf: como o patchd deixou a conta.
+func (l linuxSupport) keptOf(account string) (keptAccount, bool) {
+	if l.kept == nil {
+		return keptAccount{}, false
+	}
+	return l.kept(account)
+}
+
+// reopen desfaz o que impede a conta de entrar com a senha certa, e não estava lá quando o patchd a deixou: a validade e o terminal. O
+// bloqueio da senha sai com a troca dela.
+func (l linuxSupport) reopen(ctx context.Context, account, shell string, was keptAccount) (did string, err error) {
+	if closedShell(shell) && !closedShell(was.Shell) {
+		if _, err := l.run.Run(ctx, usermodPath, "-s", was.Shell, account); err != nil {
+			return "", fmt.Errorf("o terminal da conta %s não voltou: %w", account, err)
+		}
+		did += ", e o terminal devolvido"
+	}
+	line, err := l.entry("shadow", account)
+	if err != nil {
+		return did, refuse("não deu para ler a senha deste computador: %w", err)
+	}
+	if l.expired(line) && !was.Expired {
+		if _, err := l.run.Run(ctx, usermodPath, "-e", "", account); err != nil {
+			return "", fmt.Errorf("a validade da conta %s não voltou: %w", account, err)
+		}
+		did += ", e a validade tirada"
+	}
+	return did, nil
+}
+
+// closedShell: o terminal que não deixa ninguém entrar.
+func closedShell(shell string) bool {
+	return slices.Contains([]string{"nologin", "false"}, filepath.Base(shell))
+}
+
+// expired: a conta venceu, pela linha dela no shadow.
+func (l linuxSupport) expired(shadow []string) bool {
+	if len(shadow) < 8 {
+		return false
+	}
+	day, err := strconv.Atoi(shadow[7])
+	return err == nil && !l.now().Before(time.Unix(int64(day)*86400, 0))
 }
 
 // writeScript grava a entrada no arquivo $1, com a permissão $2, de uma vez: quem o lê vê o de antes ou o novo inteiro. O nome do meio do caminho
@@ -119,10 +179,8 @@ func (l linuxSupport) write(ctx context.Context, path, mode, text string) (strin
 // note: o que a TI precisa saber da conta com a senha nova. Aqui ela já foi trocada: nada disto pode virar falha, ou a guarda diria que a
 // de antes ainda vale.
 func (l linuxSupport) note(ctx context.Context, account, pw string, shadow []string) string {
-	if len(shadow) > 7 {
-		if day, err := strconv.Atoi(shadow[7]); err == nil && !l.now().Before(time.Unix(int64(day)*86400, 0)) {
-			return " (a conta está vencida, e continua assim)"
-		}
+	if l.expired(shadow) {
+		return " (a conta está vencida, e continua assim)"
 	}
 	if i := slices.IndexFunc(pamCheckers, l.has); i >= 0 {
 		var exit interface{ ExitCode() int }
@@ -137,6 +195,9 @@ const (
 	noSudo    = "este computador não tem o sudo: instale-o, ou escolha o root como conta de suporte"
 	asksOther = "o sudo deste computador pede a senha do root, e não a de quem o usa, como no openSUSE: escolha o root como conta de suporte"
 )
+
+// errNotAdmin: a conta existe e não manda no computador.
+var errNotAdmin = errors.New("não é administradora")
 
 // ours: a conta que já existe pode passar a ser do patchd. A do sistema não é de ninguém, e a que não manda no computador pode ser de uma
 // pessoa.
@@ -157,12 +218,13 @@ func (l linuxSupport) ours(ctx context.Context, account string, user []string) e
 	case len(p.Others) > 0: // a regra de lá vale para qualquer conta: não diz se esta é da TI
 		return refuse(asksOther)
 	case !p.All:
-		return refuse("a conta %s já existe neste computador e não é administradora: pode ser de uma pessoa", account)
+		return refuse("a conta %s já existe neste computador e %w: pode ser de uma pessoa", account, errNotAdmin)
 	}
 	return nil
 }
 
-func (l linuxSupport) create(ctx context.Context, account string) error {
+// create cria a conta. uid: o número que ela tinha, para a pasta dela continuar sendo dela; "" ou já de outra conta, um novo.
+func (l linuxSupport) create(ctx context.Context, account, uid string) error {
 	if !l.has(linuxSudo) {
 		return refuse(noSudo)
 	}
@@ -172,6 +234,9 @@ func (l linuxSupport) create(ctx context.Context, account string) error {
 	args := []string{"-m", "-c", supportName}
 	if l.has(linuxBash) { // sem dizer, o useradd do Debian escolhe o sh
 		args = append(args, "-s", linuxBash)
+	}
+	if uid != "" && l.uidFree(uid) {
+		args = append(args, "-u", uid)
 	}
 	if g, _ := l.entry("group", account); g != nil { // já há um grupo com o nome dela
 		args = append(args, "-N")
@@ -186,6 +251,20 @@ func (l linuxSupport) create(ctx context.Context, account string) error {
 		}
 	}
 	return err
+}
+
+// uidFree: nenhuma conta deste computador tem o número.
+func (l linuxSupport) uidFree(uid string) bool {
+	b, err := os.ReadFile(filepath.Join(l.root, "etc", "passwd")) // #nosec G304 -- arquivo fixo do sistema
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(b)) {
+		if f := strings.Split(line, ":"); len(f) > 2 && f[2] == uid {
+			return false
+		}
+	}
+	return true
 }
 
 // promote faz da conta uma administradora: pelo grupo da distribuição (sudo no Debian e no Ubuntu, wheel nas outras) ou, onde nenhum deles

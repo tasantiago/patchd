@@ -54,7 +54,7 @@ type macSupportView struct {
 }
 
 // supportFleet: dos computadores do sistema, quem já tem a senha na guarda e quem ainda não. old: os Macs em que o agente ainda não
-// assume a conta com a senha de hoje.
+// assume a conta com a senha de hoje, ou os Linux com a senha na guarda em que o agente ainda não confere se alguém mexe na conta.
 func (a *api) supportFleet(ctx context.Context, s supportSystem, account string) (kept int, missing, old []string, err error) {
 	ids, err := a.store.MachinesWithCapability(ctx, s.capability)
 	if err != nil {
@@ -70,8 +70,15 @@ func (a *api) supportFleet(ctx context.Context, s supportSystem, account string)
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	have := map[string]bool{}
+	var late []string
+	if s.capability == protocol.CapabilityLocalAdminLinux {
+		if late, err = a.store.SupportUnwatched(ctx, account); err != nil {
+			return 0, nil, nil, err
+		}
+	}
+	have, changing := map[string]bool{}, map[string]bool{}
 	for _, l := range latest {
+		changing[l.MachineID] = changing[l.MachineID] || l.State == store.BIOSPending
 		if l.Account == account && (l.State == store.BIOSActive || l.State == store.BIOSPending) {
 			have[l.MachineID] = true
 		}
@@ -80,6 +87,9 @@ func (a *api) supportFleet(ctx context.Context, s supportSystem, account string)
 		switch {
 		case have[id]:
 			kept++
+			if slices.Contains(late, id) && !changing[id] {
+				old = append(old, id)
+			}
 		case slices.Contains(able, id):
 			missing = append(missing, id)
 		default:
@@ -232,9 +242,12 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 func (a *api) takeOver(r *http.Request, s panel.Session, system supportSystem, account, what string, chosen []string) (made, problems int, err error) {
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()
-	_, missing, _, err := a.supportFleet(ctx, system, account)
+	_, missing, late, err := a.supportFleet(ctx, system, account)
 	if err != nil {
 		return 0, 0, err
+	}
+	if system.capability == protocol.CapabilityLocalAdminLinux { // a troca é o que começa a conferência
+		missing = append(missing, late...)
 	}
 	if chosen != nil {
 		missing = slices.DeleteFunc(missing, func(id string) bool { return !slices.Contains(chosen, id) })

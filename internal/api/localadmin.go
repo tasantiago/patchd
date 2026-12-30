@@ -654,6 +654,7 @@ type localAdminView struct {
 	Off      bool
 	Rows     []localAdminRow
 	Waiting  bool
+	Support  supportNote
 	Quick    bool // o prazo curto vem escolhido: o Mac não tem a Tela remota
 	Days     int
 	Error    string
@@ -699,6 +700,11 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 			}
 		}
 	}
+	if v.Account != "" && system.os == "linux" {
+		if v.Support, err = a.supportNoteOf(ctx, id, v.Account, caps); err != nil {
+			return v, false, err
+		}
+	}
 	v.Size, v.Quick = adminpw.MaxOld, slices.Contains(caps, protocol.CapabilityLocalAdminMac)
 	v.TakeOver = slices.Contains(caps, protocol.CapabilityMacTakeOver) && !slices.ContainsFunc(list, func(l store.LocalAdminPassword) bool { return l.State == store.BIOSActive && l.Account == v.Account })
 	for _, l := range list {
@@ -709,6 +715,9 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 		row := localAdminRow{ID: l.ID, State: st.label, Class: st.class, When: a.stamp(l.UpdatedAt), Result: l.Result, Reveals: "nunca revelada"}
 		if l.Account != v.Account && l.Account != "" {
 			row.State += ", na conta " + l.Account
+		}
+		if v.Support.Doubt && l.State == store.BIOSActive && l.Account == v.Account {
+			row.State, row.Class = "pode não valer", "grave"
 		}
 		if l.LastRevealedAt != nil {
 			row.Reveals = fmt.Sprintf("revelada %d vez(es), a última por %s em %s", l.Reveals, l.LastRevealedBy, a.stamp(*l.LastRevealedAt))
@@ -882,7 +891,9 @@ func init() {
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi feito: {{.Error}}.</p>{{end}}
 {{if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
 {{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada no prazo que você escolher (em 5 minutos, se foi vista na Tela remota).</p>{{end}}
+{{template "conta-de-suporte-mexida" .Support}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><select name="prazo" aria-label="quando trocar a senha"><option value="5m"{{if $.Quick}} selected{{end}}>trocar em 5 minutos</option><option value="8h"{{if not $.Quick}} selected{{end}}>trocar em 8 horas</option></select><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if or .Support.Watched .Support.History}}<p class="muted">{{if .Support.Watched}}🛡️ O agente confere se alguém mexe nesta conta: a senha, o bloqueio e o sudo.{{end}} {{.Support.History}}</p>{{end}}
 {{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar">{{if .TakeOver}}<input type="password" name="senha" maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje, se a conta já existe e abre o disco" aria-label="senha de hoje da conta de suporte">{{end}}<button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Chosen}}Cuidar da conta {{.Account}} {{.Here}}{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Chosen}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
 
 	template.Must(pages.New("admin-local-revelada").Parse(`{{template "topo" .}}

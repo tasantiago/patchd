@@ -87,6 +87,9 @@ type MachineState struct {
 	// Central (docs/antivirus.md): o arquivo da Central sumiu do computador. Fica no estado. Ausente: está no lugar, o computador não é Windows, a
 	// Central está desligada, ou o agente é anterior.
 	Central *CentralGone `json:"central,omitempty"`
+	// Support (support.go, docs/admin-local.md): a conta de suporte de que o patchd cuida neste Linux, e o que alguém mudou nela por fora. Fica no
+	// estado. Ausente: o patchd ainda não trocou a senha dela com este agente, não deu para conferir, ou o agente é anterior.
+	Support *SupportAccess `json:"support,omitempty"`
 }
 
 // CentralGone é o arquivo da Central que o agente pôs no computador e não está mais lá. Só um administrador ou o antivírus conseguem apagá-lo.
@@ -417,6 +420,7 @@ func (s *MachineState) NormalizeTexts() {
 	}
 	s.Mac.normalize()
 	s.Linux.normalize()
+	s.Support = s.Support.normalize()
 	if s.Central != nil {
 		s.Central.Reason = oneLine(s.Central.Reason)
 	}

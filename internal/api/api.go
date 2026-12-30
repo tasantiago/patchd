@@ -253,6 +253,10 @@ type Store interface {
 	LocalAdminLatest(ctx context.Context) ([]store.LocalAdminPassword, error)
 	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at, rotate time.Time) error
 	AttachLocalAdminOn(ctx context.Context, id, jobID int64) error
+	OpenSupportIncident(ctx context.Context, i store.SupportIncident) (bool, error)
+	UpdateSupportIncident(ctx context.Context, i store.SupportIncident) error
+	SupportIncidents(ctx context.Context, f store.SupportIncidentFilter) ([]store.SupportIncident, error)
+	SupportUnwatched(ctx context.Context, account string) ([]string, error)
 	LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error)
 	MacSupportPassword(ctx context.Context, account string) (store.MacSupportPassword, bool, error)
 	SetMacSupportPassword(ctx context.Context, m store.MacSupportPassword) error
