@@ -2138,11 +2138,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <h1>Automação <span class="muted">› Campanhas</span></h1>
 {{template "automacao-abas" "campanhas"}}
 <p class="muted">Distribua uma tarefa para os locais escolhidos, com piloto e horário definidos. Confira as atualizações aprovadas antes de criar e acompanhe o resultado de cada etapa. Abra <b>Ajuda</b>, no alto, para entender pausas e reenvios.</p>
-{{template "campanhas-que-repetem" .}}<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
+{{template "campanhas-que-repetem" .}}<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas{{end}}</h2>
 <span class="acoes">{{if .Archived}}<a href="/painel/campanhas">← Campanhas</a>{{else}}{{if and .Admin .NFinished}}<form class="inline" method="post" action="/painel/campanhas/arquivar-encerradas"><button class="sec" type="submit" title="tiram da lista as concluídas e as canceladas; nada se perde">Arquivar as encerradas ({{.NFinished}})</button></form>{{end}}{{if .NArchived}} <a href="/painel/campanhas?arquivadas=1">Arquivadas ({{.NArchived}})</a>{{end}}{{end}}</span></div>{{if .Rows}}<div class="tabela"><table>
 <thead><tr><th>ID</th><th>Nome</th><th>Tipo</th><th>Alvo</th><th>Etapas</th><th>Estado</th><th>Detalhe</th><th>Criada</th></tr></thead>
 <tbody>{{range .Rows}}<tr><td class="num"><a href="/painel/campanhas/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/campanhas/{{.ID}}">{{.Name}}</a></td><td>{{.Type}}</td><td>{{.Sources}}</td><td>{{if .Legacy}}<span class="muted">antiga · grupos de implantação removidos</span> {{end}}{{.Rings}}</td>
-<td><span class="job {{.State}}">{{.Label}}</span></td><td class="detalhe">{{template "leia-mais" (leia .Detail)}}</td><td class="nowrap">{{.Created}} · {{.By}}</td></tr>{{end}}</tbody></table></div>
+<td><span class="job {{.State}}">{{.Label}}</span></td><td class="detalhe">{{template "leia-mais" (leia .Detail)}}</td><td class="nowrap">{{.Created}} · {{.By}}</td></tr>{{end}}</tbody></table></div>{{template "cobertura-paginas" .}}
 {{else if .Archived}}<p class="vazio"><strong>Nenhuma campanha arquivada.</strong> <a href="/painel/campanhas">Voltar às campanhas</a></p>
 {{else}}<p class="vazio"><strong>Nenhuma campanha ainda.</strong> Uma campanha leva a mesma atualização aos prédios e andares escolhidos, com piloto opcional.{{if .CanNew}} <a href="#nova">Criar a primeira</a>{{end}}</p>{{end}}</div>
 {{if .NoKey}}<p class="muted">Criar campanhas pelo painel exige a chave de jobs no servidor (PATCHD_JOB_SIGNING_KEY_FILE).</p>{{end}}

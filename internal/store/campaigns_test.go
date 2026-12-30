@@ -89,7 +89,7 @@ func testarCampanhas(t *testing.T, st contratoCampanhas) {
 	if l, _ := st.RunningCampaigns(ctx); len(l) != 0 {
 		t.Error("pausada não está em andamento")
 	}
-	if l, _ := st.Campaigns(ctx, 10); len(l) != 2 || l[1].State != campaign.StatePaused || l[0].State != campaign.StateCanceled {
+	if l, _ := st.Campaigns(ctx, 10); len(l) != 2 || l[0].State != campaign.StatePaused || l[1].State != campaign.StateCanceled {
 		t.Errorf("lista: %+v", l)
 	}
 

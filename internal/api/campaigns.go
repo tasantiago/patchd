@@ -103,6 +103,8 @@ type campaignForm struct {
 type campaignsView struct {
 	pageBase
 	Rows []campaignRow
+	// "1 a 50 de 300", e as páginas vizinhas; vazios com uma página só.
+	Shown, Prev, Next string
 	// Archived: a lista das arquivadas (?arquivadas=1); NArchived, quantas há; NFinished,
 	// quantas encerradas ainda na lista (o botão de arquivá-las de uma vez).
 	Archived             bool
@@ -219,17 +221,36 @@ func (a *api) renderCampaigns(w http.ResponseWriter, r *http.Request, status int
 			return
 		}
 	}
-	shown := 0
+	var listed []campaign.Campaign
 	for _, c := range list {
 		if c.ArchivedAt != nil {
 			v.NArchived++
 		} else if c.Finished() {
 			v.NFinished++
 		}
-		if (c.ArchivedAt != nil) != v.Archived || shown >= campaignsShown {
-			continue
+		if (c.ArchivedAt != nil) == v.Archived {
+			listed = append(listed, c)
 		}
-		shown++
+	}
+	page, pages := pageOf(r.URL.Query().Get("pagina"), len(listed), campaignsShown)
+	from, to := (page-1)*campaignsShown, min(page*campaignsShown, len(listed))
+	at := func(page int) string {
+		u := url.Values{"pagina": {strconv.Itoa(page)}}
+		if v.Archived {
+			u.Set("arquivadas", "1")
+		}
+		return "/painel/campanhas?" + u.Encode()
+	}
+	if pages > 1 {
+		v.Shown = fmt.Sprintf("%d a %d de %d", from+1, to, len(listed))
+	}
+	if page > 1 {
+		v.Prev = at(page - 1)
+	}
+	if page < pages {
+		v.Next = at(page + 1)
+	}
+	for _, c := range listed[from:to] {
 		typ := typeLabel(c.Type)
 		if c.Provider == "apple_business" {
 			typ = "macOS · Apple Business"

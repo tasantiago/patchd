@@ -202,9 +202,10 @@ func (p *Postgres) Campaign(ctx context.Context, id int64) (campaign.Campaign, b
 	return c, err == nil, err
 }
 
-// Campaigns lista as campanhas, da mais nova para a mais antiga.
+// Campaigns lista as campanhas: as abertas (em andamento e pausadas) primeiro, e em cada parte da mais nova para a mais antiga. Assim o limite não esconde
+// a pausada, que espera uma decisão, atrás das que se repetem todo dia.
 func (p *Postgres) Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error) {
-	return p.campaigns(ctx, `SELECT `+campaignCols+` FROM campaigns ORDER BY id DESC LIMIT $1`, limit)
+	return p.campaigns(ctx, `SELECT `+campaignCols+` FROM campaigns ORDER BY (state IN ('em_andamento', 'pausada')) DESC, id DESC LIMIT $1`, limit)
 }
 
 // RunningCampaigns lista as em andamento, da mais antiga para a mais nova.
@@ -456,13 +457,17 @@ func (m *Memory) Campaign(ctx context.Context, id int64) (campaign.Campaign, boo
 	return campaign.Campaign{}, false, nil
 }
 
-// Campaigns lista as campanhas, da mais nova para a mais antiga.
+// Campaigns lista as campanhas, as abertas primeiro.
 func (m *Memory) Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	var out []campaign.Campaign
-	for i := len(m.campaigns) - 1; i >= 0 && len(out) < limit; i-- {
-		out = append(out, m.campaigns[i])
+	for _, finished := range []bool{false, true} {
+		for i := len(m.campaigns) - 1; i >= 0 && len(out) < limit; i-- {
+			if m.campaigns[i].Finished() == finished {
+				out = append(out, m.campaigns[i])
+			}
+		}
 	}
 	return out, nil
 }

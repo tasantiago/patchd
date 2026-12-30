@@ -549,3 +549,34 @@ func etapasTeste(n int) *campaign.Scope {
 func criaCampanha(ctx context.Context, st *store.Memory, c campaign.Campaign) (int64, error) {
 	return st.CreateLocatedCampaign(ctx, c, []campaign.Target{{MachineID: "60ef97e4-0001", BuildingID: 1, Building: "PREDIO TESTE", Via: campaign.ViaBuilding}})
 }
+
+// Com campanhas que se repetem todo dia, a pausada, que espera uma decisão, continua na primeira página, e as antigas se alcançam pelas páginas.
+func TestCampanhaPausadaNaoSomeDaLista(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	ctx := t.Context()
+	create := func(name, state string) int64 {
+		t.Helper()
+		id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: name, Type: "rescan"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _, _ := st.Campaign(ctx, id)
+		c.State = state
+		if ok, err := st.SaveCampaign(ctx, c, campaign.StateRunning); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return id
+	}
+	paused := create("a que espera", campaign.StatePaused)
+	for i := range 60 {
+		create(fmt.Sprintf("diaria-%02d", i), campaign.StateDone)
+	}
+	first := pagina(h, "GET", "/painel/campanhas", sessaoAdmin, nil).Body.String()
+	row := strings.Index(first, fmt.Sprintf(`<td class="num"><a href="/painel/campanhas/%d">`, paused))
+	if row < 0 || row > strings.Index(first, "diaria-59</a>") || strings.Contains(first, "diaria-10</a>") || !strings.Contains(first, "1 a 50 de 61") {
+		t.Error("a pausada não vem primeiro, ou a página não tem as 50 primeiras")
+	}
+	if second := pagina(h, "GET", "/painel/campanhas?pagina=2", sessaoAdmin, nil).Body.String(); !strings.Contains(second, "diaria-10</a>") || !strings.Contains(second, "51 a 61 de 61") {
+		t.Error("a segunda página não tem as mais antigas")
+	}
+}
