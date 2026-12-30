@@ -6,10 +6,10 @@ O relatório anterior, do painel mais rápido, está em [RELATORIO-2026-12-30-de
 
 - **Campanhas pelo robô do Telegram: pronto.** Dá para criar, acompanhar, pausar, retomar, reenviar, cancelar, arquivar, repetir e executar de novo.
 - **Conversa antes do acesso remoto** (o pedido que você pôs na fila): **pronta**. O técnico conversa com quem está no computador, pelo painel, antes de pedir a tela.
-- **Defeitos corrigidos na caça:** 9, na seção 4.
-- **Testes:** 3.922 aprovados, nenhum com falha, 24 não executados aqui. 38 funções de teste novas.
+- **Defeitos corrigidos na caça:** 10, na seção 4.
+- **Testes:** 3.923 aprovados, nenhum com falha, 24 não executados aqui. 39 funções de teste novas.
 - **Nada foi implantado.** Para usar, falta publicar uma versão. A conversa precisa também do agente novo nos computadores.
-- **Início:** 30/12/2026, 03:26 UTC (23:26 de 29/12 no horário do servidor). **Última atualização:** 05:24 UTC.
+- **Início:** 30/12/2026, 03:26 UTC (23:26 de 29/12 no horário do servidor). **Última atualização:** 06:22 UTC.
 
 ## 2. Campanhas pelo robô
 
@@ -40,7 +40,7 @@ Conversar não dá acesso: a autorização na tela da pessoa continua igual. No 
 
 ## 4. Defeitos corrigidos
 
-Os cinco últimos já existiam antes desta noite.
+Os seis últimos já existiam antes desta noite.
 
 | Problema | Solução | Commit |
 | --- | --- | --- |
@@ -53,8 +53,9 @@ Os cinco últimos já existiam antes desta noite.
 | Computador aposentado com a página aberta dava "erro interno" | Diz que foi aposentado e que nada foi pedido | `288abf83` |
 | *Isolar da rede* prometia o recado na tela mesmo quando ele não saía | A página e o robô pedem para avisar por outro meio | `288abf83` |
 | No `/maquina`, sumia calado o aviso de que outro computador tem o mesmo nome; no `/resumo`, sumiam as aprovações pendentes | "Não deu para ler agora", com a lista | `7e47bf80` |
+| No Mac, o agente parado bem na hora em que a recuperação agia só voltava 15 minutos depois | Ela confere se ele ficou de pé, e o carrega de novo na hora | `8462e3f1` |
 
-Para achar isso, fiz falhar uma consulta por vez em 165 páginas do painel (1.088 falhas) e em 76 formulários do parque de teste, com Windows, Linux e Mac. Nenhuma página caiu.
+Para achar quase todos, fiz falhar uma consulta por vez em 165 páginas do painel (1.088 falhas) e em 76 formulários do parque de teste, com Windows, Linux e Mac. Nenhuma página caiu.
 
 ## 5. Testes
 
@@ -62,13 +63,14 @@ Para achar isso, fiz falhar uma consulta por vez em 165 páginas do painel (1.08
 | --- | --- | --- | --- |
 | Painel e robô | 909 | 0 | 7 |
 | Banco, em memória e no PostgreSQL | 321 | 0 | 0 |
-| Os outros pacotes | 2.692 | 0 | 17 |
+| Os outros pacotes | 2.693 | 0 | 17 |
 
 Os não executados pedem Windows, Mac ou instalar o agente de verdade na máquina. À parte, três provas no navegador (nomes longos, acessibilidade e a Central) também passaram.
 
 - **Compilação, `go vet` (Linux, Windows e Mac), `gofmt` e `staticcheck`:** sem avisos.
 - **No GitHub, com as duas novidades** (`cc6ba460`): Windows, Ubuntu, PostgreSQL, Mac com Intel, Mac com Apple Silicon e as análises de segurança passaram.
-- **No GitHub, com as últimas correções** (`7e47bf80`): ainda rodando às 05:24 UTC.
+- **No GitHub, com tudo** (`8462e3f1`): Windows, Ubuntu, PostgreSQL, Mac com Intel e as análises de segurança passaram.
+- **Mac com Apple Silicon:** foi ele que mostrou o defeito da recuperação, na versão `7e47bf80`. Com a correção, o GitHub ainda não achou uma máquina livre. No Mac com Intel, a recuperação passou; a coincidência de tempo que causava a falha é rara, e só um teste simulado a reproduz.
 - **Desempenho:** com 3.500 computadores, as páginas continuam rápidas. *Programas instalados* levou 2,3 s na primeira abertura (1,7 s na medida anterior, sem mudança no código dela) e 2 ms na segunda.
 - **O que não foi testado:** a conversa num computador da instituição, com o antivírus, o navegador e o ícone de verdade. O Telegram foi simulado: nenhuma mensagem saiu de verdade.
 
@@ -116,6 +118,7 @@ Todos no `main`, em grupos, sem versão publicada.
 | `288abf83` | fix(painel): o computador aposentado no meio do pedido diz o motivo, e o isolamento avisa quando o recado na tela não saiu |
 | `7e47bf80` | fix(telegram): o detalhe do computador e o resumo dizem o que não deu para ler, em vez de esconder a linha |
 | `d0d22b67` | test(telegram): a prova do que o robô não leu vale para todos os comandos de consulta |
+| `8462e3f1` | fix(mac): pôr o agente de volta enquanto o macOS ainda o descarrega não falha mais por 15 minutos |
 
 ## 9. Estado final
 
