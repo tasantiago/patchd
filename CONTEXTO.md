@@ -1,10 +1,10 @@
 # Contexto para retomar o trabalho
 
-Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, as Fases 26 a 30 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
+Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, as Fases 26 a 32 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
 
 ## Objetivo
 
-Da Fase 30 (noite de 30/12/2026): deixar o painel mais rápido e mais fácil de usar, medindo antes e depois. Das fases anteriores: cumprir o documento *Servidor de provisionamento multiplataforma 2.0* dentro do módulo Provisionamento que já existe. Item por item: `docs/provisionamento-requisitos.md`.
+Das Fases 31 e 32 (noite de 30/12/2026): criar e gerenciar campanhas pelo robô do Telegram, e conversar com a pessoa antes do acesso remoto. Da Fase 30: deixar o painel mais rápido e mais fácil de usar, medindo antes e depois. Das fases anteriores: cumprir o documento *Servidor de provisionamento multiplataforma 2.0* dentro do módulo Provisionamento que já existe. Item por item: `docs/provisionamento-requisitos.md`.
 
 ## Arquitetura
 
@@ -49,6 +49,15 @@ Agora, a Fase 30, desempenho e uso intuitivo. A régua é `cmd/server/panel_scal
 
 **Estado da Fase 30 (30/12):** todas as tarefas concluídas. A busca do topo está em `internal/api/quicksearch.go` e a lista das telas em `internal/api/screens.go` (tela nova entra nela: o `TestTodaTelaEstaNaBusca`
 cobra); a página de erro em `errorpage.go`; `foldText` (em `panel_guidance.go`) é a comparação sem acento de todas as buscas. Pushes direto no `main`, em grupos, por pedido de quem mantém o projeto; nada de release nem de implantação.
+
+Fase 31, campanhas pelo robô (`docs/telegram.md`): `internal/api/telegram_campaigns.go` (ver e comandar), `telegram_campaign_new.go` (o rascunho e a criação, na memória, 30 minutos) e
+`telegram_campaign_news.go` (o aviso a quem criou). A conferência e a criação são as do painel, em `campaigns.go`: regra nova de campanha entra lá, e vale nos dois.
+
+Fase 32, a conversa (`docs/conversa.md`): `internal/api/talk.go` (o agente), `talkpanel.go` (o painel), `internal/store/talks.go`, `internal/agent/talk.go`, `internal/localapi/talk.go` e `internal/userapp/talk.go`
+(a Central), migração 0174, capacidade `conversa-v1`. Não é job. `a.stopping()` solta as esperas longas quando o servidor vai encerrar.
+
+**Estado das Fases 31 e 32 (30/12):** tudo pronto e testado aqui e no CI. **Falta, e depende de gente:** publicar a versão, atualizar os agentes e ver a conversa num computador da casa, com o antivírus dela.
+`TestRoboDizOQueNaoLeu` cobra que o robô diga o que não conseguiu ler: leitura nova no `/maquina` ou no `/resumo` passa pelo `read`.
 
 ## Decisões
 
