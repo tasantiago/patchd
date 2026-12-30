@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/platform"
@@ -89,7 +88,7 @@ func (h darwinRecovery) Look(ctx context.Context) (recovery.Service, error) {
 	}
 	s.Enabled = !launchdDisabled(string(off), launchdLabel)
 	out, err := run.Run(ctx, launchctlPath, "print", "system/"+launchdLabel)
-	s.Running = err == nil && strings.Contains(string(out), "state = running")
+	s.Running = err == nil && launchdRunning(string(out))
 	return s, nil
 }
 

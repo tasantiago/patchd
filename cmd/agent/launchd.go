@@ -103,6 +103,7 @@ func launchdDisabled(out, label string) bool {
 // "5: Input/output error": é a reinstalação, que descarrega e carrega em seguida.
 type launchctl struct {
 	run   func(args ...string) error
+	print func(label string) (string, error) // o "launchctl print" do serviço; erro: não está carregado
 	sleep func(time.Duration)
 }
 
@@ -123,6 +124,26 @@ func (l launchctl) load(label, plist string) error {
 	}
 	return err
 }
+
+// start põe o serviço de pé. O que o "bootout" ainda está tirando continua aparecendo como carregado e aceita o "kickstart", mas some em seguida: por isso
+// ela espera vê-lo rodando, e o carrega de novo se ele saiu.
+func (l launchctl) start(label, plist string) error {
+	var err error
+	for range launchdWait {
+		out, gone := l.print(label)
+		if gone != nil {
+			return l.load(label, plist)
+		}
+		if launchdRunning(out) {
+			return nil
+		}
+		err = l.run("kickstart", "system/"+label)
+		l.sleep(time.Second)
+	}
+	return err
+}
+
+func launchdRunning(out string) bool { return strings.Contains(out, "state = running") }
 
 // unload não reclama do que já não está carregado.
 func (l launchctl) unload(label string) error {

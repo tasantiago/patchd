@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/logging"
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 const (
@@ -75,7 +77,10 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 	return exitOK
 }
 
-var launchd = launchctl{run: func(args ...string) error { return runTool(launchctlPath, args...) }, sleep: time.Sleep}
+var launchd = launchctl{run: func(args ...string) error { return runTool(launchctlPath, args...) }, sleep: time.Sleep, print: func(label string) (string, error) {
+	out, err := platform.ExecRunner{Timeout: time.Minute}.Run(context.Background(), launchctlPath, "print", "system/"+label)
+	return string(out), err
+}}
 
 // serviceUninstall descarrega e remove o LaunchDaemon e o executável. A pasta de dados
 // (com a credencial) fica.
@@ -123,9 +128,4 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 
 // serviceStart: carregado, o kickstart (sem -k) inicia só se não estiver rodando;
 // descarregado (um "bootout" manual, por exemplo), o bootstrap carrega e inicia.
-func serviceStart() error {
-	if runTool(launchctlPath, "print", "system/"+launchdLabel) != nil {
-		return launchd.load(launchdLabel, plistPath)
-	}
-	return runTool(launchctlPath, "kickstart", "system/"+launchdLabel)
-}
+func serviceStart() error { return launchd.start(launchdLabel, plistPath) }

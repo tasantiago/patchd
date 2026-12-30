@@ -147,3 +147,37 @@ func TestLaunchctlEsperaODescarregamento(t *testing.T) {
 		t.Errorf("sem jeito, desiste e diz por quê: %v, %d", err, esperas)
 	}
 }
+
+// Iniciar o serviço que ainda está saindo: o "kickstart" é aceito, e o serviço some logo depois. Tem de voltar na mesma chamada, e não na próxima tentativa.
+func TestIniciarNoMacEnquantoODescarregamentoTermina(t *testing.T) {
+	for nome, c := range map[string]struct {
+		sai, sobe int // em quantos segundos ele sai de vez, ou fica de pé; 0: nunca
+		quer      string
+	}{
+		"saindo":         {sai: 3, quer: "kickstart kickstart kickstart enable bootstrap"},
+		"parado":         {sobe: 1, quer: "kickstart"},
+		"demora a subir": {sobe: 3, quer: "kickstart kickstart kickstart"},
+	} {
+		var feito []string
+		agora := 0
+		l := launchctl{sleep: func(time.Duration) { agora++ },
+			run: func(args ...string) error { feito = append(feito, args[0]); return nil },
+			print: func(string) (string, error) {
+				switch {
+				case c.sai > 0 && agora >= c.sai:
+					return "", errors.New("Could not find service")
+				case c.sobe > 0 && agora >= c.sobe:
+					return "\tstate = running\n", nil
+				}
+				return "\tstate = not running\n", nil
+			}}
+		if err := l.start("x", "/x.plist"); err != nil || strings.Join(feito, " ") != c.quer {
+			t.Errorf("%s: %v %v", nome, err, feito)
+		}
+	}
+	feito := 0
+	l := launchctl{sleep: func(time.Duration) {}, run: func(...string) error { feito++; return nil }, print: func(string) (string, error) { return "state = running", nil }}
+	if err := l.start("x", "/x.plist"); err != nil || feito != 0 {
+		t.Errorf("já de pé, não há o que fazer: %v, %d", err, feito)
+	}
+}
