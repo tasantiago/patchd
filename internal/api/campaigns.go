@@ -1109,7 +1109,7 @@ func (a *api) campaignChangeAction(w http.ResponseWriter, r *http.Request, s pan
 		return
 	}
 	back := fmt.Sprintf("/painel/campanhas/%d", id)
-	n, err := campaign.Change(r.Context(), a.store, c, op, s.Username)
+	n, err := a.changeCampaign(r.Context(), a.panelActor(r, s), c, op, r.PathValue("op"))
 	switch {
 	case errors.Is(err, campaign.ErrState):
 		http.Redirect(w, r, back+"?erro=estado", http.StatusSeeOther)
@@ -1121,9 +1121,6 @@ func (a *api) campaignChangeAction(w http.ResponseWriter, r *http.Request, s pan
 		a.internalError(w, r, "mudar campanha", err)
 		return
 	}
-	a.logger.Info("campanha alterada pelo painel", "campaign_id", id, "op", op, "jobs_cancelados", n,
-		"username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "campanha.alterar", fmt.Sprintf("campanha %d", id), fmt.Sprintf("%s · %d job(s) cancelado(s)", r.PathValue("op"), n))
 	http.Redirect(w, r, fmt.Sprintf("%s?feito=%s&jobs=%d", back, r.PathValue("op"), n), http.StatusSeeOther)
 }
 
@@ -1175,7 +1172,7 @@ func (a *api) campaignResendAction(w http.ResponseWriter, r *http.Request, s pan
 		http.Redirect(w, r, back+"?erro=reenvio-vazio", http.StatusSeeOther)
 		return
 	}
-	err := campaign.RequestResend(r.Context(), a.store, c, reasons, s.Username)
+	err := a.resendCampaign(r.Context(), a.panelActor(r, s), c, reasons)
 	switch {
 	case errors.Is(err, campaign.ErrState):
 		http.Redirect(w, r, back+"?erro=estado", http.StatusSeeOther)
@@ -1187,7 +1184,6 @@ func (a *api) campaignResendAction(w http.ResponseWriter, r *http.Request, s pan
 		http.Error(w, "pedido inválido", http.StatusBadRequest)
 		return
 	}
-	a.audit(r, s, "campanha.reenviar", fmt.Sprintf("campanha %d", c.ID), "motivos: "+strings.Join(reasons, ", "))
 	http.Redirect(w, r, back+"?feito=reenviar", http.StatusSeeOther)
 }
 
@@ -1195,33 +1191,28 @@ func (a *api) campaignResendAction(w http.ResponseWriter, r *http.Request, s pan
 // exclusão, só a arquivada e com a confirmação).
 func (a *api) campaignArchiveAction(w http.ResponseWriter, r *http.Request, s panel.Session, c campaign.Campaign, op string) {
 	back := fmt.Sprintf("/painel/campanhas/%d", c.ID)
-	var n int
+	who, ok := a.panelActor(r, s), false
 	var err error
 	switch op {
-	case "arquivar":
-		n, err = a.store.ArchiveCampaigns(r.Context(), []int64{c.ID}, true, a.now())
-	case "desarquivar":
-		n, err = a.store.ArchiveCampaigns(r.Context(), []int64{c.ID}, false, a.now())
+	case "arquivar", "desarquivar":
+		ok, err = a.archiveCampaign(r.Context(), who, c, op == "arquivar")
 	case "excluir":
 		if r.PostFormValue("confirmo") != "1" {
 			http.Redirect(w, r, back+"?erro=confirmar", http.StatusSeeOther)
 			return
 		}
-		var ok bool
-		ok, err = a.store.DeleteCampaign(r.Context(), c.ID)
-		if ok {
-			n = 1
+		if ok, err = a.store.DeleteCampaign(r.Context(), c.ID); ok {
+			who.audit("campanha.excluir", fmt.Sprintf("campanha %d", c.ID), campaignAuditText(c))
 		}
 	}
 	if err != nil {
 		a.internalError(w, r, op+" campanha", err)
 		return
 	}
-	if n == 0 {
+	if !ok {
 		http.Redirect(w, r, back+"?erro=estado", http.StatusSeeOther)
 		return
 	}
-	a.audit(r, s, "campanha."+op, fmt.Sprintf("campanha %d", c.ID), fmt.Sprintf("%s (%s, %s)", c.Name, campaignLabel(c.State), typeLabel(c.Type)))
 	switch op {
 	case "excluir":
 		http.Redirect(w, r, fmt.Sprintf("/painel/campanhas?arquivadas=1&excluida=%d", c.ID), http.StatusSeeOther)

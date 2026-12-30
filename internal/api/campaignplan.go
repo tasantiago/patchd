@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
@@ -24,6 +26,15 @@ type actor struct {
 
 func (a *api) panelActor(r *http.Request, s panel.Session) actor {
 	return actor{Name: s.Username, Via: "painel", audit: func(action, target, detail string) { a.audit(r, s, action, target, detail) }}
+}
+
+func (a *api) telegramActor(ctx context.Context, l store.TelegramLink) actor {
+	return actor{Name: l.Username, Via: "robô", audit: func(action, target, detail string) {
+		if detail != "" {
+			detail += " · "
+		}
+		a.auditTelegram(ctx, l.Username, l.Source, action, target, detail+tgViaTelegram)
+	}}
 }
 
 // campaignPlan: a campanha pedida, já conferida e com os equipamentos resolvidos.
@@ -89,4 +100,38 @@ func (a *api) createCampaign(ctx context.Context, who actor, p campaignPlan) (id
 		a.logger.Error("a campanha foi criada, e a repetição não", "campaign_id", id, "error", repeatErr, "request_id", RequestID(ctx))
 	}
 	return id, repeatErr, nil
+}
+
+// changeCampaign pausa, retoma ou cancela, pelas regras de campaign.Change. word: a palavra da trilha.
+func (a *api) changeCampaign(ctx context.Context, who actor, c campaign.Campaign, op, word string) (canceled int, err error) {
+	n, err := campaign.Change(ctx, a.store, c, op, who.Name)
+	if err != nil {
+		return n, err
+	}
+	a.logger.Info("campanha alterada pelo "+who.Via, "campaign_id", c.ID, "op", op, "jobs_cancelados", n, "username", who.Name, "request_id", RequestID(ctx))
+	who.audit("campanha.alterar", fmt.Sprintf("campanha %d", c.ID), fmt.Sprintf("%s · %d job(s) cancelado(s)", word, n))
+	return n, nil
+}
+
+// resendCampaign pede ao motor que reenvie, na etapa atual, o que falhou pelos motivos escolhidos.
+func (a *api) resendCampaign(ctx context.Context, who actor, c campaign.Campaign, reasons []string) error {
+	if err := campaign.RequestResend(ctx, a.store, c, reasons, who.Name); err != nil {
+		return err
+	}
+	who.audit("campanha.reenviar", fmt.Sprintf("campanha %d", c.ID), "motivos: "+strings.Join(reasons, ", "))
+	return nil
+}
+
+// archiveCampaign tira da lista uma campanha encerrada, ou a devolve. false: não está num estado que permita.
+func (a *api) archiveCampaign(ctx context.Context, who actor, c campaign.Campaign, archive bool) (bool, error) {
+	n, err := a.store.ArchiveCampaigns(ctx, []int64{c.ID}, archive, a.now())
+	if err != nil || n == 0 {
+		return false, err
+	}
+	who.audit(map[bool]string{true: "campanha.arquivar", false: "campanha.desarquivar"}[archive], fmt.Sprintf("campanha %d", c.ID), campaignAuditText(c))
+	return true, nil
+}
+
+func campaignAuditText(c campaign.Campaign) string {
+	return fmt.Sprintf("%s (%s, %s)", c.Name, campaignLabel(c.State), typeLabel(c.Type))
 }

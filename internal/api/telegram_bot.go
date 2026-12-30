@@ -21,6 +21,7 @@ import (
 	"github.com/tasantiago/patchd/internal/selfservice"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/totp"
 	"github.com/tasantiago/patchd/internal/tpinstall"
 )
@@ -765,6 +766,8 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			verb = "Renovar"
 		case tgProvAuth:
 			verb = "Autorizar"
+		case tgCampOp:
+			verb = texto.Capital(act.B)
 		}
 		row := []telegram.Button{{Text: "Confirmar", Data: "c:" + tok}}
 		if act.Kind == tgRequest {
@@ -834,7 +837,7 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
-	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose, tgPhoneNew, tgProvAuth, tgProvRevoke, tgProvDeliver:
+	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose, tgPhoneNew, tgProvAuth, tgProvRevoke, tgProvDeliver, tgCampOp:
 		return "Nada mudou"
 	case tgRenew:
 		return "Nada foi renovado"
@@ -967,7 +970,11 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		again("Este código já foi usado. Espere o próximo (até 30 s) e envie.", telegram.Fmt("%s. /cancelar desiste.", tgNothing(w.Action)))
 		return
 	}
-	a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgOutcome(a.tgExecute(ctx, l, w.Action))), nil)
+	result, kb := a.tgExecute(ctx, l, w.Action), telegram.Keyboard(nil)
+	if w.Action.Kind == tgCampOp {
+		kb = telegram.Keyboard{{tgCampOpen("Abrir a campanha", w.Action.ID)}}
+	}
+	a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgOutcome(result)), kb)
 }
 
 // tgRefuseExecute: a recusa do pedido do autoatendimento, como a do painel.
@@ -1103,6 +1110,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgQuickFix {
 		return a.tgQuickFixExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgCampOp {
+		return a.tgCampExecute(ctx, l, act)
 	}
 	if act.Kind == tgRenew {
 		return a.tgRenewExecute(ctx, l, act.ID)

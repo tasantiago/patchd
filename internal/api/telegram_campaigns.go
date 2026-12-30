@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/wuerr"
@@ -22,6 +24,8 @@ const (
 	tgCampShow   = "campanha"         // o andamento (ID)
 	tgCampPlaces = "campanha-predios" // o andamento por prédio (ID)
 	tgCampFails  = "campanha-falhas"  // os computadores que não receberam (ID)
+
+	tgCampOp = "campanha-comando" // B: a palavra do comando; com código
 
 	tgCampList  = 10 // em aberto, na lista
 	tgCampEnded = 3  // encerradas há pouco, na lista
@@ -324,7 +328,115 @@ func (a *api) tgCampText(ctx context.Context, x campaign.Campaign) (h telegram.H
 	if len(see) > 0 {
 		kb = append(kb, see)
 	}
-	return h, kb, nil
+	ops, hint, err := a.tgCampOps(ctx, x)
+	if hint != "" {
+		h += "\n\n" + tgHint(hint)
+	}
+	return h, append(kb, ops...), err
+}
+
+// tgCampOps: os comandos que valem no estado de agora. O aviso explica a escolha, quando há uma a fazer.
+func (a *api) tgCampOps(ctx context.Context, x campaign.Campaign) (kb telegram.Keyboard, hint string, err error) {
+	now := a.now()
+	button := func(text, word, label string, items ...[2]string) telegram.Button {
+		act := tgAction{Kind: tgCampOp, A: tgCampSeen(x), B: word, ID: x.ID, Items: items, Label: fmt.Sprintf("%s a campanha nº %d · %s\n%s", texto.Capital(word), x.ID, x.Name, label), Expires: now.Add(tgListTTL)}
+		return telegram.Button{Text: text, Data: "a:" + a.tgStateNow().put(act, now)}
+	}
+	cancel := button("🚫 Cancelar", "cancelar", "Os jobs que ninguém pegou ainda são cancelados; o que já foi entregue segue. Não tem volta.")
+	switch {
+	case x.State == campaign.StateRunning:
+		kb = telegram.Keyboard{{button("⏸️ Pausar", "pausar", "Nenhuma etapa nova sai; os jobs já criados seguem."), cancel}}
+	case x.State == campaign.StatePaused:
+		kb = telegram.Keyboard{{button("▶️ Retomar", "retomar", "As falhas da etapa atual ficam aceitas, e a campanha segue."), cancel}}
+	case x.ArchivedAt == nil:
+		return telegram.Keyboard{{button("🗄 Arquivar", "arquivar", "Sai da lista, sem perder nada.")}}, "", nil
+	default:
+		return telegram.Keyboard{{button("🗂 Desarquivar", "desarquivar", "Volta para a lista.")}}, "", nil
+	}
+	list, err := a.resendOptions(ctx, x)
+	if err != nil {
+		return nil, "", err
+	}
+	// Os recusados pelo agente tendem a recusar de novo: ficam num botão à parte.
+	var again, refused [][2]string
+	n, r := 0, 0
+	for _, o := range list {
+		if o.Value == campaign.ReasonRejected {
+			refused, r = append(refused, [2]string{o.Value}), o.N
+			continue
+		}
+		again, n = append(again, [2]string{o.Value}), n+o.N
+	}
+	const how = "No próximo minuto, o servidor refaz a conta de cada um e manda de novo. O que falhar de novo pausa a campanha."
+	if n > 0 {
+		kb = append(kb, []telegram.Button{button("🔁 Reenviar para "+counted(n, "que falhou", "que falharam"), "reenviar", counted(n, "computador", "computadores")+". "+how, again...)})
+	}
+	if r > 0 {
+		kb = append(kb, []telegram.Button{button("🔁 Reenviar para "+counted(r, "que recusou", "que recusaram"), "reenviar", counted(r, "computador recusou", "computadores recusaram")+" (assinatura, sistema, versão do agente) e a tendência é recusar de novo. "+how, refused...)})
+	}
+	if n+r > 0 && x.State == campaign.StatePaused {
+		hint = "Retomar aceita as falhas e segue. Reenviar tenta de novo antes de seguir."
+	}
+	return kb, hint, nil
+}
+
+// tgCampSeen: a campanha como a pessoa a viu. Retomar aceita falhas e reenviar manda de novo: valem para o
+// que estava na tela, e não para a parada seguinte.
+func tgCampSeen(x campaign.Campaign) string {
+	if x.State != campaign.StatePaused {
+		return x.State
+	}
+	return x.State + strconv.FormatInt(x.UpdatedAt.UnixMicro(), 10)
+}
+
+// tgCampExecute faz o comando, com o código já conferido.
+func (a *api) tgCampExecute(ctx context.Context, l store.TelegramLink, act tgAction) string {
+	x, ok, err := a.store.Campaign(ctx, act.ID)
+	switch {
+	case err != nil:
+		a.logger.Error("Telegram: ler a campanha", "error", err, "campaign_id", act.ID)
+		return "Erro ao ler a campanha; nada mudou. Tente no painel."
+	case !ok:
+		return "Nada mudou: a campanha não existe mais."
+	case (act.B == "retomar" || act.B == "reenviar") && act.A != tgCampSeen(x):
+		return "Nada mudou: a campanha mudou desde que você a abriu. Abra de novo e confira."
+	}
+	who, n := a.telegramActor(ctx, l), 0
+	done := ""
+	switch act.B {
+	case "pausar":
+		_, err = a.changeCampaign(ctx, who, x, campaign.OpPause, act.B)
+		done = "Pausada por " + l.Username + ". Os jobs já criados seguem."
+	case "retomar":
+		_, err = a.changeCampaign(ctx, who, x, campaign.OpResume, act.B)
+		done = "Retomada por " + l.Username + ": segue no próximo minuto."
+	case "cancelar":
+		n, err = a.changeCampaign(ctx, who, x, campaign.OpCancel, act.B)
+		done = fmt.Sprintf("Cancelada por %s: %s. O que já foi entregue segue.", l.Username, counted(n, "job cancelado", "jobs cancelados"))
+	case "reenviar":
+		var reasons []string
+		for _, i := range act.Items {
+			reasons = append(reasons, i[0])
+		}
+		err = a.resendCampaign(ctx, who, x, reasons)
+		done = "Reenvio pedido por " + l.Username + ": sai no próximo minuto."
+	case "arquivar", "desarquivar":
+		if ok, err = a.archiveCampaign(ctx, who, x, act.B == "arquivar"); err == nil && !ok {
+			err = campaign.ErrState
+		}
+		done = map[string]string{"arquivar": "Arquivada", "desarquivar": "De volta à lista"}[act.B] + ", por " + l.Username + "."
+	}
+	switch {
+	case errors.Is(err, campaign.ErrState):
+		return "Nada mudou: a campanha está " + runLabel(x.State, x.Detail) + ", e isso não vale nesse estado."
+	case errors.Is(err, campaign.ErrChanged):
+		return "Nada mudou: a campanha mudou de estado agora há pouco. Abra de novo e confira."
+	case err != nil:
+		a.logger.Error("Telegram: comandar a campanha", "error", err, "campaign_id", x.ID, "op", act.B)
+		return "Erro ao gravar; confira a campanha antes de tentar de novo."
+	}
+	a.chromeStale()
+	return done
 }
 
 func (a *api) tgCampLink(x campaign.Campaign) telegram.HTML {

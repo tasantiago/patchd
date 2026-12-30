@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -120,5 +122,142 @@ func TestTelegramVerCampanhas(t *testing.T) {
 		return c.Metodo == "setMyCommands" && strings.Contains(fmt.Sprint(c.P["commands"]), "campanhas")
 	}) {
 		t.Error("fora do menu do aplicativo")
+	}
+}
+
+// Comandar pelo robô: a confirmação diz o que acontece, o código do autenticador vale uma vez, e tudo fica na trilha.
+func TestTelegramComandarCampanhas(t *testing.T) {
+	r, c := roboComCampanha(t)
+	estado := func() campaign.Campaign {
+		t.Helper()
+		c, ok, err := r.st.Campaign(t.Context(), 1)
+		if !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		return c
+	}
+	cs := r.toca(t, "k:1")
+	if tgBotao(cs, "Retomar") != "" || tgBotao(cs, "Reenviar") != "" || tgBotao(cs, "Arquivar") != "" {
+		t.Errorf("em andamento, sobra botão: %s", tgTexto(cs))
+	}
+	pausa := tgBotao(cs, "Pausar")
+	if s := tgTexto(r.toca(t, pausa)); !strings.Contains(s, "Pausar a campanha nº 1 · tudo <b>de dezembro") || !strings.Contains(s, "os jobs já criados seguem") || !strings.Contains(s, "Pausar como thyago?") {
+		t.Fatalf("confirmação:\n%s", s)
+	}
+	if estado().State != campaign.StateRunning {
+		t.Fatal("pausou sem o código")
+	}
+	cs = r.confirma(t, pausa)
+	if s := tgTexto(cs); !strings.Contains(s, "✅ Pausada por thyago") {
+		t.Fatalf("pausar:\n%s", s)
+	}
+	if x := estado(); x.State != campaign.StatePaused || x.Detail != "pausada por thyago" {
+		t.Fatalf("pausada: %+v", x)
+	}
+	if tgBotao(cs, "Abrir a campanha") != "k:1" {
+		t.Error("o resultado não leva à campanha")
+	}
+	// Pausar de novo, pelo botão velho: nada muda.
+	if s := tgTexto(r.confirma(t, pausa)); !strings.Contains(s, "⚠️ Nada mudou: a campanha está pausada") {
+		t.Errorf("pausar a pausada:\n%s", s)
+	}
+	retoma := tgBotao(r.toca(t, "k:1"), "Retomar")
+	// O servidor a pausou de novo, por falha, depois que a pessoa abriu a tela: o botão velho não aceita falha que ninguém viu.
+	x := estado()
+	x.State, x.Detail, x.LaunchedIdx, x.UpdatedAt = campaign.StatePaused, "FORUM GERAL: 1 job(s) sem sucesso", 0, x.UpdatedAt.Add(time.Minute)
+	if ok, err := r.st.SaveCampaign(t.Context(), x, campaign.StatePaused); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if s := tgTexto(r.confirma(t, retoma)); !strings.Contains(s, "Nada mudou: a campanha mudou desde que você a abriu") || estado().State != campaign.StatePaused {
+		t.Errorf("retomar o que não viu:\n%s", s)
+	}
+	ev, _ := r.st.AuditEvents(t.Context(), store.AuditFilter{Action: "campanha.alterar"})
+	if len(ev) != 1 || ev[0].Username != "thyago" || ev[0].Remote != "telegram" || ev[0].Target != "campanha 1" || ev[0].Detail != "pausar · 0 job(s) cancelado(s) · via Telegram" {
+		t.Errorf("trilha: %+v", ev)
+	}
+	_ = c
+}
+
+func TestTelegramReenviarCancelarArquivar(t *testing.T) {
+	r, c := roboComCampanha(t)
+	c.State, c.LaunchedIdx, c.Detail = campaign.StatePaused, 0, "FORUM GERAL: 2 job(s) sem sucesso"
+	if ok, err := r.st.SaveCampaign(t.Context(), c, campaign.StateRunning); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	jobDaCampanha(t, r.st, 1, 0, "EQ2001", jobs.StateExpired, "")
+	jobDaCampanha(t, r.st, 1, 0, "EQ2002", jobs.StateRejected, "assinatura")
+	cs := r.toca(t, "k:1")
+	if s := tgTexto(cs); !strings.Contains(s, "Retomar aceita as falhas e segue. Reenviar tenta de novo antes de seguir.") || tgBotao(cs, "1 que recusou") == "" {
+		t.Fatalf("pausada com falhas:\n%s", s)
+	}
+	if s := tgTexto(r.confirma(t, tgBotao(cs, "1 que falhou"))); !strings.Contains(s, "Reenvio pedido por thyago: sai no próximo minuto") {
+		t.Fatalf("reenviar:\n%s", s)
+	}
+	if x, _, _ := r.st.Campaign(t.Context(), 1); x.State != campaign.StateRunning || !strings.Contains(x.Detail, "(expirado)") {
+		t.Errorf("reenvio: %+v", x)
+	}
+	jobDaCampanha(t, r.st, 1, 0, "EQ2001", jobs.StatePending, "")
+	if s := tgTexto(r.confirma(t, tgBotao(r.toca(t, "k:1"), "Cancelar"))); !strings.Contains(s, "✅ Cancelada por thyago: 1 job cancelado") {
+		t.Errorf("cancelar:\n%s", s)
+	}
+	cs = r.toca(t, "k:1")
+	if tgBotao(cs, "Pausar") != "" || tgBotao(cs, "Cancelar") != "" || tgBotao(cs, "Atualizar") != "" {
+		t.Errorf("cancelada, com botão: %s", tgTexto(cs))
+	}
+	if s := tgTexto(r.confirma(t, tgBotao(cs, "Arquivar"))); !strings.Contains(s, "Arquivada, por thyago") {
+		t.Errorf("arquivar:\n%s", s)
+	}
+	if s := tgTexto(r.diz(t, "/campanhas")); strings.Contains(s, "nº 1") {
+		t.Errorf("arquivada na lista:\n%s", s)
+	}
+	if cs := r.diz(t, "/campanhas 1"); !strings.Contains(tgTexto(cs), "arquivada") || tgBotao(cs, "Desarquivar") == "" {
+		t.Errorf("arquivada, pelo número:\n%s", tgTexto(cs))
+	}
+	for _, a := range []string{"campanha.reenviar", "campanha.alterar", "campanha.arquivar"} {
+		if ev, _ := r.st.AuditEvents(t.Context(), store.AuditFilter{Action: a}); len(ev) != 1 || ev[0].Remote != "telegram" || !strings.HasSuffix(ev[0].Detail, "via Telegram") {
+			t.Errorf("%s: %+v", a, ev)
+		}
+	}
+}
+
+// O atendimento acompanha, e não comanda: os botões não aparecem, e o do administrador é recusado no toque e na confirmação.
+func TestTelegramCampanhasNoAtendimento(t *testing.T) {
+	par := &parametrosVivos{parametrosFixos: parametrosFixos{}}
+	par.muda(api.TelegramSupportKey, "1")
+	r := novoRobo(t, api.WithSettings(par))
+	parquePorPredio(t, r.st)
+	if l := local(pagina(r.h, "POST", "/painel/campanhas/nova", sessaoAdmin, confirmado(t, r.h, formCampanha()))); l != "/painel/campanhas/1?criada=1" {
+		t.Fatal(l)
+	}
+	pausa := tgBotao(r.toca(t, "k:1"), "Pausar")
+	if err := r.st.SetTelegramRole(t.Context(), panel.SourceAD, "thyago", panel.RoleSupport); err != nil {
+		t.Fatal(err)
+	}
+	cs := r.diz(t, "/campanhas 1")
+	if s := tgTexto(cs); !strings.Contains(s, "Andamento") || tgBotao(cs, "Atualizar") == "" {
+		t.Errorf("o atendimento não acompanha:\n%s", s)
+	}
+	if tgBotao(cs, "Pausar") != "" || tgBotao(cs, "Cancelar") != "" {
+		t.Error("botão do administrador na conversa do atendimento")
+	}
+	// Ao atualizar a mensagem no lugar, os botões também não voltam.
+	if x := r.toca(t, "u:1"); tgBotao(x, "Pausar") != "" || !tgTem(x, "editMessageText") {
+		t.Errorf("ao atualizar: %v", tgBotoes(x))
+	}
+	for _, op := range []string{"a:", "c:", "m:"} {
+		if s := tgTexto(r.toca(t, op+pausa[2:])); !strings.Contains(s, "Só um administrador") {
+			t.Errorf("%s:\n%s", op, s)
+		}
+	}
+	if x, _, _ := r.st.Campaign(t.Context(), 1); x.State != campaign.StateRunning {
+		t.Errorf("mudou: %+v", x)
+	}
+	if err := r.st.SetTelegramRole(t.Context(), panel.SourceAD, "thyago", panel.RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range [][]tgChamada{r.diz(t, "/campanhas"), r.toca(t, "k:1"), r.toca(t, "u:1")} {
+		if s := tgTexto(x); strings.Contains(s, "Andamento") || strings.Contains(s, "nº 1") {
+			t.Errorf("quem não usa o robô leu:\n%s", s)
+		}
 	}
 }
