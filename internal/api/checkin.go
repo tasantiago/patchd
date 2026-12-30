@@ -90,7 +90,8 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.Bait = a.baitPolicy(req.Capabilities) // docs/isca.md
 	resp.PenDrives = a.penDrivesOn()           // docs/pen-drives.md
 	resp.NoRecovery = a.noRecovery()           // docs/recuperacao.md
-	resp.NeighborDetail = resp.Neighbors       // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
+	resp.Talk = a.talkCall(r.Context(), id, req.Capabilities)
+	resp.NeighborDetail = resp.Neighbors // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		a.deliverApproved(r, id, len(req.Unblocked) > 0) // o que foi aprovado vai nesta resposta
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.

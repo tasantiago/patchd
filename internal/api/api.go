@@ -475,6 +475,14 @@ type Store interface {
 	// As vezes em que o agente parou, e como voltou (docs/recuperacao.md, migração 0173).
 	SaveRecoveries(ctx context.Context, machineID string, l []protocol.RecoveryIncident, now time.Time) error
 	Recoveries(ctx context.Context, f store.RecoveryFilter) ([]store.Recovery, error)
+	// A conversa com quem está no computador (docs/conversa.md, migração 0174).
+	OpenTalk(ctx context.Context, t store.Talk, text string) (id int64, ok bool, err error)
+	Talks(ctx context.Context, f store.TalkFilter) ([]store.Talk, error)
+	Talk(ctx context.Context, id int64) (store.Talk, []protocol.TalkLine, bool, error)
+	SayTalk(ctx context.Context, id int64, l protocol.TalkLine) (bool, error)
+	MeetTalk(ctx context.Context, id int64, machineID, account, name string, shown, busy bool, now time.Time) (bool, error)
+	CloseTalk(ctx context.Context, id int64, by, outcome string, now time.Time) (bool, error)
+	CloseIdleTalks(ctx context.Context, now time.Time) error
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
@@ -769,6 +777,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /api/v1/provision/stage", a.provisionStage) // o pen drive de uma ficha, com o token dela (docs/provisionamento.md)
 	mux.Handle("POST /api/v1/agent/checkin", a.machineAuth(a.checkin))
 	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait))           // canal em tempo real (credencial em cache, credcache.go)
+	mux.Handle("POST "+protocol.TalkPath, a.machineAuthCached(a.talkAgent))                // a conversa com a pessoa (docs/conversa.md)
 	mux.Handle("POST "+protocol.ScreenPath+"{sessao}", a.machineAuthCached(a.screenAgent)) // Tela remota (docs/tela-remota.md): quadros e entradas
 	mux.Handle("POST /api/v1/agent/standardization", a.machineAuth(a.standardizationUser))
 	mux.Handle("POST /api/v1/agent/standardization/report", a.machineAuth(a.standardizationReport))

@@ -21,7 +21,7 @@ import (
 //   - relatório (inventário e busca): 10 de uma vez, depois 1 a cada 3 minutos (20 por hora), mais os que os pedidos da TI provocam (owe);
 //   - o resto (check-in, jobs, downloads, autoatendimento): 60 de uma vez, depois 1 a cada
 //     5 segundos (720 por hora);
-//   - o canal em tempo real e a Tela remota aberta, cada um com o seu.
+//   - o canal em tempo real, a conversa com a pessoa e a Tela remota aberta, cada um com o seu.
 //
 // Acima disso, 429 com Retry-After. O agente trata o 429 como erro passageiro e tenta de novo
 // mais tarde (Aula 4.x). O limite é da memória do processo: com dois servidores, cada um
@@ -42,6 +42,8 @@ var (
 	// A Tela remota (docs/tela-remota.md): até uns 4 quadros por segundo, mais as respostas aos cliques. Só com uma sessão aberta daquela
 	// máquina, que é um administrador quem abre; sem ela, vale o limite geral.
 	limitScreen = limitClass{"tela", 60, 100 * time.Millisecond}
+	// A conversa com a pessoa (docs/conversa.md): a página aberta pergunta a cada 2 s. À parte, para não gastar as fichas do check-in.
+	limitTalk = limitClass{"conversa", 60, time.Second}
 )
 
 // agentLimiter: um balde de fichas por máquina e classe.
@@ -129,6 +131,8 @@ func (l *agentLimiter) sweep(now time.Time) {
 			c = limitChannel
 		case strings.HasPrefix(k, limitScreen.name+"|"):
 			c = limitScreen
+		case strings.HasPrefix(k, limitTalk.name+"|"):
+			c = limitTalk
 		}
 		if b.refill(c, now); b.tokens >= c.burst {
 			delete(l.buckets, k)
@@ -157,6 +161,9 @@ func (l *agentLimiter) warn(machine string, now time.Time) bool {
 func limitFor(r *http.Request) limitClass {
 	if r.URL.Path == protocol.ChannelPath {
 		return limitChannel
+	}
+	if r.URL.Path == protocol.TalkPath {
+		return limitTalk
 	}
 	if r.Method == http.MethodPost && (r.URL.Path == "/api/v1/agent/inventory" || r.URL.Path == "/api/v1/agent/scan") {
 		return limitReports

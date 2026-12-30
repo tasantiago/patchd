@@ -31,7 +31,7 @@ type PruneResult struct {
 	Scans       int64
 	Jobs        int64
 	Campaigns   int64
-	Help        int64 // pedidos de ajuda encerrados, anotações apagadas da tela, avisos vencidos, quem usou cada computador há mais de PeopleRetention e quem desistiu de se registrar há mais de RefusedRetention
+	Help        int64 // pedidos de ajuda encerrados, anotações apagadas da tela, avisos vencidos, quem usou cada computador há mais de PeopleRetention quem desistiu de se registrar há mais de RefusedRetention e as conversas há mais de TalkRetention
 	Photos      int64 // fotos da tela de pedidos encerrados há mais de PhotoRetention
 	Audit       int64 // eventos da trilha de auditoria (Aula 18.1)
 }
@@ -91,6 +91,11 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 		return res, err
 	}
 	people += recoveries
+	var talks int64
+	if err := exec(&talks, "conversas", `DELETE FROM talks WHERE last_at < $1`, now.Add(-TalkRetention)); err != nil {
+		return res, err
+	}
+	people += talks
 	if r.Jobs > 0 {
 		jobs := now.Add(-r.Jobs)
 		// Só encerrados; os de campanha, só quando a campanha também acabou.

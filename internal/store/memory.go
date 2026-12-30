@@ -41,7 +41,9 @@ type Memory struct {
 	diskKeys          []DiskKey              // as chaves do FileVault (diskkey.go); ID = posição + 1
 	baits             []BaitHit              // as iscas mexidas (baits.go)
 	recoveries        []Recovery             // as vezes em que o agente parou (recoveries.go)
-	usb               []USBDevice            // os pen drives vistos (usb.go)
+	talks             []*memTalk             // as conversas com quem está no computador (talks.go)
+	talkSeq, lineSeq  int64
+	usb               []USBDevice // os pen drives vistos (usb.go)
 	experience        map[string]MachineExperience
 	onsets            map[string][]CrashOnset
 	tempAdmins        []TempAdmin

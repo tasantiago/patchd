@@ -80,6 +80,9 @@ func (a *api) waitedFor(ctx context.Context, id string) bool {
 	}) {
 		return true
 	}
+	if _, ok, err := a.machineTalk(ctx, id); err == nil && ok { // um técnico chamou enquanto ela estava desligada
+		return true
+	}
 	ws, err := a.store.ReturnWatches(ctx)
 	if err != nil {
 		a.logger.Warn("canal: ler quem espera a máquina", "machine_id", id, "error", err)

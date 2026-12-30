@@ -264,6 +264,8 @@ type CheckinResponse struct {
 	PenDrives bool `json:"pen_drives,omitempty"`
 	// NoRecovery (docs/recuperacao.md): quem vigia o agente sai do computador, por decisão do servidor. Ausente: fica. O agente anterior ignora o campo.
 	NoRecovery bool `json:"no_recovery,omitempty"`
+	// Talk (docs/conversa.md): um técnico quer conversar com quem está no computador. Só vai a quem anuncia CapabilityTalk. Ausente: não há conversa.
+	Talk *TalkCall `json:"talk,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

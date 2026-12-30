@@ -143,6 +143,7 @@ var constantes = map[string]string{
 	"WinCachePath":           protocol.WinCachePath,
 	"ShieldPath":             protocol.ShieldPath,
 	"ScreenPath":             protocol.ScreenPath,
+	"TalkPath":               protocol.TalkPath,
 	"DiskKeyPath":            protocol.DiskKeyPath,
 	"RecoveryPath":           protocol.RecoveryPath,
 }
