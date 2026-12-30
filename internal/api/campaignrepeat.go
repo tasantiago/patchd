@@ -228,7 +228,7 @@ func (a *api) runRepeat(ctx context.Context, o *deployOverview, r campaign.Repea
 		return skip(problem)
 	}
 	c := last.Again()
-	c.Scope, c.CreatedBy = &sc, "repetição · "+r.SetBy
+	c.Scope, c.CreatedBy = &sc, repeatBy+r.SetBy
 	if err := c.Validate(); err != nil {
 		return skip("os dados da campanha não valem mais: " + err.Error())
 	}
@@ -411,6 +411,12 @@ func (a *api) setRepeat(ctx context.Context, who actor, rep campaign.Repeat, ori
 	who.audit("campanha.repetir", fmt.Sprintf("campanha %d", id), what+" · próxima: "+a.stamp(rep.NextAt))
 	return nil
 }
+
+// repeatBy começa o "criada por" da execução que nasceu sozinha; depois dele vem quem ligou a repetição.
+const repeatBy = "repetição · "
+
+// campaignOwner: a conta de quem criou a campanha, ou de quem ligou a repetição que a criou.
+func campaignOwner(c campaign.Campaign) string { return strings.TrimPrefix(c.CreatedBy, repeatBy) }
 
 // stopRepeat desliga a repetição do conjunto de c. false: ele já não repetia.
 func (a *api) stopRepeat(ctx context.Context, who actor, c campaign.Campaign) (bool, error) {

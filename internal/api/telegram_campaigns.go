@@ -42,6 +42,9 @@ func tgCampOpen(text string, id int64) telegram.Button {
 	return telegram.Button{Text: telegram.ClipTo(text, 60), Data: "k:" + strconv.FormatInt(id, 10)}
 }
 
+// TelegramCampaignButton abre a campanha no robô, na conversa de quem tocar: vai no aviso do canal (cmd/server).
+func TelegramCampaignButton(id int64) telegram.Button { return tgCampOpen("📋 Ver a campanha", id) }
+
 func tgCampIcon(c campaign.Campaign) telegram.HTML {
 	switch {
 	case campaign.IsStored(c.State, c.Detail):

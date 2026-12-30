@@ -23,3 +23,10 @@ func ReserveHash(s string) string { h, _ := reserveHash(s); return h }
 
 // WithClock troca o relógio do servidor, para os testes de fora do pacote.
 func WithClock(now func() time.Time) Option { return func(a *api) { a.now = now } }
+
+// SetTelegramCampaignsEvery: o mesmo, para o aviso a quem criou a campanha.
+func SetTelegramCampaignsEvery(d time.Duration) (restore func()) {
+	old := tgCampEvery
+	tgCampEvery = d
+	return func() { tgCampEvery = old }
+}

@@ -11,7 +11,8 @@ import (
 type Card struct {
 	Icon, Title, Summary, Hint, Path string
 	Lines                            []Line
-	More                             int // ocorrências além do limite do coletor
+	More                             int   // ocorrências além do limite do coletor
+	Campaign                         int64 // a campanha do aviso: o canal põe o botão que a abre no robô
 }
 
 // Line agrupa os dados de uma ocorrência. At é formatado no fuso do canal.

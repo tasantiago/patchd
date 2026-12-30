@@ -146,18 +146,22 @@ func (s channelSender) SendUrgent(ctx context.Context, subject, body string) err
 }
 
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
-	return s.sendText(ctx, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", strings.TrimPrefix(subject, "patchd: "), body))
+	return s.sendText(ctx, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", strings.TrimPrefix(subject, "patchd: "), body), nil)
 }
 
 func (s channelSender) SendCard(ctx context.Context, card alerts.Card, publicURL string, urgent bool) error {
 	if urgent {
 		s.hush = false
 	}
-	return s.sendText(ctx, formatAlert(card, publicURL, s.loc))
+	var kb telegram.Keyboard
+	if card.Campaign > 0 {
+		kb = telegram.Keyboard{{api.TelegramCampaignButton(card.Campaign)}}
+	}
+	return s.sendText(ctx, formatAlert(card, publicURL, s.loc), kb)
 }
 
-func (s channelSender) sendText(ctx context.Context, text telegram.HTML) error {
-	_, err := s.c.SendMessageQuiet(ctx, s.chat, text, nil, s.hush)
+func (s channelSender) sendText(ctx context.Context, text telegram.HTML, kb telegram.Keyboard) error {
+	_, err := s.c.SendMessageQuiet(ctx, s.chat, text, kb, s.hush)
 	if s.note != nil && ctx.Err() == nil {
 		s.note(err, time.Now())
 	}

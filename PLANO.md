@@ -801,7 +801,7 @@ Pedido: *"Possibilidade de criar e gerenciar campanhas pelo bot do telegram"*.
 - [x] TGC4 Criar pelo robô: o que levar, onde, piloto, quando, nome e a conferência
 - [x] TGC5 As opções (reenvio, fechar programa, ligar pela rede, segurar a entrega automática) e a repetição
 - [x] TGC6 Executar de novo, e as campanhas que repetem: ver e parar
-- [ ] TGC7 Os avisos: o botão no aviso do canal, e no privado de quem criou quando ela pausa ou termina
+- [x] TGC7 Os avisos: o botão no aviso do canal, e no privado de quem criou quando ela pausa ou termina
 - [ ] TGC99 Caça a bugs, testes que faltam, documentos e relatório
 
 ## Fase 32: conversar com a pessoa antes do acesso remoto (pedido de 30/12/2026, depois da Fase 31)

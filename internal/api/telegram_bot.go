@@ -205,7 +205,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 		return nil
 	}
 	var offset int64
-	var lastAlert, lastResults, lastWeekly time.Time
+	var lastAlert, lastResults, lastWeekly, lastCamps time.Time
 	connected, menuLen := false, 0
 	// O resultado de um job pedido pelo robô sai assim que o agente responde (a saída do
 	// terminal, a permissão): o servidor acorda esta passada (tgKickResults).
@@ -246,6 +246,12 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			lastWeekly = a.now()
 			if err := a.tgWeekly(ctx, c, chat); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: o relatório da semana não saiu; tento de novo na próxima passada", "error", err)
+			}
+		}
+		if a.now().Sub(lastCamps) >= tgCampEvery {
+			lastCamps = a.now()
+			if err := a.tgCampNews(ctx, c); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: o aviso a quem criou a campanha não saiu; tento de novo na próxima passada", "error", err)
 			}
 		}
 		ups, err := c.GetUpdates(ctx, offset, tgPoll)
@@ -691,7 +697,11 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		}
 		a.tgDraftTap(ctx, c, l, q.From.ID, tok, answer)
 	case "k", "u":
-		answer("")
+		if private {
+			answer("")
+		} else {
+			answer("Mandei na sua conversa com o robô.")
+		}
 		var msg int64
 		if op == "u" && private {
 			msg = q.Message.MessageID

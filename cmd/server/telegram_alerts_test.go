@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -148,5 +149,29 @@ func TestTelegramAlertaLongo(t *testing.T) {
 	c.Path = "//outro.example"
 	if strings.Contains(string(formatAlert(c, base, nil)), "<a href") {
 		t.Fatal("aceitou destino fora do painel")
+	}
+}
+
+// O aviso de campanha leva o botão que a abre no robô; os outros, nenhum.
+func TestTelegramAvisoDeCampanhaTemBotao(t *testing.T) {
+	corpo := make(chan string, 2)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		corpo <- string(b)
+		fmt.Fprint(w, `{"ok":true,"result":{"message_id":1}}`)
+	}))
+	defer srv.Close()
+	c, err := telegram.New("123456789:"+strings.Repeat("R", 35), telegram.Options{HTTP: srv.Client(), BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := channelSender{c: c, chat: "@canal_exemplo", loc: time.UTC}
+	for id, quer := range map[int64]bool{0: false, 12: true} {
+		if err := s.SendCard(t.Context(), alerts.Card{Title: "Teste", Icon: "🔔", Campaign: id}, "", true); err != nil {
+			t.Fatal(err)
+		}
+		if b := <-corpo; strings.Contains(b, `"callback_data":"k:12"`) != quer {
+			t.Errorf("campanha %d: %s", id, b)
+		}
 	}
 }

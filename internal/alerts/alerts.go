@@ -523,15 +523,15 @@ func (w *Watcher) campaigns(ctx context.Context, now time.Time) ([]message, erro
 	for _, i := range idx {
 		c := cs[i]
 		card := Card{
-			Icon: "⏸️", Title: "Campanha pausada automaticamente", Path: fmt.Sprintf("/painel/campanhas/%d", c.ID),
+			Icon: "⏸️", Title: "Campanha pausada automaticamente", Path: fmt.Sprintf("/painel/campanhas/%d", c.ID), Campaign: c.ID,
 			Lines: []Line{
 				{Icon: "📋", Label: c.Name, Code: fmt.Sprintf("#%d", c.ID), Text: c.Target(), At: c.UpdatedAt},
 				{Icon: "⚠️", Label: "Motivo", Detail: shortDetail(c.Detail)},
 				{Icon: "👤", Label: "Criada por", Text: cmp.Or(c.CreatedBy, "alguém da TI"), At: c.CreatedAt},
 			},
-			Hint: "Corrija a causa da pausa e retome a campanha para liberar os próximos anéis.",
+			Hint: "Corrija a causa da pausa e retome a campanha para liberar as próximas etapas.",
 		}
-		body := fmt.Sprintf("A campanha nº %d (%s, %s) parou sozinha em %s:\n\n%s\n\nQuem criou: %s, em %s.\n\nOs anéis seguintes só são liberados depois de resolver e retomar (painel ou patchd-server campaign resume).",
+		body := fmt.Sprintf("A campanha nº %d (%s, %s) parou sozinha em %s:\n\n%s\n\nQuem criou: %s, em %s.\n\nAs etapas seguintes só são liberadas depois de resolver e retomar (painel ou patchd-server campaign resume).",
 			c.ID, c.Name, c.Target(), stamp(c.UpdatedAt), shortDetail(c.Detail), cmp.Or(c.CreatedBy, "alguém da TI"), stamp(c.CreatedAt)) + w.link(card.Path)
 		out = append(out, message{kind: KindCampaigns, card: card, subject: "Campanha pausada: " + c.Name, body: body, keys: []string{keys[i]}})
 	}
