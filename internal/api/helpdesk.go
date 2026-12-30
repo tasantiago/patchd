@@ -724,13 +724,23 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 			out = append(out, helpFact{l, v})
 		}
 	}
+	// O que não deu para ler é dito: num texto que vai para o chamado, a linha que falta parece "não há nada".
+	var missing []string
+	read := func(what string, err error) bool {
+		if err != nil {
+			missing = append(missing, what)
+			a.logger.Warn("dados do computador para o atendimento: não deu para ler", "o_que", what, "machine_id", t.MachineID, "error", err)
+		}
+		return err == nil
+	}
 	_, state := a.presence(e)
 	add("Situação", state)
-	if tried, err := a.selfFixTriedText(ctx, t); err == nil {
+	if tried, err := a.selfFixTriedText(ctx, t); read("o que a pessoa já tentou", err) {
 		add("A pessoa já tentou", tried)
 	}
-	if l, err := a.store.MachinesOfAccount(ctx, t.Account); err == nil && strings.Contains(t.Account, `\`) {
-		if m, ok := selfservice.Previous(l, t.MachineID, a.now().UTC()); ok { // é novo para a pessoa
+	if strings.Contains(t.Account, `\`) {
+		l, err := a.store.MachinesOfAccount(ctx, t.Account)
+		if m, ok := selfservice.Previous(l, t.MachineID, a.now().UTC()); read("o computador anterior", err) && ok { // é novo para a pessoa
 			name := short(m.MachineID)
 			if inv, ok, err := a.store.LatestInventory(ctx, m.MachineID); err == nil && ok {
 				name = cmp.Or(inv.OS.Hostname, name)
@@ -742,7 +752,7 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 	add("IP", e.IP)
 	add("Local", e.localText())
 	if t.Category == "impressora" {
-		if near, err := a.ticketPrinters(ctx, t.MachineID); err == nil {
+		if near, err := a.ticketPrinters(ctx, t.MachineID); read("as impressoras de perto", err) {
 			add("Impressoras de perto", near)
 		}
 	}
@@ -752,22 +762,22 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 	}
 	add("Conectado agora", strings.Join(us, ", "))
 	add("Modelo", texto.Model(e.Manufacturer, e.Model))
-	if h, ok, err := a.store.HostState(ctx, t.MachineID); err == nil && ok && h.State != nil {
+	if h, ok, err := a.store.HostState(ctx, t.MachineID); read("o espaço em disco", err) && ok && h.State != nil {
 		for _, d := range h.State.Disks {
 			if d.TotalBytes > 0 && float64(d.FreeBytes) < 0.1*float64(d.TotalBytes) {
 				add("Disco quase cheio", fmt.Sprintf("%s com %s livres", d.Mount, bytesLabel(d.FreeBytes)))
 			}
 		}
 	}
-	if s, ok, err := a.store.LatestScan(ctx, t.MachineID); err == nil && ok && s.Reboot != nil && s.Reboot.LastBoot != nil {
+	if s, ok, err := a.store.LatestScan(ctx, t.MachineID); read("o último início", err) && ok && s.Reboot != nil && s.Reboot.LastBoot != nil {
 		add("Último início", a.stamp(*s.Reboot.LastBoot))
 	}
 	if a.compliance != nil {
-		if d, ok, err := a.compliance.Detail(ctx, t.MachineID); err == nil && ok {
+		if d, ok, err := a.compliance.Detail(ctx, t.MachineID); read("as atualizações", err) && ok {
 			add("Atualizações", complianceWord(d.State))
 		}
 	}
-	if l, err := a.machineForbidden(ctx, t.MachineID); err == nil {
+	if l, err := a.machineForbidden(ctx, t.MachineID); read("os programas não autorizados", err) {
 		var n []string
 		for _, f := range l {
 			if !f.Allowed {
@@ -776,6 +786,7 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 		}
 		add("Não autorizado", strings.Join(n, ", "))
 	}
+	add("Não deu para ler agora", strings.Join(missing, ", "))
 	return out
 }
 

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -110,5 +111,10 @@ func TestRelatorioDoMesSoContaOsAvaliados(t *testing.T) {
 	h, _, _ := ambientePaginas(t)
 	if b := pagina(h, "GET", "/painel/mes", sessaoTeste, nil).Body.String(); !strings.Contains(b, "1 com as correções em dia, de 2 avaliados (50%).") {
 		t.Errorf("em dia:\n%s", b[strings.Index(b, "Hoje,"):])
+	}
+	// Sem conseguir ler, o papel diz que falta, em vez de sair sem a frase.
+	h, _, _ = ambientePaginas(t, api.WithCompliance(&complianceFalso{err: errors.New("o banco caiu")}))
+	if b := pagina(h, "GET", "/painel/mes", sessaoTeste, nil).Body.String(); !strings.Contains(b, "correções em dia: não deu para ler agora") {
+		t.Error("não diz que faltou a conformidade")
 	}
 }

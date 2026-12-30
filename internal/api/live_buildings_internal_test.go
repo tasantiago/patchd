@@ -26,7 +26,7 @@ func TestGradeDosPredios(t *testing.T) {
 	if g.Href != "/painel/inventario?predio=PREDIO+TESTE+00" || g.Online.Href != g.Href || g.Comp.Href != g.Href {
 		t.Errorf("links: %q %q %q", g.Href, g.Online.Href, g.Comp.Href)
 	}
-	if v, _ := liveBuildingViews(bs[:1], false); v[0].Comp.Class != "g-vazio" {
+	if v, _ := liveBuildingViews(bs[:1], false); v[0].Comp.Class != "g-vazio" || v[0].Comp.Sub != "não veio nesta leitura" {
 		t.Errorf("sem conformidade: %q", v[0].Comp.Class)
 	}
 	if v, more := liveBuildingViews(nil, true); v != nil || more != 0 {

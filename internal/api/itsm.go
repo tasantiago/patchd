@@ -217,6 +217,7 @@ func (a *api) ticketSummary(ctx context.Context, id, account string) (text strin
 	line("Número de série", e.Serial)
 	if down, err := a.systemsDown(ctx); err != nil { // o resumo do computador vale sem isto
 		a.logger.Warn("resumo para o chamado: não deu para ler os sistemas", "error", err)
+		line("Sistemas fora do ar agora", "não deu para conferir")
 	} else if len(down) > 0 {
 		line("Sistemas fora do ar agora", systemNames(down))
 	}

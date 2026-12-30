@@ -296,3 +296,39 @@ func TestNaoAutorizadoDepoisDaFalha(t *testing.T) {
 		t.Error("o programa ficou sem ser visto")
 	}
 }
+
+// O resumo que se cola no chamado diz o que não deu para ler: a linha que falta pareceria "não há nada" (nenhum programa não autorizado, disco com
+// folga, nenhum sistema fora do ar).
+func TestResumoDizOQueNaoLeu(t *testing.T) {
+	st, ctx, agora := postgresDeTeste(t), context.Background(), time.Now().UTC()
+	if err := st.CreatePanelSession(ctx, identity.Hash(sessaoAdmin), panel.Session{Username: "u-admin", Role: panel.RoleAdmin, Source: panel.SourceLocal,
+		CreatedAt: agora, ExpiresAt: agora.Add(time.Hour), LastSeenAt: agora}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveInventory(ctx, maqWin, protocol.InventoryReport{SchemaVersion: 1, Hash: "x", CollectedAt: agora, OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: "PC900001"}}); err != nil {
+		t.Fatal(err)
+	}
+	h := api.New(st, slog.New(slog.DiscardHandler), api.WithCompliance(&complianceFalso{}))
+	novo := func() *http.Request {
+		req := httptest.NewRequest("GET", "http://patchd.exemplo/painel/maquinas/"+maqWin+"/resumo", nil)
+		req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
+		return req
+	}
+	w := httptest.NewRecorder()
+	if h.ServeHTTP(w, novo()); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "deu para") {
+		t.Fatal(w.Code, w.Body)
+	}
+	disse := 0
+	comFalhas(func() http.Handler { return h }, novo, func(w *httptest.ResponseRecorder, sql string) {
+		switch b := w.Body.String(); {
+		case w.Code >= 500:
+		case strings.Contains(b, "Não deu para ler agora: ") || strings.Contains(b, "fora do ar agora: não deu para conferir"):
+			disse++
+		default:
+			t.Errorf("não diz o que faltou quando falha %.120s", sql)
+		}
+	})
+	if disse < 5 {
+		t.Errorf("só %d falhas ditas", disse)
+	}
+}

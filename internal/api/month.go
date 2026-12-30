@@ -320,7 +320,11 @@ func (a *api) monthToday(ctx context.Context, v *monthView, cur monthNumbers, to
 	say := func(format string, args ...any) { v.Today = append(v.Today, fmt.Sprintf(format, args...)) }
 	say("%s no patchd.", count(total, "computador", "computadores"))
 	if a.compliance != nil {
-		if f, err := a.compliance.Fleet(ctx); err == nil && len(f.Machines) > 0 { // sem catálogo, o resto vale
+		f, err := a.compliance.Fleet(ctx)
+		if err != nil { // o resto vale, e a página diz o que falta
+			a.logger.Warn("relatório do mês: não deu para ler a conformidade", "error", err)
+			say("Quantos estão com as correções em dia: não deu para ler agora.")
+		} else if len(f.Machines) > 0 { // sem catálogo, o resto vale
 			// Só entre os avaliados: quem não tem avaliação não está em dia nem atrasado.
 			ok := f.Counts[string(compliance.StateOK)]
 			if known := len(f.Machines) - f.Counts[string(compliance.StateUnknown)] - f.Counts[string(compliance.StateStale)]; known > 0 {

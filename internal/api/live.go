@@ -247,9 +247,13 @@ func liveBuildingViews(bs []liveBuilding, compKnown bool) ([]liveBuildingView, i
 		href := "/painel/inventario?" + url.Values{"predio": {b.Name}}.Encode()
 		on := livePct(b.Online, b.Total)
 		c := livePct(b.CompOK, b.CompN)
+		compared := "não veio nesta leitura"
+		if compKnown {
+			compared = fmt.Sprintf("%d de %d avaliados", b.CompOK, b.CompN)
+		}
 		v := liveBuildingView{Name: b.Name, Href: href,
 			Online: newGauge("Online agora", on, b.Total > 0, pctLabel(on), fmt.Sprintf("%d de %d", b.Online, b.Total), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
-			Comp:   newGauge("Em dia", c, compKnown && b.CompN > 0, pctLabel(c), fmt.Sprintf("%d de %d avaliados", b.CompOK, b.CompN), gaugeBands{Ok: 90, Warn: 70, HigherBetter: true})}
+			Comp:   newGauge("Em dia", c, compKnown && b.CompN > 0, pctLabel(c), compared, gaugeBands{Ok: 90, Warn: 70, HigherBetter: true})}
 		v.Online.Href, v.Comp.Href = href, href
 		// O leitor de tela ouve vinte mostradores "Online agora": o nome do prédio vai junto.
 		v.Online.Aria, v.Comp.Aria = b.Name+" · "+v.Online.Aria, b.Name+" · "+v.Comp.Aria
@@ -483,17 +487,23 @@ func liveGauges(d liveData, diskLimit float64) []gauge {
 		}
 	}
 	disk := livePct(critical, withDisk)
+	sub := func(read bool, text string) string { // sem a leitura, "0 de 0" pareceria a resposta
+		if !read {
+			return "não veio nesta leitura"
+		}
+		return text
+	}
 	g := []gauge{
 		newGauge("Online agora", online, d.fleetOK && d.fleet.Total > 0, pctLabel(online),
-			fmt.Sprintf("%d de %d falaram nos últimos %s (o intervalo de check-in)", d.fleet.SeenNow, d.fleet.Total, w), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
+			sub(d.fleetOK, fmt.Sprintf("%d de %d falaram nos últimos %s (o intervalo de check-in)", d.fleet.SeenNow, d.fleet.Total, w)), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
 		newGauge("Em dia", comp, d.compKnown && d.compN > 0, pctLabel(comp),
-			fmt.Sprintf("%d de %d equipamentos avaliados", d.compOK, d.compN), gaugeBands{Ok: 90, Warn: 70, HigherBetter: true}),
+			sub(d.compKnown, fmt.Sprintf("%d de %d equipamentos avaliados", d.compOK, d.compN)), gaugeBands{Ok: 90, Warn: 70, HigherBetter: true}),
 		newGauge("CPU média", cpu, d.perfOK && len(d.latest) > 0, pctLabel(cpu),
-			fmt.Sprintf("de %d máquinas, a medida mais recente de cada (até %s)", len(d.latest), w), gaugeBands{Ok: 60, Warn: 85}),
+			sub(d.perfOK, fmt.Sprintf("de %d máquinas, a medida mais recente de cada (até %s)", len(d.latest), w)), gaugeBands{Ok: 60, Warn: 85}),
 		newGauge("Memória média", mem, d.perfOK && len(d.latest) > 0, pctLabel(mem),
-			fmt.Sprintf("de %d máquinas, a medida mais recente de cada (até %s)", len(d.latest), w), gaugeBands{Ok: 70, Warn: 90}),
+			sub(d.perfOK, fmt.Sprintf("de %d máquinas, a medida mais recente de cada (até %s)", len(d.latest), w)), gaugeBands{Ok: 70, Warn: 90}),
 		newGauge("Disco crítico", disk, d.perfOK && withDisk > 0, strconv.Itoa(critical),
-			fmt.Sprintf("máquinas com um volume abaixo de %s livre, de %d", pctLabel(diskLimit), withDisk), gaugeBands{Ok: 5, Warn: 15}),
+			sub(d.perfOK, fmt.Sprintf("máquinas com um volume abaixo de %s livre, de %d", pctLabel(diskLimit), withDisk)), gaugeBands{Ok: 5, Warn: 15}),
 	}
 	g[0].Href, g[1].Href, g[2].Href, g[3].Href, g[4].Href = "/painel/parque", "/painel/parque?estado=em_dia", "/painel/alertas?medida=cpu",
 		"/painel/alertas?medida=mem", "/painel/alertas?medida=disk"
