@@ -119,7 +119,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"descoberta.credencial", "Credencial de instalação Windows alterada"},
 	{"descoberta.instalar", "Instalação automática do agente Windows"},
 	{"maquina.mesclar", "Registros de equipamento mesclados"},
-	{"script.bundle", "Bundle de script alterado"},
+	{"script.bundle", "Pacote de script alterado"},
 	{"script.executar", "Bundle de script executado"},
 	{"job.criar", "Job criado"},
 	{"correcao.pedir", "Correção rápida pedida"},

@@ -620,9 +620,9 @@ func scriptsFlash(q url.Values, b *pageBase) {
 		}
 		b.Flash = msg
 	case q.Get("erro") == "sem-pasta":
-		b.Error = "Sem PATCHD_CONTENT_DIR: o servidor não tem onde guardar o bundle."
+		b.Error = "Sem PATCHD_CONTENT_DIR: o servidor não tem onde guardar o pacote."
 	case q.Get("erro") == "sem-chave":
-		b.Error = "Sem chave de jobs: o painel mostra os bundles, mas não dispara execução."
+		b.Error = "Sem chave de jobs: o painel mostra os pacotes, mas não dispara execução."
 	case q.Get("erro") == "grande":
 		b.Error = fmt.Sprintf("O ZIP passa de %d MiB.", bundle.MaxZipBytes>>20)
 	case q.Get("erro") == "arquivo":
@@ -630,7 +630,7 @@ func scriptsFlash(q url.Values, b *pageBase) {
 	case q.Get("erro") == "script":
 		b.Error = "Script recusado: " + shortError(q.Get("motivo"), 120)
 	case q.Get("erro") == "nome":
-		b.Error = "Nome do bundle inválido (até 64 caracteres, sem barras nem acentos estranhos)."
+		b.Error = "Nome do pacote inválido (até 64 caracteres, sem barras nem acentos estranhos)."
 	case q.Get("erro") == "texto":
 		b.Error = "Nada foi cadastrado: o formulário tem caracteres inválidos."
 	case q.Get("erro") == "nota":
@@ -640,12 +640,12 @@ func scriptsFlash(q url.Values, b *pageBase) {
 	case q.Get("erro") == "zip":
 		b.Error = "O ZIP foi recusado: " + shortError(q.Get("motivo"), 120)
 	case q.Get("erro") == "entrada":
-		b.Error = "Escolha um ponto de entrada da lista do bundle."
+		b.Error = "Escolha um ponto de entrada da lista do pacote."
 	case q.Get("erro") == "args", q.Get("erro") == "params":
 		b.Error = "Parâmetros recusados: " + shortError(q.Get("motivo"), 120)
 	case q.Get("erro") == "nenhuma":
 		b.Error = "Escolha pelo menos uma máquina."
 	case q.Get("erro") == "sumiu":
-		b.Error = "Esse bundle não existe mais."
+		b.Error = "Esse pacote não existe mais."
 	}
 }

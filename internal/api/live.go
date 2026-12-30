@@ -567,6 +567,11 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 		{Label: "Tela remota", Value: strconv.Itoa(d.screens), Sub: "sessões abertas agora", Href: "/painel/inventario/acesso-remoto", Color: "v-azul"},
 		{Label: "Aguardando a TI", Value: liveCount(d.waiting, d.waitingOK), Sub: "pedidos do autoatendimento", Href: "/painel/autoatendimento#aprovacao", Color: "v-laranja"},
 	}
+	for i := range v.KPIs {
+		if v.KPIs[i].Value == "0" {
+			v.KPIs[i].Color = "" // zero não chama a atenção de ninguém
+		}
+	}
 	loc := a.panelLocation()
 	from := now.Add(-liveSeriesWin(d.window))
 	v.Machines = liveMachinesChart(d.series, d.fleet.Total, from, now, loc)

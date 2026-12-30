@@ -1,16 +1,16 @@
 # Pacotes de scripts
 
 Em **Automação › Scripts**, o administrador pode cadastrar um ZIP com todos os arquivos
-da instalação ou enviar um script avulso. O cadastro guarda **Run**, parâmetros e timeout
+da instalação ou enviar um script avulso. O cadastro guarda o **arquivo que inicia**, os parâmetros e o tempo máximo
 para reutilização. Cadastrar ou salvar a configuração não executa o pacote.
 
 ## Cadastro
 
 - **Nome e descrição:** identificam o pacote.
 - **Arquivo:** ZIP de até 256 MiB, ou script avulso de até 16 MiB.
-- **Run:** caminho relativo do arquivo de entrada dentro do ZIP, por exemplo
+- **Arquivo que inicia:** caminho relativo do arquivo de entrada dentro do ZIP, por exemplo
   `instalar.cmd` ou `scripts/instalar.ps1`. Em script avulso e pacote com uma única entrada,
-  o preenchimento é automático. Um ZIP com várias entradas pode ser guardado sem Run,
+  o preenchimento é automático. Um ZIP com várias entradas pode ser guardado sem ele,
   mas a entrada precisa ser escolhida antes de executar.
 - **Interpretador:** automático pela extensão, ou selecionado para conferir a combinação:
   PowerShell (`.ps1`), Batch (`.bat`/`.cmd`), VBScript (`.vbs`), Bash (`.sh`), ou executável
@@ -18,10 +18,10 @@ para reutilização. Cadastrar ou salvar a configuração não executa o pacote.
   no endpoint; o recurso pode não estar instalado em versões recentes do Windows.
 - **Parâmetros:** opcionais, separados por espaço. Aspas simples ou duplas agrupam valores
   com espaços. As barras invertidas são literais, inclusive no fim de um caminho.
-- **Timeout:** de 0,5 a 60 minutos; padrão de 10 minutos.
+- **Tempo máximo:** de 0,5 a 60 minutos; padrão de 10 minutos.
 
 Exemplo: envie `aplicativo.zip` contendo `instalar.cmd`, `setup.exe` e `config.ini`, escolha
-Run `instalar.cmd`, parâmetros `/quiet MODO=1` e timeout de 60 minutos. O script começa na
+Arquivo que inicia `instalar.cmd`, parâmetros `/quiet MODO=1` e tempo máximo de 60 minutos. O script começa na
 raiz extraída do pacote; caminhos de arquivos auxiliares são relativos a essa raiz,
 inclusive quando o próprio script fica numa subpasta. Scripts devem aguardar o término
 dos instaladores que iniciam.
@@ -45,9 +45,9 @@ o cadastro. Salvar novos padrões não altera jobs que já foram assinados.
 O agente confere a assinatura do job, o tamanho e o SHA-256 do pacote antes de extrair.
 Scripts avulsos são normalizados em ZIP pelo servidor, preservando os bytes do script e o
 mesmo contrato de download dos outros pacotes. O arquivo de entrada precisa pertencer ao
-pacote; o campo Run não aceita um comando de shell nem um caminho absoluto do endpoint.
+pacote; o campo Arquivo que inicia não aceita um comando de shell nem um caminho absoluto do endpoint.
 
-Os scripts usam a conta do serviço do agente, normalmente SYSTEM ou root. O timeout
+Os scripts usam a conta do serviço do agente, normalmente SYSTEM ou root. O tempo máximo
 encerra a árvore controlada: a unidade do `systemd` no Linux ([linux.md](linux.md)), o grupo
 de processos no macOS e Job Object no Windows.
 Isso não é uma sandbox contra um script administrativo malicioso; no macOS, um daemon que
@@ -61,9 +61,9 @@ apropriadas.
 
 No mesmo cartão, **Liberar para o plantão** deixa o plantonista executar o pacote numa
 máquina pelo robô do Telegram (`/maquina`, botão **Executar correção (script)**). O robô
-usa sempre o Run, os parâmetros e o timeout **salvos**: o plantonista não muda nada, só
+usa sempre o arquivo inicial, os parâmetros e o tempo máximo **salvos**: o plantonista não muda nada, só
 escolhe a máquina; cada pedido passa pela confirmação e pelo código do autenticador. Liberar
-exige um Run salvo válido. Mudar a configuração padrão depois vale para os próximos pedidos
+exige um arquivo inicial salvo e válido. Mudar a configuração padrão depois vale para os próximos pedidos
 do robô também. **Tirar do plantão** some com o pacote da lista do robô. Liberar e tirar vão
 para a trilha (`script.plantao`); veja [telegram.md](telegram.md).
 
@@ -77,7 +77,7 @@ Arquivos publicados antes de uma falha de gravação de metadados também podem 
 nessa pasta; o servidor nunca publica um cadastro antes de disponibilizar seu conteúdo.
 
 A migration `0052_scripts_execucao.sql` acrescenta a configuração sem editar migrations
-existentes. Cadastros antigos mantêm o padrão de 600 segundos e permitem escolher o Run
+existentes. Cadastros antigos mantêm o padrão de 600 segundos e permitem escolher o arquivo inicial
 ao executar. Atualize e homologue os agentes **antes** de usar VBScript ou parâmetros com
 espaços/caminhos: agentes antigos podem recusar essas combinações. Scripts que iniciam
 processos em segundo plano precisam ser ajustados para aguardar seu término.
