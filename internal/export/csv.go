@@ -57,6 +57,14 @@ func writeRow(cw *csv.Writer, fields ...string) error {
 	return cw.Write(fields)
 }
 
+// stateColumn: o estado como a coluna sempre o escreveu. A tela passou a dizer "reinício pendente", e a planilha que já filtra por "reboot pendente" continua valendo.
+func stateColumn(state string) string {
+	if s := compliance.State(state); s != compliance.StateReboot {
+		return s.Label()
+	}
+	return "reboot pendente"
+}
+
 // Fleet escreve uma linha por máquina. As datas saem em UTC, no formato que as
 // planilhas reconhecem como data.
 func Fleet(w io.Writer, fleet protocol.ComplianceFleet) error {
@@ -73,7 +81,7 @@ func Fleet(w io.Writer, fleet protocol.ComplianceFleet) error {
 		if m.InventoryCollectedAt != nil {
 			collected = when(*m.InventoryCollectedAt)
 		}
-		if err := writeRow(cw, m.MachineID, m.Hostname, m.OS, compliance.State(m.State).Label(),
+		if err := writeRow(cw, m.MachineID, m.Hostname, m.OS, stateColumn(m.State),
 			fmt.Sprint(m.Pending), m.PendingUnit, fmt.Sprint(m.Exploited), when(m.LastSeenAt), collected,
 			m.Catalog, strings.Join(m.Reasons, "; "), when(m.EvaluatedAt)); err != nil {
 			return err

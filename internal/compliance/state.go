@@ -29,7 +29,7 @@ func (s State) Label() string {
 	case StateMissing:
 		return "faltando"
 	case StateReboot:
-		return "reboot pendente"
+		return "reinício pendente"
 	case StateStale:
 		return "sem dado recente"
 	}
@@ -86,7 +86,7 @@ func Unit(n int, plural string) string {
 //  3. versão sem suporte: faltando, mesmo sem avaliação: é certo que as correções não chegam;
 //  4. sem avaliação: desconhecido;
 //  5. correção pendente: faltando;
-//  6. reinício pendente (pela busca ou pelo kernel): reboot pendente;
+//  6. reinício pendente (pela busca ou pelo kernel): reinício pendente;
 //  7. senão: em dia.
 //
 // Os motivos trazem tudo o que vale saber, inclusive o que não decidiu o estado (um

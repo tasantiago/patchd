@@ -48,12 +48,12 @@ func (f Finding) InferredExploited() bool {
 }
 
 // Kernel descreve o kernel da máquina. Só a versão em execução entra na conformidade: as
-// outras versões instaladas viram reboot pendente (mais novas) ou informação (mais velhas).
+// outras versões instaladas viram reinício pendente (mais novas) ou informação (mais velhas).
 type Kernel struct {
 	Release string   // como o SO informa: 7.0.0-34-generic, 7.2.7-200.fc44.x86_64
 	Source  string   // pacote fonte do kernel em execução; vazio se não identificado
 	Version string   // versão do pacote fonte em execução
-	Newer   []string // versões instaladas mais novas que a em execução: reboot pendente
+	Newer   []string // versões instaladas mais novas que a em execução: reinício pendente
 	Older   []string // versões mais velhas ainda instaladas
 }
 

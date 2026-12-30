@@ -33,7 +33,7 @@ Com -tempos, no fim, quanto cada consulta ao banco levou e quanto foi comparaç�
 -all -csv escreve o parque em CSV na saída padrão (separador ";", UTF-8 com BOM, para o
 Excel e o Google Sheets); com -tempos, os tempos saem na saída de erro.
 
--all: o estado de compliance de cada máquina (RF-23): faltando, reboot pendente, sem dado
+-all: o estado de compliance de cada máquina (RF-23): faltando, reinício pendente, sem dado
 recente (sem contato há mais de 7 dias), desconhecido ou em dia, com os motivos. -resumo
 mostra só as contagens por estado, sem nomes de máquina.
 

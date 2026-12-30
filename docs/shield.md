@@ -9,7 +9,7 @@ máquina em dia: sequência de dias protegidos, XP, níveis, conquistas e missõ
 retrato do parque, de quem é cada pendência (usuário, TI, automação, fator externo) e os rankings
 coletivos por prédio, andar e sala.
 
-**O Shield não muda o compliance.** O estado de compliance (em dia, faltando, reboot pendente…)
+**O Shield não muda o compliance.** O estado de compliance (em dia, faltando, reinício pendente…)
 continua sendo o da auditoria e dos relatórios. O Shield lê as mesmas evidências e calcula outra
 coisa: o quanto da proteção está comprovada.
 

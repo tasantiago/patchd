@@ -56,6 +56,15 @@ func TestFrotaEmCSV(t *testing.T) {
 	}
 }
 
+// O texto do estado no CSV é de quem filtra a planilha: não muda com a tela.
+func TestEstadoNoCSVNaoMuda(t *testing.T) {
+	for _, x := range [][2]string{{"faltando", "faltando"}, {"reboot_pendente", "reboot pendente"}, {"sem_dado_recente", "sem dado recente"}, {"desconhecido", "desconhecido"}, {"em_dia", "em dia"}} {
+		if got := stateColumn(x[0]); got != x[1] {
+			t.Errorf("%s sai como %q, quer %q", x[0], got, x[1])
+		}
+	}
+}
+
 func TestPendenciasEmCSV(t *testing.T) {
 	var b bytes.Buffer
 	d := protocol.ComplianceDetail{ComplianceStatus: protocol.ComplianceStatus{MachineID: "60ef97e4-1", Hostname: "vm"},
