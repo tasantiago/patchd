@@ -121,15 +121,14 @@ func (a *api) recoveryRows(list []store.Recovery, now time.Time) (rows []recover
 }
 
 // recoveryNote: o aviso na página do computador e no robô. Vazio: nada a dizer.
-func (a *api) recoveryNote(ctx context.Context, id string) string {
+func (a *api) recoveryNote(ctx context.Context, id string) (string, error) {
 	now := a.now()
 	list, err := a.store.Recoveries(ctx, store.RecoveryFilter{MachineID: id, Since: now.Add(-alerts.RecoveryWindow)})
 	if err != nil {
-		a.logger.Warn("ler as recuperações do agente", "machine_id", id, "error", err)
-		return ""
+		return "", err
 	}
 	if len(list) == 0 {
-		return ""
+		return "", nil
 	}
 	r := list[0]
 	why := ""
@@ -138,11 +137,11 @@ func (a *api) recoveryNote(ctx context.Context, id string) string {
 	}
 	switch {
 	case alerts.RecoveryStuck(r):
-		return fmt.Sprintf("O agente parou %s: %s%s. A recuperação tentou %d vez(es) e ele não voltou.", ago(now.Sub(r.Since)), recovery.Label(r.Problem), why, r.Tries)
+		return fmt.Sprintf("O agente parou %s: %s%s. A recuperação tentou %d vez(es) e ele não voltou.", ago(now.Sub(r.Since)), recovery.Label(r.Problem), why, r.Tries), nil
 	case len(list) >= alerts.RecoveryOften:
-		return fmt.Sprintf("O agente parou %d vezes em 7 dias, e voltou. A última, %s: %s%s.", len(list), ago(now.Sub(r.Since)), recovery.Label(r.Problem), why)
+		return fmt.Sprintf("O agente parou %d vezes em 7 dias, e voltou. A última, %s: %s%s.", len(list), ago(now.Sub(r.Since)), recovery.Label(r.Problem), why), nil
 	}
-	return ""
+	return "", nil
 }
 
 func (a *api) timelineRecovery(ctx context.Context, id string, since time.Time) ([]timelineItem, error) {

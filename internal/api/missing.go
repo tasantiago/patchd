@@ -562,12 +562,12 @@ const (
 )
 
 // tgMissingLine: a linha do /maquina.
-func (a *api) tgMissingLine(ctx context.Context, id string) telegram.HTML {
+func (a *api) tgMissingLine(ctx context.Context, id string) (telegram.HTML, error) {
 	c, err := a.machineMissing(ctx, id)
 	if err != nil || c == nil {
-		return ""
+		return "", err
 	}
-	return telegram.Fmt("🚨 <b>%s</b>", a.missingBanner(*c).Text)
+	return telegram.Fmt("🚨 <b>%s</b>", a.missingBanner(*c).Text), nil
 }
 
 // tgMissingButton: marcar, ou encerrar o caso aberto.

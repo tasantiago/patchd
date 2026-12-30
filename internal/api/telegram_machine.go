@@ -115,6 +115,15 @@ func machineButton(e equip) string {
 func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	var b strings.Builder
 	add := func(h telegram.HTML) { b.WriteString(string(h) + "\n") }
+	// O que não deu para ler é dito no fim: a linha que some calada parece "está tudo certo".
+	var unread []string
+	read := func(what string, err error) bool {
+		if err != nil {
+			a.logger.Warn("Telegram: detalhe do computador incompleto", "op", what, "error", err, "machine_id", e.ID)
+			unread = append(unread, what)
+		}
+		return err == nil
+	}
 	name := e.Name
 	if name == "" {
 		name = short(e.ID)
@@ -136,13 +145,13 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	default:
 		add("⚪ Último contato: nunca")
 	}
-	if s := a.stalledNote(ctx, e.ID, e.LastSeen); s != "" {
+	if s, err := a.stalledNote(ctx, e.ID, e.LastSeen); read("se o agente parou", err) && s != "" {
 		add(telegram.Fmt("🔌 %s", s))
 	}
-	if l, err := a.sameNameAs(ctx, e.ID); err == nil && len(l) > 0 {
+	if l, err := a.sameNameAs(ctx, e.ID); read("se outro computador tem este nome", err) && len(l) > 0 {
 		add(telegram.Fmt("⚠️ Outro computador também tem este nome: %s, registrado em %s. Confira o serial antes de mandar algo", l[0].Short, l[0].Since))
 	}
-	if s := a.recoveryNote(ctx, e.ID); s != "" {
+	if s, err := a.recoveryNote(ctx, e.ID); read("as recuperações do agente", err) && s != "" {
 		add(telegram.Fmt("🩺 %s", s))
 	}
 	if s := centralNote(e.Central, a.now()); s != "" {
@@ -166,7 +175,7 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 		add(telegram.Fmt("📍 %s", l))
 	}
 	if a.compliance != nil {
-		if d, ok, err := a.compliance.Detail(ctx, e.ID); err == nil && ok {
+		if d, ok, err := a.compliance.Detail(ctx, e.ID); read("a situação das atualizações", err) && ok {
 			icon := map[string]string{"em dia": "✅", "faltando atualizações": "⚠️", "reinício pendente": "🔄", "sem contato recente": "⏸"}[complianceWord(d.State)]
 			if icon == "" {
 				icon = "❔"
@@ -191,19 +200,19 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 			}
 		}
 	}
-	if h := a.tgIsolationLine(ctx, e.ID); h != "" {
+	if h, err := a.tgIsolationLine(ctx, e.ID); read("se está isolado da rede", err) && h != "" {
 		add(h)
 	}
-	if h := a.tgMissingLine(ctx, e.ID); h != "" {
+	if h, err := a.tgMissingLine(ctx, e.ID); read("se está desaparecido", err) && h != "" {
 		add(h)
 	}
-	if h := a.tgProvLine(ctx, e.ID); h != "" {
+	if h, err := a.tgProvLine(ctx, e.ID); read("a ficha do provisionamento", err) && h != "" {
 		add(h)
 	}
-	if h := a.tgPinnedNotes(ctx, e.ID); h != "" {
+	if h, err := a.tgPinnedNotes(ctx, e.ID); read("as anotações", err) && h != "" {
 		add(h)
 	}
-	if l, err := a.machineForbidden(ctx, e.ID); err == nil {
+	if l, err := a.machineForbidden(ctx, e.ID); read("os programas não autorizados", err) {
 		var names []string
 		for _, f := range l {
 			if !f.Allowed {
@@ -213,6 +222,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 		if len(names) > 0 {
 			add(telegram.Fmt("⛔ Não autorizado: %s", telegram.ClipTo(strings.Join(names, ", "), 200)))
 		}
+	}
+	if len(unread) > 0 {
+		add(telegram.Fmt("❔ <b>Não deu para ler agora:</b> %s", strings.Join(unread, "; ")))
 	}
 	if a.publicURL != "" {
 		add("🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+machinePath(e.ID), "Abrir no painel"))

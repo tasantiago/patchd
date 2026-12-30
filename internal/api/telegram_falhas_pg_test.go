@@ -266,3 +266,56 @@ func TestRoboNaoRepeteComOBancoSoLeitura(t *testing.T) {
 		t.Errorf("os pedidos de aviso ficaram no banco: %v %v %v %v", ws, rs, err, err2)
 	}
 }
+
+// O detalhe do computador e o resumo, com cada consulta falhando: ou saem inteiros, ou dizem o que faltou. A linha que some calada
+// parece "está tudo certo", e uma delas é a que pede para conferir o serial porque outro computador tem o mesmo nome.
+func TestRoboDizOQueNaoLeu(t *testing.T) {
+	r, st, falha, _ := novoRoboPG(t, "")
+	ctx := t.Context()
+	agora := time.Now().UTC()
+	const outro = "71ab20c4-0009"
+	_, th := identity.NewSecret(identity.EnrollmentPrefix)
+	_, ch := identity.NewSecret(identity.CredentialPrefix)
+	if _, err := st.CreateEnrollmentToken(ctx, th, "t2", agora.Add(time.Hour), 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Enroll(ctx, th, identity.NewMachine{ID: outro, CredentialHash: ch}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveInventory(ctx, outro, protocol.InventoryReport{SchemaVersion: protocol.InventorySchemaVersion, Hash: "sha256:" + strings.Repeat("1", 64), CollectedAt: agora,
+		OS: protocol.OSInfo{Family: "windows", Hostname: "PC900001"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.AddMachineNote(ctx, store.MachineNote{MachineID: maqWin, Text: "fonte trocada", By: "ana.souza", At: agora}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.SaveIsolation(ctx, store.Isolation{MachineID: maqWin, Reason: "suspeita", RequestedAt: agora, RequestedBy: "ana.souza", JobID: 1, Until: agora.Add(24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for cmd, quer := range map[string][]string{"/maquina 92fc3b93-0003": {"Outro computador também tem este nome", "fonte trocada", "Isolamento da rede", "Situação: faltando"}, "/resumo": {"com pendências"}} {
+		_ = r.diz(t, cmd) // o primeiro contato também grava o menu de comandos
+		inteiro := tgTexto(r.diz(t, cmd))
+		for _, q := range quer {
+			if !strings.Contains(inteiro, q) {
+				t.Fatalf("%s: sem %q\n%s", cmd, q, inteiro)
+			}
+		}
+		for k := 1; k < 80; k++ {
+			falha.arma(k)
+			s := tgTexto(r.diz(t, cmd))
+			sql := falha.desarma()
+			if sql == "" {
+				break
+			}
+			total++
+			if s != inteiro && !strings.Contains(s, "Não deu para") && !strings.Contains(s, "Não consegui") {
+				t.Errorf("%s: incompleto e calado quando falha %.90s\n%s", cmd, sql, s)
+			}
+		}
+	}
+	if total < 30 {
+		t.Errorf("só %d falhas provadas", total)
+	}
+	t.Logf("%d falhas", total)
+}

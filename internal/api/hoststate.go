@@ -86,7 +86,12 @@ const (
 )
 
 func (a *api) hostView(r *http.Request, id string, v *machineView) error {
-	v.Recovery = a.recoveryNote(r.Context(), id) // antes do resto: vale mesmo sem o estado do computador
+	note, err := a.recoveryNote(r.Context(), id) // antes do resto: vale mesmo sem o estado do computador
+	if err != nil {
+		a.logger.Warn("ler as recuperações do agente", "machine_id", id, "error", err)
+		note = "Não deu para conferir agora se o agente parou nos últimos dias."
+	}
+	v.Recovery = note
 	h, found, err := a.store.HostState(r.Context(), id)
 	if err != nil || !found {
 		return err

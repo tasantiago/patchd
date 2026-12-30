@@ -435,12 +435,12 @@ const (
 )
 
 // tgIsolationLine: a linha do /maquina.
-func (a *api) tgIsolationLine(ctx context.Context, id string) telegram.HTML {
+func (a *api) tgIsolationLine(ctx context.Context, id string) (telegram.HTML, error) {
 	text, err := a.isolationBanner(ctx, id)
 	if err != nil || text == "" {
-		return ""
+		return "", err
 	}
-	return telegram.Fmt("🚧 <b>%s</b>", text)
+	return telegram.Fmt("🚧 <b>%s</b>", text), nil
 }
 
 // tgIsolationButton: isolar, ou devolver à rede.

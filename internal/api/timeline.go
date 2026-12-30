@@ -831,10 +831,10 @@ ol.tempo li.erro .hora{color:var(--vermelho);font-weight:600}ol.tempo li.atencao
 const tgMachineNote = "anotar-maquina" // o botão "Anotar" do /maquina
 
 // tgPinnedNotes: as anotações fixadas (ou a mais nova), no detalhe da máquina.
-func (a *api) tgPinnedNotes(ctx context.Context, id string) telegram.HTML {
+func (a *api) tgPinnedNotes(ctx context.Context, id string) (telegram.HTML, error) {
 	l, err := a.store.MachineNotes(ctx, id)
 	if err != nil || len(l) == 0 {
-		return ""
+		return "", err
 	}
 	var h telegram.HTML
 	n := 0
@@ -847,7 +847,7 @@ func (a *api) tgPinnedNotes(ctx context.Context, id string) telegram.HTML {
 			n++
 		}
 	}
-	return h
+	return h, nil
 }
 
 func (a *api) tgNoteExecute(ctx context.Context, l store.TelegramLink, act tgAction) string {

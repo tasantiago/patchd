@@ -191,12 +191,20 @@ type fleetSummary struct {
 	Paused                 int // campanhas paradas, à espera de alguém
 	Patches, TPs, Requests int // esperando aprovação
 	complianceRefreshing   bool
+	Unread                 []string // o que não deu para ler
 }
 
 func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	all, err := a.fleetEquip(ctx)
 	if err != nil {
 		return s, err
+	}
+	read := func(what string, err error) bool {
+		if err != nil {
+			a.logger.Warn("Telegram: resumo incompleto", "op", what, "error", err)
+			s.Unread = append(s.Unread, what)
+		}
+		return err == nil
 	}
 	s.Total = len(all)
 	for _, e := range all {
@@ -205,7 +213,7 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		}
 	}
 	if a.compliance != nil {
-		if f, err := a.compliance.Fleet(ctx); err == nil { // sem catálogo, o resto do resumo vale
+		if f, err := a.compliance.Fleet(ctx); read("a situação das atualizações", err) { // sem catálogo, o resto do resumo vale
 			s.Compliant, s.Compliance, s.complianceRefreshing = true, f.Counts, f.Evaluating > 0 || f.Refreshing > 0
 		}
 	}
@@ -301,10 +309,10 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 			s.Paused++
 		}
 	}
-	if p, err := a.tgPatchesWaiting(ctx); err == nil {
+	if p, err := a.tgPatchesWaiting(ctx); read("as correções à espera de aprovação", err) {
 		s.Patches = len(p)
 	}
-	if t, err := a.tgThirdPartyWaiting(ctx); err == nil {
+	if t, err := a.tgThirdPartyWaiting(ctx); read("os programas à espera de aprovação", err) {
 		s.TPs = len(t)
 	}
 	reqs, err := a.store.SelfServiceRequests(ctx, store.RequestFilter{Waiting: true, Limit: 500})
@@ -420,6 +428,9 @@ func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
 		if s.Requests > 0 {
 			line("•", s.Requests, telegram.Plain(plural(s.Requests, "pedido", "pedidos")))
 		}
+	}
+	if len(s.Unread) > 0 {
+		h += telegram.Fmt("\n\n❔ <b>Não deu para ler agora:</b> %s", strings.Join(s.Unread, "; "))
 	}
 	if base != "" {
 		h += "\n\n🔗 " + link("/painel/", "Abrir o painel")

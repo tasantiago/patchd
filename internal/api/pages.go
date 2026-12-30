@@ -710,7 +710,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Outages = a.outagesNow(id)
-	v.Stalled = a.stalledNote(ctx, id, d.LastSeenAt)
+	if v.Stalled, err = a.stalledNote(ctx, id, d.LastSeenAt); err != nil {
+		a.logger.Warn("conferir se o agente parou", "machine_id", id, "error", err)
+		v.Stalled = "Sem contato há 24 h ou mais, e não deu para conferir agora se o computador foi visto depois."
+	}
 	if v.SameName, err = a.sameNameAs(ctx, id); err != nil {
 		a.internalError(w, r, "procurar outro computador com este nome", err)
 		return

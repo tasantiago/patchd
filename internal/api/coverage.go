@@ -273,21 +273,20 @@ func (a *api) coverageChanged() {
 }
 
 // stalledNote mostra o último indício e o que conferir. Outra fonte não comprova o estado do serviço.
-func (a *api) stalledNote(ctx context.Context, id string, lastSeen time.Time) string {
+func (a *api) stalledNote(ctx context.Context, id string, lastSeen time.Time) (string, error) {
 	if a.now().Sub(lastSeen) < coverage.StalledAfter {
-		return ""
+		return "", nil
 	}
 	st, err := a.coverageLately(ctx)
 	if err != nil {
-		a.logger.Warn("conferir se o agente parou", "machine_id", id, "error", err)
-		return ""
+		return "", err
 	}
 	i := slices.IndexFunc(st.Stalled, func(s coverage.Stalled) bool { return s.ID == id })
 	if i < 0 {
-		return ""
+		return "", nil
 	}
 	group, signal := stalledTriage(st.Stalled[i].Signs)
-	return "Agente sem contato há pelo menos 24 h. Depois, " + signText(signal, a.now()) + ". " + group.Advice
+	return "Agente sem contato há pelo menos 24 h. Depois, " + signText(signal, a.now()) + ". " + group.Advice, nil
 }
 
 // coverageSignals: na página inicial, o agente sem contato e, para quem administra, quem não o tem.

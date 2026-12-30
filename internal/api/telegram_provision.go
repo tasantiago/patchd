@@ -409,14 +409,18 @@ func (a *api) tgProvExecute(ctx context.Context, l store.TelegramLink, act tgAct
 }
 
 // tgProvLine: a linha do /maquina, quando o computador tem uma ficha aberta.
-func (a *api) tgProvLine(ctx context.Context, id string) telegram.HTML {
-	if o, err := a.openProvision(ctx, provision.Order{MachineID: id}); err == nil && o != nil {
-		return telegram.Fmt("🧰 Ficha nº %d: ", o.ID) + a.tgProvStatus(*o)
+func (a *api) tgProvLine(ctx context.Context, id string) (telegram.HTML, error) {
+	o, err := a.openProvision(ctx, provision.Order{MachineID: id})
+	if err != nil {
+		return "", err
 	}
-	if o, err := a.replacedBy(ctx, id); err == nil && o != nil {
-		return telegram.Fmt("🔁 %s", a.replacedLine(*o))
+	if o != nil {
+		return telegram.Fmt("🧰 Ficha nº %d: ", o.ID) + a.tgProvStatus(*o), nil
 	}
-	return ""
+	if o, err = a.replacedBy(ctx, id); err != nil || o == nil {
+		return "", err
+	}
+	return telegram.Fmt("🔁 %s", a.replacedLine(*o)), nil
 }
 
 // provisionWeek: as linhas do relatório da semana.
