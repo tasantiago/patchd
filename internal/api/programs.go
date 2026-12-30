@@ -597,12 +597,12 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 // removeTargetFromForm: o programa da campanha de remoção, achado na lista do parque pelo que
 // o formulário diz (o sistema, a chave do nome e o fabricante); os nomes exatos vêm da lista,
 // não do formulário. As versões marcadas; todas marcadas: todas (também as que aparecerem).
-func (a *api) removeTargetFromForm(r *http.Request, f *campaignForm) (*campaign.RemoveTarget, string) {
-	f.RemoveOS, f.RemoveKey, f.RemovePub = r.PostFormValue("remover_so"), r.PostFormValue("remover_nome"), r.PostFormValue("remover_fab")
+func (a *api) removeTargetFromForm(ctx context.Context, form url.Values, f *campaignForm) (*campaign.RemoveTarget, string) {
+	f.RemoveOS, f.RemoveKey, f.RemovePub = form.Get("remover_so"), form.Get("remover_nome"), form.Get("remover_fab")
 	if !bulkRemoval(f.RemoveOS) {
 		return nil, "A campanha de remoção é só no Windows e no macOS: " + noBulkRemoval + "."
 	}
-	list, _, _, err := a.fleetPrograms(r.Context())
+	list, _, _, err := a.fleetPrograms(ctx)
 	if err != nil {
 		return nil, "Não foi possível ler os programas do parque: " + err.Error()
 	}
@@ -614,7 +614,7 @@ func (a *api) removeTargetFromForm(r *http.Request, f *campaignForm) (*campaign.
 	}
 	p := list[i]
 	var versions []string
-	for _, v := range r.PostForm["versao"] {
+	for _, v := range form["versao"] {
 		if _, ok := p.Versions[v]; ok && !slices.Contains(versions, v) {
 			versions = append(versions, v)
 		}
@@ -639,8 +639,8 @@ func (a *api) removeTargetFromForm(r *http.Request, f *campaignForm) (*campaign.
 
 // removePreview: em cada etapa, quantas máquinas têm o programa e quantas o patchd consegue
 // remover agora (instalação de máquina com desinstalação silenciosa).
-func (a *api) removePreview(r *http.Request, f campaignForm, c campaign.Campaign, groups map[int][]string) (map[int]string, error) {
-	installs, err := a.store.SoftwareInstalls(r.Context(), f.RemoveOS, c.Remove.Names, c.Remove.Publisher)
+func (a *api) removePreview(ctx context.Context, f campaignForm, c campaign.Campaign, groups map[int][]string) (map[int]string, error) {
+	installs, err := a.store.SoftwareInstalls(ctx, f.RemoveOS, c.Remove.Names, c.Remove.Publisher)
 	if err != nil {
 		return nil, err
 	}

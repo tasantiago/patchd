@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -190,7 +191,7 @@ func (a *api) campaignsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		q := r.URL.Query()
 		f.Scope = scopeFormFrom(o, scopeInput{All: q.Get("todos") == "1"}, texto.Clip(q.Get("predios"), 100))
-		if err := a.programChoices(r, &f); err != nil {
+		if err := a.programChoices(r.Context(), &f); err != nil {
 			a.internalError(w, r, "listar versões aprovadas", err)
 			return
 		}
@@ -278,12 +279,12 @@ func stagesProgress(c campaign.Campaign) string {
 
 // parseCampaignForm lê e confere o formulário e resolve o escopo (o plano por prédio e andar,
 // calculado no servidor a partir de o). A mensagem de erro é para a tela.
-func (a *api) parseCampaignForm(r *http.Request, o *deployOverview) (campaign.Campaign, []campaign.Target, campaignForm, string) {
-	c, f, problem := a.parseCampaignFields(r, o)
+func (a *api) parseCampaignForm(ctx context.Context, form url.Values, o *deployOverview) (campaign.Campaign, []campaign.Target, campaignForm, string) {
+	c, f, problem := a.parseCampaignFields(ctx, form, o)
 	if problem != "" {
 		return c, nil, f, problem
 	}
-	_, sc, ts, problem := a.scopeFromRequest(r, o)
+	sc, ts, problem := scopeFromForm(form, o)
 	if problem != "" {
 		return c, nil, f, problem
 	}
@@ -300,30 +301,29 @@ func (a *api) parseCampaignForm(r *http.Request, o *deployOverview) (campaign.Ca
 }
 
 // parseCampaignFields lê os campos da campanha (sem o escopo).
-func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.Campaign, campaignForm, string) {
-	_ = r.ParseForm()
-	f := campaignForm{Name: strings.TrimSpace(r.PostFormValue("nome")), Type: r.PostFormValue("tipo"),
-		Sources: strings.TrimSpace(r.PostFormValue("fontes")), When: r.PostFormValue("quando"), Program: r.PostFormValue("programa"),
-		Linux: r.PostFormValue("programa_linux")}
-	f.ObserveH, _ = strconv.Atoi(r.PostFormValue("observacao"))
-	f.TTLH, _ = strconv.Atoi(r.PostFormValue("prazo"))
-	f.Delay, _ = strconv.Atoi(r.PostFormValue("aviso"))
+func (a *api) parseCampaignFields(ctx context.Context, form url.Values, o *deployOverview) (campaign.Campaign, campaignForm, string) {
+	f := campaignForm{Name: strings.TrimSpace(form.Get("nome")), Type: form.Get("tipo"),
+		Sources: strings.TrimSpace(form.Get("fontes")), When: form.Get("quando"), Program: form.Get("programa"),
+		Linux: form.Get("programa_linux")}
+	f.ObserveH, _ = strconv.Atoi(form.Get("observacao"))
+	f.TTLH, _ = strconv.Atoi(form.Get("prazo"))
+	f.Delay, _ = strconv.Atoi(form.Get("aviso"))
 	f.Delays, f.Resends = rebootDelays, resendChoices
-	f.DailyStart = strings.TrimSpace(r.PostFormValue("hora"))
-	f.DailyDur, _ = strconv.Atoi(r.PostFormValue("duracao"))
-	f.Microsoft = r.PostFormValue("microsoft") == "1" && (f.Type == jobs.TypeWinUpdate || f.Type == campaign.TypeOSAll)
+	f.DailyStart = strings.TrimSpace(form.Get("hora"))
+	f.DailyDur, _ = strconv.Atoi(form.Get("duracao"))
+	f.Microsoft = form.Get("microsoft") == "1" && (f.Type == jobs.TypeWinUpdate || f.Type == campaign.TypeOSAll)
 	if f.Type == jobs.TypeThirdParty || f.Type == campaign.TypeThirdPartyAll {
-		f.Close, _ = strconv.Atoi(r.PostFormValue("fechar"))
+		f.Close, _ = strconv.Atoi(form.Get("fechar"))
 	}
 	f.MicrosoftOn = a.microsoftAllowed()
-	f.Resend, _ = strconv.Atoi(r.PostFormValue("reenvios"))
-	f.Wake = r.PostFormValue("ligar") == "1"
-	f.Origin, _ = strconv.ParseInt(r.PostFormValue("origem"), 10, 64)
-	f.scopeIn = readScopeInput(r.PostForm)
-	f.Scope = scopeFormFrom(o, f.scopeIn, texto.Clip(strings.TrimSpace(r.PostFormValue("predios")), 100))
+	f.Resend, _ = strconv.Atoi(form.Get("reenvios"))
+	f.Wake = form.Get("ligar") == "1"
+	f.Origin, _ = strconv.ParseInt(form.Get("origem"), 10, 64)
+	f.scopeIn = readScopeInput(form)
+	f.Scope = scopeFormFrom(o, f.scopeIn, texto.Clip(strings.TrimSpace(form.Get("predios")), 100))
 	// A repetição é lida já aqui, para não se perder quando outro campo está errado; o erro dela sai por último.
 	var repeatProblem string
-	f.Repeat, f.repeat, repeatProblem = parseRepeat(r.PostForm, a.panelLocation())
+	f.Repeat, f.repeat, repeatProblem = parseRepeat(form, a.panelLocation())
 	c := campaign.Campaign{Name: f.Name, Type: f.Type, Observe: time.Duration(f.ObserveH) * time.Hour,
 		TTL: time.Duration(f.TTLH) * time.Hour, UseWindow: f.When == "janela", MicrosoftFallback: f.Microsoft, Wake: f.Wake,
 		CloseDelay: time.Duration(f.Close) * time.Minute, AutoResend: f.Resend}
@@ -331,7 +331,7 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 		c.RebootDelay = time.Duration(f.Delay) * time.Minute
 	}
 	if f.Type == jobs.TypeUninstall {
-		t, problem := a.removeTargetFromForm(r, &f)
+		t, problem := a.removeTargetFromForm(ctx, form, &f)
 		if problem != "" {
 			return c, f, problem
 		}
@@ -459,26 +459,16 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	o, err := a.deployOverview(r.Context())
+	_ = r.ParseForm()
+	p, err := a.planCampaign(r.Context(), r.PostForm)
 	if err != nil {
-		a.internalError(w, r, "listar os prédios", err)
+		a.internalError(w, r, "conferir a campanha", err)
 		return
 	}
-	c, targets, f, problem := a.parseCampaignForm(r, o)
+	c, f, problem := p.C, p.Form, p.Problem
 	searching := searchingBuildings(r.PostForm)
 	if searching {
 		problem = "" // o formulário ainda está no meio
-	}
-	// Terceiros (Aula 14.8): a mesma conferência da linha de comando e de cada etapa.
-	if problem == "" && c.Type == jobs.TypeThirdParty {
-		reason, err := a.campaigner().Ready(r.Context(), c.App, c.Version)
-		if err != nil {
-			a.internalError(w, r, "conferir a versão", err)
-			return
-		}
-		if reason != "" {
-			problem = "A versão não está pronta para campanha: " + reason + "."
-		}
 	}
 	if c.Type == jobs.TypeUninstall && (problem != "" || r.PostFormValue("corrigir") == "1") {
 		// A campanha de remoção nasce na página do programa: é lá que se corrige.
@@ -497,7 +487,7 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 			status = http.StatusOK // voltou da conferência para corrigir
 		}
 		f.Observe, f.TTL = hourOptions(observeHours, f.ObserveH), hourOptions(ttlHours, f.TTLH)
-		if err := a.programChoices(r, &f); err != nil {
+		if err := a.programChoices(r.Context(), &f); err != nil {
 			a.internalError(w, r, "listar versões aprovadas", err)
 			return
 		}
@@ -505,72 +495,56 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 		a.renderCampaigns(w, r, status, v)
 		return
 	}
-	origin, repeating, err := a.campaignOrigin(r.Context(), r.PostForm)
-	if err != nil {
-		a.internalError(w, r, "ler a campanha de origem", err)
-		return
-	}
-	c.OriginID = origin
-	stopped := 0
+	who, stopped := a.panelActor(r, s), 0
 	if r.PostFormValue("parar") == "1" {
-		if stopped, err = a.stopAhead(r, s, c); err != nil {
+		if stopped, err = a.stopAhead(r.Context(), who, c); err != nil {
 			a.internalError(w, r, "parar a entrega", err)
 			return
 		}
 	}
-	digest := scopeDigest(*c.Scope, targets)
-	changed := r.PostFormValue("confirmar") == "1" && r.PostFormValue("escopo_hash") != digest
+	changed := r.PostFormValue("confirmar") == "1" && r.PostFormValue("escopo_hash") != p.digest()
 	if r.PostFormValue("confirmar") != "1" || changed {
-		v, err := a.campaignConfirm(r, s, o, c, targets, f)
+		v, err := a.campaignConfirm(r.Context(), p)
 		if err != nil {
 			a.internalError(w, r, "prever a campanha", err)
 			return
 		}
+		v.pageBase = a.baseFor(r.Context(), s, "Conferir a campanha", "campanhas")
 		v.Changed, v.Stopped = changed, stopped
-		a.confirmRepeat(r, &v, c, f, repeating)
+		gone, _ := r.Context().Value(goneKey{}).([]string)
+		a.confirmRepeat(&v, p, gone)
 		a.render(w, r, http.StatusOK, "campanha-conferir", v)
 		return
 	}
-	c.CreatedBy = s.Username
-	if f.repeat != nil && f.Repeat.Later {
-		c.Store()
-	}
-	id, err := a.store.CreateLocatedCampaign(r.Context(), c, targets)
+	id, repeatErr, err := a.createCampaign(r.Context(), who, p)
 	if err != nil {
 		a.internalError(w, r, "criar campanha", err)
 		return
 	}
-	a.logger.Info("campanha criada pelo painel", "campaign_id", id, "tipo", c.Type, "etapas", c.StagesText(false), "alvos", len(targets),
-		"fontes", len(c.Sources), "programa", c.Target(), "janela", c.UseWindow, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "campanha.criar", fmt.Sprintf("campanha %d", id), texto.Clip(fmt.Sprintf("%s · %s · %d equipamento(s) · %s", c.Name, typeLabel(c.Type), len(targets), scopeAuditText(*c.Scope)), 2000))
 	done := "criada=1"
-	if f.repeat != nil {
+	switch {
+	case repeatErr != nil:
+		done = "erro=sem-repeticao"
+	case f.repeat != nil && f.Repeat.Later:
+		done = "criada=guardada"
+	case f.repeat != nil:
 		done = "criada=repete"
-		if f.Repeat.Later {
-			done = "criada=guardada"
-		}
-		if origin == 0 {
-			origin = id
-		}
-		if err := a.setRepeat(r, s, *f.repeat, origin, id); err != nil {
-			a.logger.Error("a campanha foi criada, e a repetição não", "campaign_id", id, "error", err, "request_id", RequestID(r.Context()))
-			done = "erro=sem-repeticao"
-		}
 	}
 	http.Redirect(w, r, fmt.Sprintf("/painel/campanhas/%d?%s", id, done), http.StatusSeeOther)
 }
 
 // campaignConfirm monta a conferência com o plano do servidor.
-func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOverview, c campaign.Campaign, targets []campaign.Target, f campaignForm) (campaignConfirmView, error) {
-	v := campaignConfirmView{pageBase: a.baseFor(r.Context(), s, "Conferir a campanha", "campanhas"), Form: f, TypeLabel: typeLabel(c.Type),
+func (a *api) campaignConfirm(ctx context.Context, p campaignPlan) (campaignConfirmView, error) {
+	c, f := p.C, p.Form
+	v := campaignConfirmView{Form: f, TypeLabel: typeLabel(c.Type),
 		SourcesList: strings.Join(c.Sources, ", "), ObserveL: hoursLabel(f.ObserveH)}
-	v.Scope = buildScopeConfirm(o, *c.Scope, targets, f.scopeIn)
-	groups := stageGroups(targets)
+	v.Scope = buildScopeConfirm(p.o, *c.Scope, p.Targets, f.scopeIn)
+	groups := stageGroups(p.Targets)
 	var preview map[int]string
 	var err error
 	if c.Type == jobs.TypeUninstall {
 		v.ProgramL = c.Target()
-		if preview, err = a.removePreview(r, f, c, groups); err != nil {
+		if preview, err = a.removePreview(ctx, f, c, groups); err != nil {
 			return v, err
 		}
 		how := "Na remoção, cada máquina da etapa recebe o job na hora em que a etapa for liberada, se o inventário dela mostrar o programa instalado para a máquina toda e com desinstalação silenciosa: o agente roda o desinstalador do próprio programa, sem nada na tela, e confere antes que a entrada ainda é dele. Instalações por usuário, sem desinstalação silenciosa e agentes antigos ficam de fora, com o motivo nas liberações. A coluna \"Hoje\" é a previsão de agora. Programa aberto: o desinstalador pode fechá-lo ou falhar; prefira a janela ou o horário fixo."
@@ -582,14 +556,14 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	if c.Type == jobs.TypeInstall {
 		rule, _ := a.linuxAppByID(c.App)
 		v.ProgramL = "programa: " + rule.Name
-		if preview, err = a.linuxPreview(r.Context(), rule, groups); err != nil {
+		if preview, err = a.linuxPreview(ctx, rule, groups); err != nil {
 			return v, err
 		}
 		v.Warnings = append(v.Warnings, "Só os computadores com Linux recebem o programa, e ele vem dos repositórios que cada um já tem ("+installSources(*rule.Install.Linux)+"). Onde a instalação exigir tirar outro programa, ou o repositório não o tiver, nada se instala, e o motivo aparece no job. A coluna \"Hoje\" é a previsão de agora.")
 	}
 	if c.Type == jobs.TypeThirdParty {
 		v.ProgramL = "programa: " + c.Target()
-		if preview, err = a.thirdPartyPreview(r, c, groups); err != nil {
+		if preview, err = a.thirdPartyPreview(ctx, c, groups); err != nil {
 			return v, err
 		}
 		v.Warnings = append(v.Warnings, "No programa de terceiros, cada etapa recebe o plano da hora em que for liberada: a coluna \"Hoje\" é a previsão de agora. A aprovação e o arquivo no cache são conferidos de novo a cada etapa; revogada a aprovação, a campanha pausa.")
@@ -597,7 +571,7 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	for i := range v.Scope.Stages {
 		v.Scope.Stages[i].Preview = preview[i]
 	}
-	if v.Ahead, err = a.aheadView(r.Context(), c); err != nil {
+	if v.Ahead, err = a.aheadView(ctx, c); err != nil {
 		return v, err
 	}
 	v.When = "com prazo de " + hoursLabel(f.TTLH) + " para cada job"
@@ -630,7 +604,7 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	}
 	if c.Type == jobs.TypeUpdate {
 		v.Warnings = append(v.Warnings, "No update, só recebe job quem tiver alguma dessas fontes pendente, com a correção aprovada em Patch, na hora em que a etapa for liberada.")
-		approvals, err := a.store.PatchApprovals(r.Context())
+		approvals, err := a.store.PatchApprovals(ctx)
 		if err != nil {
 			return v, err
 		}
@@ -666,7 +640,7 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	}
 	if c.Type == jobs.TypeWinUpdate {
 		v.Warnings = append(v.Warnings, "No Windows, cada máquina recebe, na hora em que a etapa for liberada, os KBs que corrigem alguma CVE dela aprovada em Patch e que a busca dela mostra pendentes na fonte da política (WSUS). Fonte falhando, KB só no catálogo offline ou fora da busca: fica sem job, com o motivo nas liberações (ou, com a fonte reserva, vai pela Microsoft). O job não reinicia: o reinício é pedido à parte.")
-		approvals, err := a.store.PatchApprovals(r.Context())
+		approvals, err := a.store.PatchApprovals(ctx)
 		if err != nil {
 			return v, err
 		}

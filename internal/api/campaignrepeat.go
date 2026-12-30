@@ -397,18 +397,18 @@ func (a *api) campaignOrigin(ctx context.Context, form url.Values) (int64, *camp
 }
 
 // setRepeat liga a repetição do conjunto origin e registra quem ligou.
-func (a *api) setRepeat(r *http.Request, s panel.Session, rep campaign.Repeat, origin, id int64) error {
+func (a *api) setRepeat(ctx context.Context, who actor, rep campaign.Repeat, origin, id int64) error {
 	now := a.now()
-	rep.OriginID, rep.SetBy, rep.SetAt, rep.NextAt = origin, s.Username, now, rep.Next(now)
-	if err := a.store.SetCampaignRepeat(r.Context(), rep); err != nil {
+	rep.OriginID, rep.SetBy, rep.SetAt, rep.NextAt = origin, who.Name, now, rep.Next(now)
+	if err := a.store.SetCampaignRepeat(ctx, rep); err != nil {
 		return err
 	}
 	what := rep.String()
 	if rep.AllBuildings {
 		what += ", com os prédios novos"
 	}
-	a.logger.Info("repetição da campanha ligada", "campaign_id", id, "origem", origin, "ritmo", what, "proxima", rep.NextAt, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "campanha.repetir", fmt.Sprintf("campanha %d", id), what+" · próxima: "+a.stamp(rep.NextAt))
+	a.logger.Info("repetição da campanha ligada", "campaign_id", id, "origem", origin, "ritmo", what, "proxima", rep.NextAt, "username", who.Name, "request_id", RequestID(ctx))
+	who.audit("campanha.repetir", fmt.Sprintf("campanha %d", id), what+" · próxima: "+a.stamp(rep.NextAt))
 	return nil
 }
 
@@ -437,7 +437,7 @@ func (a *api) campaignRepeatAction(w http.ResponseWriter, r *http.Request, s pan
 		http.Redirect(w, r, back+"?erro=repeticao#repetir", http.StatusSeeOther)
 		return
 	}
-	if err := a.setRepeat(r, s, *rep, c.Origin(), c.ID); err != nil {
+	if err := a.setRepeat(r.Context(), a.panelActor(r, s), *rep, c.Origin(), c.ID); err != nil {
 		a.internalError(w, r, "gravar a repetição", err)
 		return
 	}
@@ -566,8 +566,9 @@ var _ = template.Must(pages.New("campanhas-que-repetem").Parse(`{{if .Repeats}}<
 <tbody>{{range .Repeats}}<tr><td><a href="/painel/campanhas/{{.ID}}#repetir">{{.Name}}</a>{{if .Note}}<br><small class="muted">A última não executou: {{.Note}}</small>{{end}}</td><td>{{.What}}</td><td class="nowrap">{{if .Waiting}}esperando a anterior{{else}}{{.Next}}{{end}}</td><td><a href="/painel/campanhas/{{.ID}}">nº {{.ID}}</a> <span class="job {{.State}}">{{.Label}}</span></td></tr>{{end}}</tbody></table></div></div>{{end}}`))
 
 // confirmRepeat: o que a conferência diz da repetição e do "executar de novo".
-func (a *api) confirmRepeat(r *http.Request, v *campaignConfirmView, c campaign.Campaign, f campaignForm, repeating *campaign.Repeat) {
-	if gone, _ := r.Context().Value(goneKey{}).([]string); len(gone) > 0 {
+func (a *api) confirmRepeat(v *campaignConfirmView, p campaignPlan, gone []string) {
+	c, f, repeating := p.C, p.Form, p.Repeating
+	if len(gone) > 0 {
 		v.Warnings = append(v.Warnings, "Ficaram fora do escopo, por não terem equipamentos hoje: "+texto.Clip(strings.Join(gone, "; "), 1500)+".")
 	}
 	if rep := f.repeat; rep != nil {

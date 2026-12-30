@@ -411,16 +411,14 @@ func scopeAuditText(sc campaign.Scope) string {
 	return strings.Join(parts, " · ")
 }
 
-// scopeFromRequest: o formulário inteiro de escopo, lido e resolvido (para a conferência e a
+// scopeFromForm: o formulário inteiro de escopo, lido e resolvido (para a conferência e a
 // criação). problem não vazio: a mensagem para a tela.
-func (a *api) scopeFromRequest(r *http.Request, o *deployOverview) (scopeInput, campaign.Scope, []campaign.Target, string) {
-	in := readScopeInput(r.PostForm)
-	sel, problem := selectionFrom(o, in)
+func scopeFromForm(form url.Values, o *deployOverview) (campaign.Scope, []campaign.Target, string) {
+	sel, problem := selectionFrom(o, readScopeInput(form))
 	if problem != "" {
-		return in, campaign.Scope{}, nil, problem
+		return campaign.Scope{}, nil, problem
 	}
-	sc, ts, problem := planScope(o, sel)
-	return in, sc, ts, problem
+	return planScope(o, sel)
 }
 
 // campaignProgress: o andamento por prédio (e pelo andar piloto) de uma campanha por

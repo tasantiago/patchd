@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -41,7 +40,7 @@ func (noRules) Job(context.Context, string, string, string) (*jobs.ThirdPartyPar
 // programChoices preenche as versões que podem virar campanha: aprovadas, com instalador
 // guardado e regra com install, e as aprovadas só para os Macs. A escolhida (f.Program) fica
 // marcada.
-func (a *api) programChoices(r *http.Request, f *campaignForm) error {
+func (a *api) programChoices(ctx context.Context, f *campaignForm) error {
 	f.TPOn = a.tpManifest != nil
 	if !f.TPOn {
 		return nil
@@ -50,11 +49,11 @@ func (a *api) programChoices(r *http.Request, f *campaignForm) error {
 	for _, r := range a.linuxApps() {
 		f.LinuxApps = append(f.LinuxApps, programOption{Value: r.ID, Label: r.Name, Selected: r.ID == f.Linux})
 	}
-	approvals, err := a.store.ThirdPartyApprovals(r.Context())
+	approvals, err := a.store.ThirdPartyApprovals(ctx)
 	if err != nil {
 		return err
 	}
-	pkgs, err := a.store.ThirdPartyPackages(r.Context())
+	pkgs, err := a.store.ThirdPartyPackages(ctx)
 	if err != nil {
 		return err
 	}
@@ -80,13 +79,13 @@ func (a *api) programChoices(r *http.Request, f *campaignForm) error {
 
 // thirdPartyPreview: por etapa, o que a campanha faria agora ("1 job(s); fora: 1 sem
 // inventário do Windows"). groups: as máquinas de cada etapa.
-func (a *api) thirdPartyPreview(r *http.Request, c campaign.Campaign, groups map[int][]string) (map[int]string, error) {
+func (a *api) thirdPartyPreview(ctx context.Context, c campaign.Campaign, groups map[int][]string) (map[int]string, error) {
 	tp := a.campaigner()
 	out := map[int]string{}
 	for idx, ids := range groups {
 		created, skipped := 0, map[string]int{}
 		for _, id := range ids {
-			p, skip, err := tp.Job(r.Context(), id, c.App, c.Version)
+			p, skip, err := tp.Job(ctx, id, c.App, c.Version)
 			if err != nil {
 				return nil, err
 			}

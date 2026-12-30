@@ -552,8 +552,8 @@ func (a *api) ahead(ctx context.Context, c campaign.Campaign) (delivery.Lead, er
 }
 
 // stopAhead para a entrega do que a campanha levaria: daqui em diante, só ela leva, ou quem pedir. Devolve quantas atualizações pararam.
-func (a *api) stopAhead(r *http.Request, s panel.Session, c campaign.Campaign) (int, error) {
-	l, err := a.ahead(r.Context(), c)
+func (a *api) stopAhead(ctx context.Context, who actor, c campaign.Campaign) (int, error) {
+	l, err := a.ahead(ctx, c)
 	if err != nil || len(l.Names) == 0 {
 		return 0, err
 	}
@@ -564,25 +564,25 @@ func (a *api) stopAhead(r *http.Request, s panel.Session, c campaign.Campaign) (
 		for _, x := range l.Patches {
 			names = append(names, delivery.FixName(x.Item, x.FixedIn))
 		}
-		all, err := a.store.PatchApprovals(r.Context())
+		all, err := a.store.PatchApprovals(ctx)
 		if err == nil {
-			_, err = a.store.SetPatchDelivery(r.Context(), ofFixes(all, names), nil, false)
+			_, err = a.store.SetPatchDelivery(ctx, ofFixes(all, names), nil, false)
 		}
 		if err != nil {
 			return 0, err
 		}
-		a.dropDeliveries(r.Context(), delivery.SystemTypes, "")
+		a.dropDeliveries(ctx, delivery.SystemTypes, "")
 	}
 	for _, x := range l.Apps {
-		if _, err := a.store.SetThirdPartyDelivery(r.Context(), x.AppID, x.Version, nil, false); err != nil {
+		if _, err := a.store.SetThirdPartyDelivery(ctx, x.AppID, x.Version, nil, false); err != nil {
 			return 0, err
 		}
 		base, _ := tpinstall.MacOnly(x.AppID)
-		a.dropDeliveries(r.Context(), delivery.AppTypes, base)
+		a.dropDeliveries(ctx, delivery.AppTypes, base)
 	}
 	what := clipList(strings.Join(l.Names, ", "), 1000)
-	a.logger.Info("entrega automática parada, para ir por campanha", "atualizacoes", what, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, event, "", what+" · parada, para ir por campanha")
+	a.logger.Info("entrega automática parada, para ir por campanha", "atualizacoes", what, "username", who.Name, "request_id", RequestID(ctx))
+	who.audit(event, "", what+" · parada, para ir por campanha")
 	return len(l.Names), nil
 }
 
