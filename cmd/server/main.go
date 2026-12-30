@@ -176,6 +176,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		return exitOK
 	}
 
+	look = cfg.lookup(look)
 	logger, err := logging.New(stderr, cfg.LogLevel, cfg.LogFormat)
 	if err != nil {
 		// Não deveria acontecer: nível e formato já foram validados.

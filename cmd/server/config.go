@@ -59,6 +59,26 @@ type serverConfig struct {
 	MetricsToken      string
 	// Retention (Aula 10.5): os cortes da limpeza do banco.
 	Retention store.Retention
+
+	flags map[string]string // o que veio pela linha de comando e também é parâmetro da tela: a variável e o valor
+}
+
+// flagParams: as opções da linha de comando que o servidor lê depois pelos parâmetros da tela.
+var flagParams = map[string]string{
+	"catalog-interval": "PATCHD_CATALOG_INTERVAL",
+	"public-url":       "PATCHD_PUBLIC_URL",
+	"repo-cache-hosts": "PATCHD_REPO_CACHE_HOSTS",
+	"repo-cache-url":   "PATCHD_REPO_CACHE_URL",
+}
+
+// lookup é o ambiente com a linha de comando por cima. Sem isto, -catalog-interval 0 era aceito e o catálogo seguia sincronizando.
+func (c serverConfig) lookup(look config.Lookup) config.Lookup {
+	return func(key string) (string, bool) {
+		if v, ok := c.flags[key]; ok {
+			return v, true
+		}
+		return look(key)
+	}
 }
 
 // TLS diz se o servidor atende HTTPS.
@@ -109,6 +129,14 @@ func loadServerConfig(args []string, look config.Lookup, usage io.Writer) (serve
 		// O pacote flag já escreveu a mensagem e a ajuda em usage.
 		return cfg, &config.UsageError{Err: err}
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if key := flagParams[f.Name]; key != "" {
+			if cfg.flags == nil {
+				cfg.flags = map[string]string{}
+			}
+			cfg.flags[key] = f.Value.String()
+		}
+	})
 	if cfg.ShowVersion {
 		return cfg, nil
 	}
