@@ -786,18 +786,9 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 		v.CanArchive = c.Finished() && c.ArchivedAt == nil
 		v.CanUnarchive = c.ArchivedAt != nil
 		v.CanDelete = c.Finished() && c.ArchivedAt != nil
-		if v.CanCancel && c.LaunchedIdx == c.CurrentIdx {
-			list, err := a.store.CampaignJobs(r.Context(), c.ID, c.CurrentIdx)
-			if err != nil {
-				a.internalError(w, r, "listar jobs da campanha", err)
-				return
-			}
-			by := campaign.FailedByReason(list, a.now(), c.AutoResend)
-			for _, reason := range campaign.ResendReasons {
-				if n := by[reason]; n > 0 {
-					v.Resend = append(v.Resend, resendOption{Value: reason, Label: resendLabel(reason), N: n})
-				}
-			}
+		if v.Resend, err = a.resendOptions(r.Context(), c); err != nil {
+			a.internalError(w, r, "listar jobs da campanha", err)
+			return
 		}
 	}
 	campaignFlash(r, &v.pageBase)
@@ -830,7 +821,7 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 		if v.Repeat != nil && v.Repeat.On && len(v.Repeat.Runs) == 1 {
 			v.CanDelete = false // é dela que sai a próxima
 		}
-		if err := a.campaignProgress(r, c, stageJobs, &v); err != nil {
+		if err := a.campaignProgress(r.Context(), c, stageJobs, &v); err != nil {
 			a.internalError(w, r, "ler o andamento por prédio", err)
 			return
 		}
@@ -1155,6 +1146,24 @@ func resendLabel(reason string) string {
 		return "adiados até o limite de tentativas (programa sempre aberto): mais uma tentativa"
 	}
 	return reason
+}
+
+// resendOptions: o que dá para reenviar na etapa atual, por motivo.
+func (a *api) resendOptions(ctx context.Context, c campaign.Campaign) (out []resendOption, err error) {
+	if c.Finished() || c.LaunchedIdx != c.CurrentIdx {
+		return nil, nil
+	}
+	list, err := a.store.CampaignJobs(ctx, c.ID, c.CurrentIdx)
+	if err != nil {
+		return nil, err
+	}
+	by := campaign.FailedByReason(list, a.now(), c.AutoResend)
+	for _, reason := range campaign.ResendReasons {
+		if n := by[reason]; n > 0 {
+			out = append(out, resendOption{Value: reason, Label: resendLabel(reason), N: n})
+		}
+	}
+	return out, nil
 }
 
 // campaignResendAction: POST /painel/campanhas/{id}/reenviar. O motor reenvia no próximo minuto.

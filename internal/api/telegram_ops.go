@@ -32,6 +32,7 @@ var tgCommands = []telegram.Command{
 	{Command: "erro", Description: "o que quer dizer um código de erro, e o que fazer"},
 	{Command: "fichas", Description: "computadores para formatar e entregar"},
 	{Command: "visita", Description: "vai a um prédio? o que precisa de mão por lá"},
+	{Command: "campanhas", Description: "campanhas: acompanhar e comandar"},
 	{Command: "avisos", Description: "avisos da TI na Central: publicar e encerrar"},
 	{Command: "pendencias", Description: "o que espera aprovação"},
 	{Command: "registros", Description: "quem não consegue se registrar, e renovar o token"},

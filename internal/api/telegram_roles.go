@@ -21,6 +21,7 @@ const TelegramSupportKey = "PATCHD_TELEGRAM_N1"
 // tgSupportKinds: o que o atendimento faz pelo robô. O resto é do admin: nega por padrão.
 var tgSupportKinds = []string{tgShow, tgDiagnose, tgFixMenu, tgQuickFix, tgSecurity, tgRescan, tgMessageAct, tgMachineNote,
 	tgMissingPick, tgMissingOpen, tgMissingClose, tgHelpShow, tgHelpNow, tgHelpText, tgReturnOn, tgReturnOff, tgWake, tgPhonePick, tgPhoneNew, tgTicketText, tgPerson,
+	tgCampShow, tgCampPlaces, tgCampFails,
 	tgProvShow, tgProvAuth, tgProvRevoke, tgProvDeliver} // autorizar, só com o parâmetro ligado (tgProvExecute)
 
 func (a *api) tgSupportOn() bool { return a.params != nil && a.params.Value(TelegramSupportKey) == "1" }
@@ -59,6 +60,7 @@ const tgHelpSupport telegram.HTML = `🤖 <b>Robô do patchd</b>
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que está fora do lugar num deles
 /fichas — os computadores para formatar e entregar; com o <i>tombo</i>, um deles
+/campanhas — as campanhas em andamento, e como cada uma vai
 /resumo — o parque agora, numa mensagem
 /sistemas — os sistemas da instituição estão no ar?
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -73,7 +74,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson, tgCampPlaces, tgCampFails}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
@@ -175,6 +176,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 /erro <i>código</i> — o que quer dizer, o que fazer e o que dizer à pessoa (vale a mensagem inteira)
 /fichas — os computadores para formatar e entregar: autorizar, conferir, registrar a entrega; com o <i>tombo</i>, um deles
 /visita <i>prédio</i> — vai até lá? os computadores que precisam de mão, e o que levar
+/campanhas — as campanhas em andamento: acompanhar, pausar, retomar; com o <i>número</i> ou o <i>nome</i>, uma delas
 /avisos — o que quem usa os computadores lê na Central: publicar para todos ou para um prédio, encerrar
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que corrigir num deles
 
@@ -496,6 +498,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgProvCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/campanhas" || cmd == "/campanha":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgCampCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/visita" || cmd == "/visitas":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -623,6 +631,11 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	if op == "p" { // a ficha de provisionamento, pelo número: o botão do canal não vence
 		act, ok = tgAction{Kind: tgProvShow, A: tok}, true
 	}
+	if op == "k" || op == "u" { // a campanha, pelo número: também não vence
+		if n, err := strconv.ParseInt(tok, 10, 64); err == nil && n > 0 {
+			act, ok = tgAction{Kind: tgCampShow, ID: n}, true
+		}
+	}
 	if !ok {
 		act, ok = a.tgPostAct(ctx, tok)
 	}
@@ -648,6 +661,13 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	case "p":
 		answer("")
 		a.tgProvByID(ctx, c, q.From.ID, act.A)
+	case "k", "u":
+		answer("")
+		var msg int64
+		if op == "u" && private {
+			msg = q.Message.MessageID
+		}
+		a.tgCampByID(ctx, c, q.From.ID, msg, act.ID)
 	case "m":
 		// Uma máquina da lista do /maquina: o detalhe, na conversa privada.
 		answer("")
@@ -684,6 +704,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgPhonePick:
 			a.tgPhoneMenu(ctx, c, q.From.ID, act)
+			return
+		case tgCampPlaces, tgCampFails:
+			a.tgCampMenu(ctx, c, q.From.ID, act)
 			return
 		case tgPerson:
 			a.tgSendPerson(ctx, c, q.From.ID, act.A)

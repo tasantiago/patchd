@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -423,24 +422,17 @@ func scopeFromForm(form url.Values, o *deployOverview) (campaign.Scope, []campai
 
 // campaignProgress: o andamento por prédio (e pelo andar piloto) de uma campanha por
 // localização, dos alvos gravados e do job mais recente de cada máquina.
-func (a *api) campaignProgress(r *http.Request, c campaign.Campaign, stageJobs [][]campaign.JobState, v *campaignView) error {
-	ts, err := a.store.CampaignTargets(r.Context(), c.ID, -1)
+func (a *api) campaignProgress(ctx context.Context, c campaign.Campaign, stageJobs [][]campaign.JobState, v *campaignView) error {
+	ts, err := a.store.CampaignTargets(ctx, c.ID, -1)
 	if err != nil {
 		return err
 	}
-	wins, err := ActiveBuildingWindows(r.Context(), a.store)
+	wins, err := ActiveBuildingWindows(ctx, a.store)
 	if err != nil {
 		return err
 	}
 	now := a.now()
-	latest := map[string]campaign.JobState{}
-	for _, list := range stageJobs {
-		for _, j := range list {
-			if cur, ok := latest[j.MachineID]; !ok || j.ID > cur.ID {
-				latest[j.MachineID] = j
-			}
-		}
-	}
+	latest := latestJobs(stageJobs)
 	v.Located, v.StagesL = true, c.StagesText(false)
 	if c.Scope.Pilot != nil {
 		v.PilotL = campaign.PilotLabel(*c.Scope.Pilot)
@@ -513,6 +505,19 @@ func (a *api) campaignProgress(r *http.Request, c campaign.Campaign, stageJobs [
 		v.Progress = append(v.Progress, *rows[k])
 	}
 	return nil
+}
+
+// latestJobs: o job mais recente de cada computador.
+func latestJobs(stageJobs [][]campaign.JobState) map[string]campaign.JobState {
+	latest := map[string]campaign.JobState{}
+	for _, list := range stageJobs {
+		for _, j := range list {
+			if cur, ok := latest[j.MachineID]; !ok || j.ID > cur.ID {
+				latest[j.MachineID] = j
+			}
+		}
+	}
+	return latest
 }
 
 // windowProblem: na janela de cada prédio, todos os alvos precisam de uma janela ativa (nada de

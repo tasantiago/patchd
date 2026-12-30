@@ -796,7 +796,7 @@ Pedido: *"Possibilidade de criar e gerenciar campanhas pelo bot do telegram"*.
 **O que orienta.** (1) Uma regra só: o robô monta os mesmos campos do formulário e passa pela mesma conferência do painel; nada é recalculado à parte. (2) Uma campanha mexe em muitos computadores: nada muda sem a conferência na tela e o código do autenticador, e só o administrador cria e comanda. (3) No celular se toca, não se digita: botões para tudo, texto só para o nome, os KBs e a pesquisa. (4) O que não tem volta (excluir) e o que precisa de tela grande (remover programa) continuam só no painel.
 
 - [x] TGC1 A conferência e a criação saem da página do painel e servem aos dois, sem mudar o painel
-- [ ] TGC2 `/campanhas`: a lista (as pausadas primeiro) e o andamento de cada uma
+- [x] TGC2 `/campanhas`: a lista (as pausadas primeiro) e o andamento de cada uma
 - [ ] TGC3 Comandar: pausar, retomar, reenviar o que falhou, cancelar, arquivar
 - [ ] TGC4 Criar pelo robô: o que levar, onde, piloto, quando, nome e a conferência
 - [ ] TGC5 As opções (reenvio, fechar programa, ligar pela rede, segurar a entrega automática) e a repetição
