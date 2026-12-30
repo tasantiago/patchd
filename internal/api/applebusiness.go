@@ -97,6 +97,7 @@ type appleDeviceRow struct {
 	Status, Managed, Version, Build, Seen string
 }
 type applePageView struct {
+	stamp    func(time.Time) string
 	Warranty []appleWarrantyRow
 
 	ActiveBlueprints int
@@ -179,6 +180,38 @@ func appleStateLabel(status string) string {
 	return status
 }
 
+// appleWord: o que o banco guarda da sincronização, da campanha e da auditoria, como a pessoa lê. O que não está aqui sai como veio (o erro da Apple, por exemplo).
+func appleWord(s string) string {
+	words := map[string]string{
+		"queued": "na fila", "running": "em andamento", "complete": "completa", "partial": "parcial", "failed": "falhou", "interrupted": "interrompida",
+		campaign.StateDone: "concluída", campaign.StateRunning: "em andamento",
+		"configure": "configurar a integração", "request_sync": "pedir a sincronização", "sync": "sincronizar", "validate_permissions": "testar as permissões",
+		"authorize_blueprint": "autorizar o Blueprint", "permissions": "permissões da pessoa", "create_campaign": "criar a campanha", "campaign_state": "estado da campanha",
+		"associate_blueprint": "associar o Blueprint", "create_blueprint_requested": "pedir um Blueprint novo", "compliance_exception": "exceção de conformidade",
+		"blueprint_devices_add": "associar equipamentos ao Blueprint", "blueprint_devices_remove": "tirar equipamentos do Blueprint",
+		"merge_agent_projection": "juntar o registro do agente", "merge_inventory_identity": "juntar o registro da Apple", "manual_link": "vincular à mão", "webhook_received": "aviso da Apple recebido",
+		"export_inventory": "exportar o inventário", "export_campaign": "exportar a campanha",
+		"saved": "salvo", "authorized": "autorizado", "read_only": "só leitura", "read_probes_only": "só consultas de leitura", "created": "criada", "requested": "pedido", "confirmed": "confirmado",
+		"exported": "exportado", "linked": "vinculado", "history_preserved": "histórico preservado", "sync_queued": "sincronização na fila",
+	}
+	if w := words[s]; w != "" {
+		return w
+	}
+	return appleStateLabel(s)
+}
+
+// When: a data no fuso do painel.
+func (v applePageView) When(at any) string {
+	t, ok := at.(time.Time)
+	if p, isPtr := at.(*time.Time); isPtr && p != nil {
+		t, ok = *p, true
+	}
+	if !ok || t.IsZero() || v.stamp == nil {
+		return "—"
+	}
+	return v.stamp(t)
+}
+
 func appleBool(b *bool) string {
 	if b == nil {
 		return "Desconhecido"
@@ -211,7 +244,7 @@ func chartRows(counts map[string]int, total int) []appleChart {
 }
 
 func (a *api) appleView(r *http.Request, s panel.Session) (applePageView, error) {
-	v := applePageView{pageBase: a.baseFor(r.Context(), s, "Apple Business", "apple"), Tab: r.URL.Query().Get("tab"), Permissions: []string{}, Now: a.now().In(a.panelLocation()).Format("2006-01-02T15:04"), Deadline: a.now().Add(7 * 24 * time.Hour).In(a.panelLocation()).Format("2006-01-02T15:04")}
+	v := applePageView{stamp: a.stamp, pageBase: a.baseFor(r.Context(), s, "Apple Business", "apple"), Tab: r.URL.Query().Get("tab"), Permissions: []string{}, Now: a.now().In(a.panelLocation()).Format("2006-01-02T15:04"), Deadline: a.now().Add(7 * 24 * time.Hour).In(a.panelLocation()).Format("2006-01-02T15:04")}
 	known := false
 	for _, t := range appleTabs {
 		known = known || t[0] == v.Tab
@@ -863,7 +896,7 @@ func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		}
 		v, e := a.appleView(r, s)
 		if e != nil {
-			v = applePageView{pageBase: a.baseFor(r.Context(), s, "Apple Business", "apple")}
+			v = applePageView{stamp: a.stamp, pageBase: a.baseFor(r.Context(), s, "Apple Business", "apple")}
 		}
 		v.Error = message
 		a.render(w, r, status, "apple-business", v)

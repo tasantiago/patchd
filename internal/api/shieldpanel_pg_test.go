@@ -316,7 +316,7 @@ func TestPainelDoShield(t *testing.T) {
 	}
 	// A auditoria do Shield mostra tudo isso.
 	b = pagina(h, "GET", "/painel/shield?aba=auditoria", sessaoAdmin, nil).Body.String()
-	for _, want := range []string{"shield.politica", "shield.missao", "shield.missao_estado", "shield.ajuste_xp", "XP perdido", "shield.andares", "shield.zerar", "início do programa", "shield.competicao", "shield.competicao_excluir"} {
+	for _, want := range []string{"política alterada", "missão salva", "situação da missão alterada", "XP ajustado", "XP perdido", "nomes dos andares", "pontuação zerada", "início do programa", "grupo de competição salvo", "grupo de competição excluído"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("auditoria sem %q", want)
 		}

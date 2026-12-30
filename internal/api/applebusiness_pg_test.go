@@ -213,6 +213,14 @@ func TestAppleBusinessPeloPainel(t *testing.T) {
 	}
 	recusa("campaign_change", url.Values{"campaign_id": {id}, "state": {"em_andamento"}}, "os dados mudaram")
 
+	// As páginas falam como as outras do painel: nem o código do banco, nem a data do Go em UTC.
+	for tab, want := range map[string]string{"sync": "<td>completa</td>", "audit": "<td>autorizar o Blueprint</td>", "campaigns": "· cancelada</li>", "devices&device=" + url.QueryEscape(mac.ID): "sincronização Apple"} {
+		w := pagina(h, "GET", "/painel/apple?tab="+tab, sessaoAdmin, nil)
+		if b := html.UnescapeString(w.Body.String()); w.Code != http.StatusOK || !strings.Contains(b, want) || strings.Contains(b, "+0000 UTC") {
+			t.Errorf("aba %s: %d, sem %q ou com a data crua: %s", tab, w.Code, want, regexp.MustCompile(`.{60}\+0000 UTC`).FindString(b))
+		}
+	}
+
 	// O banco falha no meio: 500, com a causa no log e fora da tela.
 	falha := context.WithValue(ctx, chaveFalha{}, &falhaNaConsulta{alvoSQL: "UPDATE apple_business_devices SET local_exception"})
 	if code, _, b := mandaCtx(falha, "exception", exc("em viagem", dia(5))); code != http.StatusInternalServerError || strings.Contains(b, "context canceled") ||

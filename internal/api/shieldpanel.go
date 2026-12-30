@@ -1050,7 +1050,7 @@ func (a *api) shieldAuditTab(ctx context.Context, v *shieldPanelView) error {
 		return err
 	}
 	for _, e := range ev {
-		v.Audit = append(v.Audit, shieldAuditRow{At: a.stamp(e.At), User: e.Username, Action: e.Action, Target: e.Target, Detail: e.Detail})
+		v.Audit = append(v.Audit, shieldAuditRow{At: a.stamp(e.At), User: e.Username, Action: strings.TrimPrefix(AuditLabel(e.Action), "Shield: "), Target: e.Target, Detail: e.Detail})
 	}
 	return nil
 }
