@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -32,8 +33,8 @@ func (b *bancoDaEntrega) VisionOneEndpointsOf(context.Context, string) ([]vision
 func (b *bancoDaEntrega) StandardizationPolicies(context.Context) ([]store.StandardizationPolicy, error) {
 	return b.regras, nil
 }
-func (b *bancoDaEntrega) StandardizationStates(context.Context) ([]store.StandardizationState, error) {
-	return b.situacao, nil
+func (b *bancoDaEntrega) StandardizationStates(_ context.Context, id string) ([]store.StandardizationState, error) {
+	return slices.DeleteFunc(slices.Clone(b.situacao), func(s store.StandardizationState) bool { return s.MachineID != id }), nil
 }
 
 // O antivírus na entrega: só onde o Vision One é usado, e sem culpar o computador que voltou depois da última leitura do console.

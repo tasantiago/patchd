@@ -20,7 +20,7 @@ type standardStore interface {
 	WithStandardizationLock(context.Context, string, func(context.Context) error) (bool, error)
 	SaveStandardizationState(context.Context, StandardizationState) error
 	ReportStandardization(context.Context, string, string, protocol.StandardizationResult, time.Time) error
-	StandardizationStates(context.Context) ([]StandardizationState, error)
+	StandardizationStates(context.Context, string) ([]StandardizationState, error)
 	StandardizationJobs(context.Context, string, time.Time) (map[string]JobRow, int, error)
 	jobs.Queue
 	FinishJob(context.Context, int64, string, string, time.Time) (bool, error)
@@ -80,9 +80,30 @@ func testStandardizationStore(t *testing.T, st standardStore) {
 	if err := st.SaveStandardizationState(ctx, state); err != nil {
 		t.Fatal(err)
 	}
-	states, err := st.StandardizationStates(ctx)
+	states, err := st.StandardizationStates(ctx, "")
 	if err != nil || len(states) != 1 || states[0].ShortcutResult == nil {
 		t.Fatalf("relato não preservado: %+v %v", states, err)
+	}
+	// Sem grupo nenhum, a avaliação não entra na lista do parque; pedindo o computador, entra.
+	idle := StandardizationState{MachineID: "pc", Plan: protocol.StandardizationPlan{Revision: strings.Repeat("c", 64)}, EvaluatedAt: now.Add(time.Second)}
+	if err := st.SaveStandardizationState(ctx, idle); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]int{"": 1, "pc": 2, "outro": 0} {
+		if got, err := st.StandardizationStates(ctx, id); err != nil || len(got) != want {
+			t.Errorf("avaliações de %q: %d, quer %d (%v)", id, len(got), want, err)
+		}
+	}
+	idle.Plan.Warnings = []string{"o catálogo está desligado"}
+	if err := st.SaveStandardizationState(ctx, idle); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.StandardizationStates(ctx, ""); err != nil || len(got) != 2 {
+		t.Errorf("a avaliação com aviso não apareceu: %d (%v)", len(got), err)
+	}
+	idle.Plan.Warnings = nil
+	if err := st.SaveStandardizationState(ctx, idle); err != nil {
+		t.Fatal(err)
 	}
 	state.Plan.Revision = strings.Repeat("b", 64)
 	if err := st.SaveStandardizationState(ctx, state); err != nil {
@@ -91,7 +112,7 @@ func testStandardizationStore(t *testing.T, st standardStore) {
 	if err := st.ReportStandardization(ctx, "pc", `corp\ana`, result, now); !errors.Is(err, ErrStandardizationStale) {
 		t.Fatalf("relato obsoleto: %v", err)
 	}
-	states, err = st.StandardizationStates(ctx)
+	states, err = st.StandardizationStates(ctx, "")
 	if err != nil || states[0].ShortcutResult != nil {
 		t.Fatalf("relato da revisão anterior mantido: %+v %v", states, err)
 	}

@@ -220,3 +220,40 @@ func TestPadronizacaoComputadoresColados(t *testing.T) {
 		t.Error("o grupo não volta com os nomes, e com o ID no nome repetido")
 	}
 }
+
+// O acompanhamento mostra quem tem grupo, com o que falta primeiro, em páginas.
+func TestPadronizacaoAcompanhamentoEmPaginas(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	put := func(i int, state string, groups ...string) {
+		t.Helper()
+		id := fmt.Sprintf("std-%03d", i)
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "h" + id, OS: protocol.OSInfo{Family: "windows", ID: "windows", Hostname: "STD-" + id[4:]}}); err != nil {
+			t.Fatal(err)
+		}
+		plan := protocol.StandardizationPlan{Revision: strings.Repeat("a", 64), Policies: groups}
+		if state != "" {
+			plan.Apps = []protocol.StandardAppState{{App: "editor", Name: "Editor", State: state}}
+		}
+		if err := st.SaveStandardizationState(ctx, store.StandardizationState{MachineID: id, Plan: plan, EvaluatedAt: now.Add(time.Duration(i) * time.Second)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(0, "falta", "Financeiro") // a mais antiga, e a única com algo faltando
+	for i := 1; i < 60; i++ {
+		put(i, "em_dia", "Financeiro")
+	}
+	put(60, "")
+	first := pagina(h, "GET", "/painel/padronizacao", sessaoAdmin, nil).Body.String()
+	rows := first[strings.Index(first, `id="acompanhamento"`):]
+	if a, b := strings.Index(rows, "STD-000<"), strings.Index(rows, "STD-059<"); a < 0 || b < a {
+		t.Errorf("o que falta não veio primeiro (%d, %d)", a, b)
+	}
+	if !strings.Contains(rows, "1 a 50 de 60") || strings.Contains(rows, "STD-060<") || strings.Contains(rows, "STD-001<") {
+		t.Error("a primeira página não tem as 50 primeiras, ou mostra quem não tem grupo")
+	}
+	if second := pagina(h, "GET", "/painel/padronizacao?pagina=2", sessaoAdmin, nil).Body.String(); !strings.Contains(second, "51 a 60 de 60") || !strings.Contains(second, "STD-001<") {
+		t.Error("a segunda página não tem o resto")
+	}
+}

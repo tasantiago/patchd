@@ -126,7 +126,12 @@ type standardStateView struct {
 	MachineID, Name, Account, Policies, When, Shortcuts, Reported string
 	Apps                                                          []protocol.StandardAppState
 	Warnings                                                      []string
+	pending                                                       bool // falta aplicativo, há aviso ou atalho em conflito
 }
+
+// standardRows: avaliações por página.
+const standardRows = 50
+
 type standardInstallerRow struct {
 	store.StandardInstaller
 	Bundles []store.ScriptBundle
@@ -142,6 +147,8 @@ type standardizationView struct {
 	MachineCount int
 	ShortcutRows []standardShortcutRow
 	States       []standardStateView
+	Shown        string // "1 a 50 de 300"; vazio com uma página só
+	Prev, Next   string
 	ADText       string
 	CatalogOff   bool
 }
@@ -243,17 +250,17 @@ func (a *api) renderStandardization(w http.ResponseWriter, r *http.Request, stat
 	for _, s := range v.Editor.Shortcuts {
 		v.ShortcutRows = append(v.ShortcutRows, standardShortcutRow{StandardShortcut: s, Index: len(v.ShortcutRows) + 1})
 	}
-	n := min(len(v.ShortcutRows)+3, protocol.MaxStandardizationShortcuts)
-	for len(v.ShortcutRows) < n {
+	for n := min(len(v.ShortcutRows)+3, protocol.MaxStandardizationShortcuts); len(v.ShortcutRows) < n; {
 		v.ShortcutRows = append(v.ShortcutRows, standardShortcutRow{StandardShortcut: protocol.StandardShortcut{Kind: "site"}, Index: len(v.ShortcutRows) + 1})
 	}
-	states, err := a.store.StandardizationStates(r.Context())
+	states, err := a.store.StandardizationStates(r.Context(), "")
 	if err != nil {
 		a.internalError(w, r, "listar avaliações de padronização", err)
 		return
 	}
 	for _, s := range states {
-		row := standardStateView{MachineID: s.MachineID, Name: names[s.MachineID], Account: s.Account, Policies: strings.Join(s.Plan.Policies, ", "), When: a.stamp(s.EvaluatedAt), Apps: s.Plan.Apps, Warnings: s.Plan.Warnings, Shortcuts: "aguardando relato"}
+		row := standardStateView{MachineID: s.MachineID, Name: names[s.MachineID], Account: s.Account, Policies: strings.Join(s.Plan.Policies, ", "), When: a.stamp(s.EvaluatedAt), Apps: s.Plan.Apps, Warnings: s.Plan.Warnings, Shortcuts: "aguardando relato",
+			pending: len(s.Plan.Warnings) > 0 || slices.ContainsFunc(s.Plan.Apps, func(x protocol.StandardAppState) bool { return x.State != "em_dia" })}
 		if row.Name == "" {
 			row.Name = short(s.MachineID)
 		}
@@ -277,8 +284,32 @@ func (a *api) renderStandardization(w http.ResponseWriter, r *http.Request, stat
 			}
 			row.Shortcuts = fmt.Sprintf("%d aplicados/em dia; %d conflitos; %d removidos", applied, conflicts, removed)
 			row.Reported = a.stamp(*s.ShortcutsAt)
+			row.pending = row.pending || conflicts > 0
 		}
 		v.States = append(v.States, row)
+	}
+	// O que falta vem primeiro; dentro de cada parte, o mais recente.
+	slices.SortStableFunc(v.States, func(a, b standardStateView) int {
+		switch {
+		case a.pending == b.pending:
+			return 0
+		case a.pending:
+			return -1
+		}
+		return 1
+	})
+	n := len(v.States)
+	page, pages := pageOf(r.URL.Query().Get("pagina"), n, standardRows)
+	from, to := (page-1)*standardRows, min(page*standardRows, n)
+	at := func(page int) string { return "/painel/padronizacao?pagina=" + strconv.Itoa(page) + "#acompanhamento" }
+	if v.States = v.States[from:to]; pages > 1 {
+		v.Shown = fmt.Sprintf("%d a %d de %d", from+1, to, n)
+	}
+	if page > 1 {
+		v.Prev = at(page - 1)
+	}
+	if page < pages {
+		v.Next = at(page + 1)
 	}
 	a.render(w, r, status, "padronizacao", v)
 }

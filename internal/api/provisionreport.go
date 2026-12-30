@@ -324,15 +324,12 @@ func (a *api) standardItem(ctx context.Context, id string, add func(string, stri
 	if len(policies) == 0 {
 		return nil
 	}
-	states, err := a.store.StandardizationStates(ctx)
+	states, err := a.store.StandardizationStates(ctx, id)
 	if err != nil {
 		return err
 	}
 	seen, total := false, map[string]bool{}
 	for _, s := range states {
-		if s.MachineID != id {
-			continue
-		}
 		seen = true
 		for _, app := range s.Plan.Apps {
 			n := cmp.Or(app.Name, app.App)

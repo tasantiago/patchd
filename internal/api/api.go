@@ -69,7 +69,7 @@ type Store interface {
 	WithStandardizationLock(context.Context, string, func(context.Context) error) (bool, error)
 	StandardizationJobs(context.Context, string, time.Time) (map[string]store.JobRow, int, error)
 	SaveStandardizationState(context.Context, store.StandardizationState) error
-	StandardizationStates(context.Context) ([]store.StandardizationState, error)
+	StandardizationStates(ctx context.Context, machineID string) ([]store.StandardizationState, error)
 	ReportStandardization(context.Context, string, string, protocol.StandardizationResult, time.Time) error
 	MergeMachines(context.Context, string, string, string, store.AuditEvent) error
 	MachineMergeMembers(context.Context, string) ([]store.MachineMerge, error)

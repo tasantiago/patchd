@@ -333,8 +333,12 @@ func (m *Memory) MachinePlatform(ctx context.Context, machine string) (string, b
 	return mm.inventory.OS.Family, true, nil
 }
 
-func (p *Postgres) StandardizationStates(ctx context.Context) ([]StandardizationState, error) {
-	rows, err := p.pool.Query(ctx, `SELECT s.machine_id,s.account,s.plan,s.shortcut_result,s.shortcuts_at,s.evaluated_at FROM standardization_states s JOIN machines m ON m.id=s.machine_id WHERE m.retired_at IS NULL ORDER BY s.evaluated_at DESC,s.machine_id,s.account LIMIT 500`)
+// StandardizationStates são as avaliações de um computador (todas), ou, com machineID vazio, as 500 mais recentes do parque em que algum grupo se aplica. Sem esse
+// filtro, os computadores sem padrão nenhum, que também são avaliados a cada check-in, tomavam as 500 linhas.
+func (p *Postgres) StandardizationStates(ctx context.Context, machineID string) ([]StandardizationState, error) {
+	rows, err := p.pool.Query(ctx, `SELECT s.machine_id,s.account,s.plan,s.shortcut_result,s.shortcuts_at,s.evaluated_at FROM standardization_states s JOIN machines m ON m.id=s.machine_id
+		WHERE m.retired_at IS NULL AND CASE WHEN $1 <> '' THEN s.machine_id = $1 ELSE s.plan->'policies' NOT IN ('null','[]') OR s.plan ? 'warnings' END
+		ORDER BY s.evaluated_at DESC,s.machine_id,s.account LIMIT 500`, machineID)
 	if err != nil {
 		return nil, err
 	}
@@ -543,12 +547,12 @@ func (m *Memory) ReportStandardization(ctx context.Context, machine, account str
 	return nil
 }
 
-func (m *Memory) StandardizationStates(ctx context.Context) ([]StandardizationState, error) {
+func (m *Memory) StandardizationStates(ctx context.Context, machineID string) ([]StandardizationState, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	out := []StandardizationState{}
 	for _, s := range m.standardStates {
-		if mm := m.machines[s.MachineID]; mm != nil && mm.retiredAt.IsZero() {
+		if mm := m.machines[s.MachineID]; mm != nil && mm.retiredAt.IsZero() && (s.MachineID == machineID || machineID == "" && len(s.Plan.Policies)+len(s.Plan.Warnings) > 0) {
 			out = append(out, s)
 		}
 	}
