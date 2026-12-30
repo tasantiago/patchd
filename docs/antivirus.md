@@ -49,6 +49,8 @@ O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso est
 - O agente não tem assinatura digital de empresa. Um certificado de assinatura de código deixaria o alarme falso mais raro.
 - O código é aberto, neste repositório.
 
+- **A janela da conversa** ([conversa.md](conversa.md)) é da própria Central: aparece por cima das outras e acende a borda dos monitores quando a TI chama. Usa só as funções de desenho do Windows, só existe enquanto
+  há uma conversa ou um pedido de acesso, e não captura a tela, não escuta o teclado das outras janelas nem cria processo.
 - **O pen drive de instalação** ([provisionamento.md](provisionamento.md)) leva dois `.cmd`, um `.vbs` e o `.msi`, às claras, e, no domínio, o arquivo que o `djoin` gravou. Eles rodam dentro do instalador
   do Windows, onde ainda não há antivírus; o `.vbs` só lê o número de série, os discos e o relógio. Quem pode estranhá-los é o antivírus do computador em que o pen
   drive é feito: se acontecer, extraia o `.zip` direto no pen drive, e avise o projeto do nome da detecção. Para entrar no

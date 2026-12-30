@@ -110,5 +110,13 @@ Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depe
 De ponta a ponta, com o painel, o servidor, o agente, o canal local e a Central de verdade, e as duas páginas no
 Chromium: a mensagem chega ao outro lado em cerca de 1 segundo, e o que a pessoa estava digitando não se perde.
 Cada página e cada ação, dos dois lados, também foi repetida com cada consulta do banco falhando: a mensagem que deu erro
-não ficou gravada, e a que ficou não dá erro. Foram trocados por peças de teste só o ícone, a abertura do navegador e a identificação da conta. Num computador da instituição, com o ícone e o
-navegador de cada um, ainda não.
+não ficou gravada, e a que ficou não dá erro. Foram trocados por peças de teste só o ícone, a abertura do navegador e a
+identificação da conta.
+
+A janela foi aberta num Windows Server 2025 de verdade, no CI, com o monitor dele e com a tela repartida em três: chegar,
+responder, minimizar, ser chamada, trocar de monitor, o pedido da tela e o fim, com foto de cada passo. A Central com a
+janela também, com o clique da pessoa chegando ao agente. Repetir cada ação não deixa janela nem recurso do Windows para
+trás. O ClamAV, as regras do YARA e o Defender não acusaram a Central com ela dentro.
+
+**Não foi conferido:** três monitores físicos, com zoom diferente em cada um (só simulados, no Wine), o som, o leitor de
+tela, e um computador da instituição com o antivírus dela.

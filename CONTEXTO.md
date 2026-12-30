@@ -57,6 +57,11 @@ Fase 32, a conversa (`docs/conversa.md`): `internal/api/talk.go` (o agente), `ta
 (a Central), migração 0174, capacidade `conversa-v1`. Não é job. `a.stopping()` solta as esperas longas quando o servidor vai encerrar.
 
 **Estado das Fases 31 e 32 (30/12):** tudo pronto e testado aqui e no CI. **Falta, e depende de gente:** publicar a versão, atualizar os agentes e ver a conversa num computador da casa, com o antivírus dela.
+
+Fase 33, a janela da conversa no Windows (`docs/conversa.md`): `internal/chatwin` (a janela, os cartões, a borda e a regra de quando chamar: `attention.go` não depende do Windows) e `internal/userapp/talkwindow.go` (o que ela mostra e faz).
+Migração 0175. `protocol.TalkView.Nudges` é o "Chamar a atenção" do painel, e `TalkAsk` a pergunta do Windows que está na tela. No Mac e no Linux, e se a janela não abrir, continua a página no navegador.
+O `scripts.yml` abre a janela num Windows de verdade e guarda as fotos (`janela-da-conversa`): **mudou o desenho, olhe as fotos**.
+
 `TestRoboDizOQueNaoLeu` cobra que o robô diga o que não conseguiu ler: leitura nova no `/maquina` ou no `/resumo` passa pelo `read`.
 
 ## Decisões
