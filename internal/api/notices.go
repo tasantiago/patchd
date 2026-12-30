@@ -428,9 +428,9 @@ func (a *api) tgNoticeBuildings(ctx context.Context, c *telegram.Client, chat in
 		a.tgSend(ctx, c, chat, tgWarn("Não deu para ler os prédios agora; tente de novo em instantes."), nil)
 		return
 	}
-	needle, count := guideSearch(strings.TrimSpace(q)), map[string]int{}
+	needle, count := foldText(strings.TrimSpace(q)), map[string]int{}
 	for _, e := range all {
-		if b := e.Asset.Building; b != "" && strings.Contains(guideSearch(texto.PlaceName(b)), needle) {
+		if b := e.Asset.Building; b != "" && strings.Contains(foldText(texto.PlaceName(b)), needle) {
 			count[b]++
 		}
 	}

@@ -240,12 +240,12 @@ func tpInstallerOf(m map[string]tpInstaller, app string) tpInstaller {
 // Visual C++ 2008 ou o .NET, só aparecem em "mostrar todos os identificados"). Em ordem
 // alfabética. noRef: quantos sem referência ficaram de fora (com os outros filtros valendo).
 func filterTP(progs []tpProgram, inst map[string]tpInstaller, q tpQuery) (out []tpProgram, noRef int) {
-	needle := strings.ToLower(q.Q)
+	needle := foldText(q.Q)
 	for _, p := range progs {
 		if p.Problems == 0 && !q.All {
 			continue
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(p.Program), needle) && !strings.Contains(strings.ToLower(p.AppID), needle) {
+		if needle != "" && !strings.Contains(foldText(p.Program), needle) && !strings.Contains(foldText(p.AppID), needle) {
 			continue
 		}
 		if q.Inst != "" && !tpMatches(tpInstallerOf(inst, p.AppID), q.Inst) {

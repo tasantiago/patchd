@@ -636,16 +636,16 @@ func (a *api) coverageRowsOf(rep coverageState, now time.Time, admin bool) map[s
 }
 
 func filterRecoveries(rows []recoveryRow, q string) []recoveryRow {
-	if q = strings.ToLower(q); q == "" {
+	if q = foldText(q); q == "" {
 		return rows
 	}
 	return slices.DeleteFunc(slices.Clone(rows), func(x recoveryRow) bool {
-		return !strings.Contains(strings.ToLower(x.Name+" "+x.Version+" "+x.What+" "+x.Why+" "+x.State), q)
+		return !strings.Contains(foldText(x.Name+" "+x.Version+" "+x.What+" "+x.Why+" "+x.State), q)
 	})
 }
 
 func filterCoverage(rows []coverageRow, q, signal string) []coverageRow {
-	if q = strings.ToLower(q); q == "" && signal == "" {
+	if q = foldText(q); q == "" && signal == "" {
 		return rows
 	}
 	var out []coverageRow
@@ -653,7 +653,7 @@ func filterCoverage(rows []coverageRow, q, signal string) []coverageRow {
 		if signal != "" && r.Group.Key != signal {
 			continue
 		}
-		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{r.Name, r.System, r.IP, strings.Join(r.Signs, " ")}, "\x00")), q) {
+		if q == "" || strings.Contains(foldText(strings.Join([]string{r.Name, r.System, r.IP, strings.Join(r.Signs, " ")}, "\x00")), q) {
 			out = append(out, r)
 		}
 	}

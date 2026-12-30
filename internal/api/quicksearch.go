@@ -15,7 +15,7 @@ import (
 // série, o tombo ou o começo do ID de uma máquina. Um resultado só abre a máquina direto;
 // vários (ou nenhum) caem na lista de equipamentos já filtrada, onde dá para refinar. Quando o que
 // se digitou só casa com gente, quem atende cai em "Quem está ligando?" (person.go). Um código de erro, ou a
-// mensagem com ele, abre o que ele quer dizer (codes.go).
+// mensagem com ele, abre o que ele quer dizer (codes.go). E o nome de uma tela abre a tela (screens.go).
 
 // quickSearch: GET /painel/buscar?q=.
 func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
@@ -56,11 +56,14 @@ func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	found := filterEquip(all, equipQuery{Field: "todos", Q: q})
+	hits, exactScreen := screenHits(q, a.screenShown(r.Context(), a.base(r, "", "")))
 	switch {
 	case len(byID) == 1:
 		http.Redirect(w, r, machinePath(byID[0].ID), http.StatusFound)
 	case len(exact) == 1:
 		http.Redirect(w, r, machinePath(exact[0].ID), http.StatusFound)
+	case exactScreen:
+		http.Redirect(w, r, hits[0].Path, http.StatusFound) // "campanhas", "linux", "senha da bios em lote": o nome da tela
 	case len(found) == 1:
 		http.Redirect(w, r, machinePath(found[0].ID), http.StatusFound)
 	default:
@@ -76,6 +79,9 @@ func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(found) == 0 && strings.HasPrefix(list, "/painel/inventario") && errcode.Mentions(q) && len(errcode.Lookup(q)) > 0 {
 			list = codeURL(q) // "1603", "erro 691": nenhum computador, e ninguém, com esse nome
+		}
+		if len(found) == 0 && strings.HasPrefix(list, "/painel/inventario") && len(hits) == 1 {
+			list = hits[0].Path
 		}
 		http.Redirect(w, r, list, http.StatusFound)
 	}

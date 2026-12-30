@@ -141,7 +141,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 			v.Error = "Informe uma rede IPv4 em CIDR, por exemplo 192.0.2.0/24."
 		}
 	}
-	query := strings.ToLower(v.Query)
+	query := foldText(v.Query)
 	rows = slices.DeleteFunc(rows, func(row discoveryObservation) bool {
 		if v.Error != "" || (v.Source != "" && row.Source != v.Source) || (prefix.IsValid() && !prefix.Contains(netip.MustParseAddr(row.IP))) {
 			return true
@@ -169,7 +169,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		for _, reporter := range row.SeenBy {
 			text += " " + reporter.Name + " " + reporter.ID
 		}
-		return !strings.Contains(strings.ToLower(text), query)
+		return !strings.Contains(foldText(text), query)
 	})
 	slices.SortFunc(rows, func(a, b discoveryObservation) int {
 		var order int

@@ -116,7 +116,7 @@ func scopeFormFrom(o *deployOverview, in scopeInput, q string) scopeForm {
 	for _, x := range in.Floors {
 		chosenF[x] = true
 	}
-	needle := strings.ToLower(strings.TrimSpace(q))
+	needle := foldText(strings.TrimSpace(q))
 	for _, b := range o.Buildings {
 		if !b.Present && b.Machines == 0 {
 			continue
@@ -140,7 +140,7 @@ func scopeFormFrom(o *deployOverview, in scopeInput, q string) scopeForm {
 			opt.Open = opt.Open || fo.Checked
 			opt.Floors = append(opt.Floors, fo)
 		}
-		visible := needle == "" || strings.Contains(strings.ToLower(b.Name), needle) || strings.Contains(strings.ToLower(texto.PlaceName(b.Name)), needle)
+		visible := needle == "" || strings.Contains(foldText(b.Name), needle) || strings.Contains(foldText(texto.PlaceName(b.Name)), needle)
 		if b.Machines > 0 {
 			f.PilotBuildings = append(f.PilotBuildings, optView{Value: id, Label: fmt.Sprintf("%s · %d equip.", texto.PlaceName(b.Name), b.Machines), Selected: in.PilotBuilding == id})
 		}

@@ -483,7 +483,7 @@ func (a *api) appleView(r *http.Request, s panel.Session) (applePageView, error)
 			if v.State != "" && d.D.Evaluation.Status != v.State {
 				continue
 			}
-			if v.Q != "" && !strings.Contains(strings.ToLower(d.D.Name+" "+d.D.Serial+" "+d.D.Model+" "+d.D.Platform), strings.ToLower(v.Q)) {
+			if v.Q != "" && !strings.Contains(foldText(d.D.Name+" "+d.D.Serial+" "+d.D.Model+" "+d.D.Platform), foldText(v.Q)) {
 				continue
 			}
 			filtered = append(filtered, d)

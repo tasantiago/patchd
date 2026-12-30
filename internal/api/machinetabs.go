@@ -209,13 +209,13 @@ func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp fu
 		v.Packages, v.All = len(inv.Software), v.Q == "" && q.Get("todos") == "1"
 		v.ProgramsHref, v.PackagesHref = machinePath(id)+"?aba=software", machinePath(id)+"?aba=software&todos=1"
 	}
-	needle := strings.ToLower(v.Q)
+	needle := foldText(v.Q)
 	list := make([]protocol.Software, 0, len(inv.Software))
 	for _, s := range inv.Software {
 		if needle == "" && v.Programs > 0 && !v.All && s.Title == "" {
 			continue
 		}
-		if needle == "" || strings.Contains(strings.ToLower(s.Title+"\n"+s.Name+" "+s.Publisher+" "+s.Version), needle) {
+		if needle == "" || strings.Contains(foldText(s.Title+"\n"+s.Name+" "+s.Publisher+" "+s.Version), needle) {
 			list = append(list, s)
 		}
 	}

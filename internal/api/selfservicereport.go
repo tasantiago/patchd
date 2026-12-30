@@ -453,8 +453,8 @@ func ssWhat(j store.JobRow, appNames map[string]string, loc *time.Location) (app
 // ssMatches: a busca da lista de pedidos, sem diferença de maiúsculas, na conta, no nome de
 // quem pediu, no nome da máquina, no ID dela e no pedido (o programa e a versão).
 func ssMatches(q string, fields ...string) bool {
-	q = strings.ToLower(q)
-	return slices.ContainsFunc(fields, func(f string) bool { return strings.Contains(strings.ToLower(f), q) })
+	q = foldText(q)
+	return slices.ContainsFunc(fields, func(f string) bool { return strings.Contains(foldText(f), q) })
 }
 
 // ss-usuario: o nome de exibição (o do AD, pelos usuários conectados nas máquinas) e, embaixo,

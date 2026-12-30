@@ -359,11 +359,11 @@ func (a *api) dupsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.At = a.stampKept(at, renewing)
-	needle := strings.ToLower(search)
+	needle := foldText(search)
 	var shown []dupProgram
 	machines := map[string]bool{}
 	for _, p := range list {
-		if needle != "" && !strings.Contains(p.Key, needle) && !strings.Contains(strings.ToLower(p.Publisher), needle) {
+		if needle != "" && !strings.Contains(foldText(p.Key), needle) && !strings.Contains(foldText(p.Publisher), needle) {
 			continue
 		}
 		shown = append(shown, p)

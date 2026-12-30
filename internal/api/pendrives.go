@@ -144,7 +144,7 @@ func (a *api) penDrivesPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		a.internalError(w, r, "ler os computadores", err)
 		return
 	}
-	where, needle := penDriveMachines(all), strings.ToLower(v.Q)
+	where, needle := penDriveMachines(all), foldText(v.Q)
 	for _, m := range where {
 		if len(m) > 1 {
 			v.NMany++
@@ -158,7 +158,7 @@ func (a *api) penDrivesPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	}
 	for _, d := range all {
 		row := a.penDriveRow(d, where, eq)
-		if needle != "" && !strings.Contains(strings.ToLower(strings.Join([]string{d.Name, d.Serial, row.Machine, row.Place}, "\n")), needle) {
+		if needle != "" && !strings.Contains(foldText(strings.Join([]string{d.Name, d.Serial, row.Machine, row.Place}, "\n")), needle) {
 			continue
 		}
 		if v.Found++; len(v.Rows) < penDrivePage {

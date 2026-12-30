@@ -278,7 +278,7 @@ func (q postureQuery) href(path string) string {
 
 // filter: as linhas do filtro, as piores primeiro. Sem filtro nenhum, só as com problema.
 func (q postureQuery) filter(all []postureRow) []postureRow {
-	needle := strings.ToLower(q.Q)
+	needle := foldText(q.Q)
 	out := []postureRow{}
 	for _, r := range all {
 		level := r.Worst
@@ -295,7 +295,7 @@ func (q postureQuery) filter(all []postureRow) []postureRow {
 		case q.Level == "" && needle == "" && level != posture.Bad && level != posture.Warn:
 			continue
 		}
-		if needle != "" && !slices.ContainsFunc(r.E.texts("todos"), func(s string) bool { return strings.Contains(strings.ToLower(s), needle) }) {
+		if needle != "" && !slices.ContainsFunc(r.E.texts("todos"), func(s string) bool { return strings.Contains(foldText(s), needle) }) {
 			continue
 		}
 		out = append(out, r)

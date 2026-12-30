@@ -286,7 +286,7 @@ func (q patchQuery) href() string {
 }
 
 func filterPatch(items []patchItem, q patchQuery) []patchItem {
-	needle := strings.ToLower(q.Q)
+	needle := foldText(q.Q)
 	out := []patchItem{}
 	for _, p := range items {
 		switch q.Status {
@@ -309,7 +309,7 @@ func filterPatch(items []patchItem, q patchQuery) []patchItem {
 		if q.Sev != "" && severityRank(p.Severity) < sevFilters[q.Sev] {
 			continue
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(p.ID+" "+p.FixedIn+" "+p.Note), needle) {
+		if needle != "" && !strings.Contains(foldText(p.ID+" "+p.FixedIn+" "+p.Note), needle) {
 			continue
 		}
 		out = append(out, p)

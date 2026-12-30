@@ -148,7 +148,7 @@ var historyDays = []struct {
 }{{0, "desde sempre"}, {30, "nos últimos 30 dias"}, {90, "nos últimos 90 dias"}, {365, "no último ano"}}
 
 func (h historyQuery) filter(l []formatRecord, now time.Time) []formatRecord {
-	needle := strings.ToLower(h.Q)
+	needle := foldText(h.Q)
 	tombo := strings.TrimLeft(needle, "0")
 	return slices.DeleteFunc(l, func(f formatRecord) bool {
 		if h.How == "ficha" && f.Outside || h.How == "fora" && !f.Outside || h.Days > 0 && now.Sub(f.At) > time.Duration(h.Days)*24*time.Hour {
@@ -158,7 +158,7 @@ func (h historyQuery) filter(l []formatRecord, now time.Time) []formatRecord {
 			return false
 		}
 		for _, s := range []string{f.Name, f.Serial, f.Place, f.Image, f.Before} {
-			if strings.Contains(strings.ToLower(s), needle) {
+			if strings.Contains(foldText(s), needle) {
 				return false
 			}
 		}

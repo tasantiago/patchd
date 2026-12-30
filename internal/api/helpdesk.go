@@ -591,12 +591,12 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	if l, err := a.store.ActiveUserNotices(ctx, a.now()); err == nil {
 		v.Notices = len(l)
 	}
-	needle := strings.ToLower(v.Q)
+	needle := foldText(v.Q)
 	var rows []helpRow
 	for _, t := range list {
 		row := a.helpRowOf(t, where)
 		row.Answered = answered[t.ID]
-		if needle != "" && !strings.Contains(strings.ToLower(strings.Join([]string{strconv.FormatInt(t.ID, 10), row.Machine, t.Person, t.Account, row.Place, row.Category, t.Text, t.Assigned}, "\n")), needle) {
+		if needle != "" && !strings.Contains(foldText(strings.Join([]string{strconv.FormatInt(t.ID, 10), row.Machine, t.Person, t.Account, row.Place, row.Category, t.Text, t.Assigned}, "\n")), needle) {
 			continue
 		}
 		rows = append(rows, row)

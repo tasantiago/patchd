@@ -368,13 +368,13 @@ func (q macsQuery) href(path string) string {
 
 // filter: as linhas do filtro, quem mais precisa de alguém primeiro.
 func (q macsQuery) filter(all []macRow) []macRow {
-	needle := strings.ToLower(q.Q)
+	needle := foldText(q.Q)
 	out := []macRow{}
 	for _, m := range all {
 		if q.Situation != "" && m.Situation != q.Situation || q.Version != "" && m.Version != q.Version || q.Disk != "" && m.Disk != q.Disk || q.Need != "" && !slices.Contains(m.Lacks, q.Need) {
 			continue
 		}
-		if needle != "" && !slices.ContainsFunc(m.E.texts("todos"), func(s string) bool { return strings.Contains(strings.ToLower(s), needle) }) {
+		if needle != "" && !slices.ContainsFunc(m.E.texts("todos"), func(s string) bool { return strings.Contains(foldText(s), needle) }) {
 			continue
 		}
 		out = append(out, m)

@@ -255,10 +255,10 @@ func v1DeviceMatches(r v1Device, state string) bool {
 func selectV1Devices(rows []v1Device, q v1DeviceQuery) []v1Device {
 	out := []v1Device{}
 	for _, r := range rows {
-		if q.Scope == "patchd" && !r.InPatchD || q.Scope == "trend" && r.InPatchD || q.Building != "" && !strings.Contains(strings.ToLower(texto.PlaceName(r.Building)+" "+r.Building), strings.ToLower(q.Building)) || q.Machine != "" && r.MachineID != q.Machine {
+		if q.Scope == "patchd" && !r.InPatchD || q.Scope == "trend" && r.InPatchD || q.Building != "" && !strings.Contains(foldText(texto.PlaceName(r.Building)+" "+r.Building), foldText(q.Building)) || q.Machine != "" && r.MachineID != q.Machine {
 			continue
 		}
-		if q.Q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.Name, r.IP, r.OS, r.Place, r.User, r.MachineID, strings.Join(r.GUIDs, " "), strings.Join(r.Products, " ")}, " ")), strings.ToLower(q.Q)) {
+		if q.Q != "" && !strings.Contains(foldText(strings.Join([]string{r.Name, r.IP, r.OS, r.Place, r.User, r.MachineID, strings.Join(r.GUIDs, " "), strings.Join(r.Products, " ")}, " ")), foldText(q.Q)) {
 			continue
 		}
 		if !v1DeviceMatches(r, q.State) {

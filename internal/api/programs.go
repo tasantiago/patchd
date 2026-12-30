@@ -266,7 +266,7 @@ func otherName(title, name string) string {
 // aparecem os que estão no menu.
 func filterPrograms(list []fleetProgram, osID, search string, system bool) (shown []fleetProgram, counts map[string]int, hidden int) {
 	counts = map[string]int{}
-	needle := strings.ToLower(search)
+	needle := foldText(search)
 	menu := slices.ContainsFunc(list, func(p fleetProgram) bool { return p.OS == "linux" && p.Title != "" }) // nenhum: só há agentes anteriores
 	for _, p := range list {
 		if p.System || menu && needle == "" && p.OS == "linux" && p.Title == "" {
@@ -281,7 +281,7 @@ func filterPrograms(list []fleetProgram, osID, search string, system bool) (show
 		if p.OS != osID {
 			continue
 		}
-		if needle != "" && !strings.Contains(p.Key, needle) && !strings.Contains(strings.ToLower(p.Publisher+"\n"+p.Title), needle) {
+		if needle != "" && !strings.Contains(foldText(p.Key), needle) && !strings.Contains(foldText(p.Publisher+"\n"+p.Title), needle) {
 			continue
 		}
 		shown = append(shown, p)

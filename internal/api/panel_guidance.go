@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/texto"
@@ -158,22 +159,21 @@ type helpView struct {
 	Tasks []panelGuide
 }
 
+// guideShown: o assunto serve para esta pessoa, neste servidor.
+func (a *api) guideShown(b pageBase, g panelGuide) bool {
+	return !(g.Admin && !b.Admin || g.ID == "preferencias" && !b.ParamsOn || g.ID == "saude" && a.health == nil || g.ID == "antivirus" && !b.VisionOneOn || g.ID == "atendimento" && !b.Tickets)
+}
+
+func guideMatches(text string, words []string) bool {
+	text = foldText(text)
+	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) })
+}
+
 func (a *api) helpPage(w http.ResponseWriter, r *http.Request) {
 	v := helpView{pageBase: a.base(r, "Ajuda e primeiros passos", "ajuda"), Query: texto.Clip(strings.TrimSpace(r.URL.Query().Get("q")), 100)}
-	words := strings.Fields(guideSearch(v.Query))
+	words := strings.Fields(foldText(v.Query))
 	for _, task := range panelGuides {
-		if task.Admin && !v.Admin || task.ID == "preferencias" && !v.ParamsOn || task.ID == "saude" && a.health == nil || task.ID == "antivirus" && !v.VisionOneOn || task.ID == "atendimento" && !v.Tickets {
-			continue
-		}
-		text := guideSearch(task.Title + " " + task.Summary + " " + task.Keywords + " " + strings.Join(task.Steps, " "))
-		match := true
-		for _, word := range words {
-			if !strings.Contains(text, word) {
-				match = false
-				break
-			}
-		}
-		if match {
+		if a.guideShown(v.pageBase, task) && guideMatches(task.Title+" "+task.Summary+" "+task.Keywords+" "+strings.Join(task.Steps, " "), words) {
 			v.Tasks = append(v.Tasks, task)
 		}
 	}
@@ -183,7 +183,8 @@ func (a *api) helpPage(w http.ResponseWriter, r *http.Request) {
 // plainAccents: para as buscas que não olham o acento. Montado uma vez: a dos alertas o usa em cada linha.
 var plainAccents = strings.NewReplacer("á", "a", "à", "a", "ã", "a", "â", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
 
-func guideSearch(s string) string { return plainAccents.Replace(strings.ToLower(s)) }
+// foldText: minúsculas e sem acento, dos dois lados da comparação: "joao" acha João, e "predio" acha Prédio.
+func foldText(s string) string { return plainAccents.Replace(strings.ToLower(s)) }
 
 type settingsNavItem struct {
 	Label, Href string

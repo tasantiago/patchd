@@ -131,10 +131,10 @@ func searchAlerts(list []store.PerfAlert, places map[string]alertPlace, q string
 	if q == "" {
 		return list
 	}
-	q = guideSearch(q)
+	q = foldText(q)
 	return slices.DeleteFunc(slices.Clone(list), func(al store.PerfAlert) bool {
 		p := places[al.MachineID]
-		return !strings.Contains(guideSearch(p.Name+"\n"+p.Place+"\n"+al.MachineID), q)
+		return !strings.Contains(foldText(p.Name+"\n"+p.Place+"\n"+al.MachineID), q)
 	})
 }
 

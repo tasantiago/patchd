@@ -151,3 +151,33 @@ func TestPainelComprimeAsPaginas(t *testing.T) {
 		t.Error("a folha de estilo sai comprimida")
 	}
 }
+
+// A busca do topo também acha telas: pelo nome, direto; por um pedaço, no quadro acima dos computadores. Só as que a pessoa pode abrir.
+func TestBuscaAchaTelas(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	semeiaEquipamentos(t, st, 12)
+	for _, c := range []struct{ cookie, q, want string }{
+		{sessaoAdmin, "campanhas", "/painel/campanhas"},
+		{sessaoAdmin, "senha da BIOS em lote", "/painel/bios/lote"},
+		{sessaoTeste, "senha da BIOS em lote", "/painel/inventario?q=senha+da+BIOS+em+lote"}, // não é dele
+		{sessaoAdmin, "duplicados", "/painel/inventario/duplicados"},
+		{sessaoAdmin, "bios", "/painel/inventario?q=bios"},
+		{sessaoAdmin, "PC-007", "/painel/maquinas/e007-0000"},
+	} {
+		if r := pagina(h, "GET", "/painel/buscar?q="+url.QueryEscape(c.q), c.cookie, nil); r.Header().Get("Location") != c.want {
+			t.Errorf("%q: %q, quer %q", c.q, r.Header().Get("Location"), c.want)
+		}
+	}
+	b := pagina(h, "GET", "/painel/inventario?q=bios", sessaoAdmin, nil).Body.String()
+	for _, want := range []string{"Telas do painel com “bios”", `href="/painel/bios"`, `href="/painel/ajuda#bios`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("o quadro das telas não traz %q", want)
+		}
+	}
+	if b := pagina(h, "GET", "/painel/inventario?q=rotacao", sessaoTeste, nil).Body.String(); strings.Contains(b, "/painel/bios/rotacao") {
+		t.Error("o quadro oferece a tela que só o administrador abre")
+	}
+	if b := pagina(h, "GET", "/painel/inventario?q=pc-007", sessaoAdmin, nil).Body.String(); strings.Contains(b, "Telas do painel com") {
+		t.Error("o quadro aparece sem nenhuma tela")
+	}
+}

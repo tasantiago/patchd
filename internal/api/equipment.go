@@ -385,7 +385,7 @@ func (e equip) inRange(r ipRange) bool { return slices.ContainsFunc(e.ips, r.con
 // busca por IP (ou em todos os campos), uma faixa (10.1.2.0/24, 10.1.2.10-50, 10.1.2.*) vale
 // pela faixa, não pelo texto.
 func filterEquip(list []equip, q equipQuery) []equip {
-	needle := strings.ToLower(q.Q)
+	needle := foldText(q.Q)
 	rng, isRange := q.ipRange()
 	out := []equip{}
 	for _, e := range list {
@@ -417,7 +417,7 @@ func filterEquip(list []equip, q equipQuery) []equip {
 			if !e.inRange(rng) {
 				continue
 			}
-		} else if needle != "" && !slices.ContainsFunc(e.texts(q.Field), func(s string) bool { return strings.Contains(strings.ToLower(s), needle) }) {
+		} else if needle != "" && !slices.ContainsFunc(e.texts(q.Field), func(s string) bool { return strings.Contains(foldText(s), needle) }) {
 			continue
 		}
 		out = append(out, e)
@@ -556,6 +556,7 @@ type equipRow struct {
 
 type equipView struct {
 	pageBase
+	Links                  *screenLinks // as telas do painel com o que se digitou
 	Total, Online, Offline int
 	NoInventory            int    // registradas que nunca mandaram o inventário
 	KPINoInv               string // o link do cartão delas
@@ -794,6 +795,9 @@ func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 			row.User, row.UserMore = userLabel(e.Users[0]), len(e.Users)-1
 		}
 		v.Rows = append(v.Rows, row)
+	}
+	if q.Q != "" && q.Field == "todos" && q.Page <= 1 {
+		v.Links = a.screenLinksFor(r.Context(), v.pageBase, q.Q)
 	}
 	a.render(w, r, http.StatusOK, "inventario", v)
 }

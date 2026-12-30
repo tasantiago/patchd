@@ -900,7 +900,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <aside class="lado" id="menu-principal" aria-label="menu lateral">
 <a class="marca" href="/painel/" title="{{.Brand}}" aria-label="{{.Brand}} · Início">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + shieldSVG + `</span>{{end}}<span class="rot">{{.Brand}}</span></a>
 <label class="fechar-menu" for="menu" title="Fechar menu" aria-hidden="true">` + icFecharMenu + `</label>
-<form class="busca-lado" method="get" action="/painel/buscar" role="search"><label for="busca-lado" class="sr">Buscar computador, pessoa ou código de erro</label>` + ui.IcBusca + `<input id="busca-lado" type="search" name="q" placeholder="Computador, pessoa, erro…" maxlength="300" autocomplete="off"></form>
+<form class="busca-lado" method="get" action="/painel/buscar" role="search"><label for="busca-lado" class="sr">Buscar computador, pessoa ou código de erro</label>` + ui.IcBusca + `<input id="busca-lado" type="search" name="q" placeholder="Computador, pessoa, tela, erro…" maxlength="300" autocomplete="off"></form>
 <nav aria-label="principal">
 <div class="nav-lista">
 <p class="grupo"><span class="rot">Navegação</span></p>
@@ -938,7 +938,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <header class="barra-topo">
 <label for="menu" class="hamb" title="Recolher ou abrir o menu">` + ui.IcMenu + `<span class="sr">menu</span></label>
 <nav class="trilha" aria-label="onde você está">{{with .Section}}<span class="secao">{{.}}</span><span class="sep" aria-hidden="true">›</span>{{end}}{{with .Parent}}<a class="secao" href="{{.Href}}">{{.Label}}</a><span class="sep" aria-hidden="true">›</span>{{end}}<span class="titulo">{{.Leaf}}</span></nav>
-<form class="busca-topo" method="get" action="/painel/buscar" role="search"><label for="busca-topo" class="sr">Buscar computador ou pessoa por nome, IP, série, tombo ou ID, ou um código de erro</label>` + ui.IcBusca + `<input id="busca-topo" type="search" name="q" placeholder="Buscar: computador, pessoa, IP, erro…" maxlength="300" autocomplete="off" accesskey="k" title="Nome do computador, IP, pessoa, número de série, tombo ou começo do ID; ou um código de erro. Um resultado só abre direto."><button type="submit" class="sr">Buscar</button></form>
+<form class="busca-topo" method="get" action="/painel/buscar" role="search"><label for="busca-topo" class="sr">Buscar computador ou pessoa por nome, IP, série, tombo ou ID, ou um código de erro</label>` + ui.IcBusca + `<input id="busca-topo" type="search" name="q" placeholder="Buscar: computador, pessoa, tela, erro…" maxlength="300" autocomplete="off" accesskey="k" title="Nome do computador, IP, pessoa, número de série, tombo ou começo do ID; o nome de uma tela do painel (ex.: senha da BIOS); ou um código de erro. Um resultado só abre direto."><button type="submit" class="sr">Buscar</button></form>
 {{template "page-guide" .}}
 <details class="conta" name="atalho-painel"><summary title="{{.Session.Username}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="nome"><strong>{{.Session.Greeting}}</strong><small>{{.RoleLabel}} · {{.Session.SourceLabel}}</small></span>` + ui.IcAbaixo + `</summary>
 <div class="conta-menu"><p><strong>{{.Session.Greeting}}</strong><span>{{.Session.Username}} · {{.Session.SourceLabel}} · {{.Session.Role}}</span></p>
@@ -998,7 +998,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{define "inventario"}}{{template "topo" .}}
 <h1>Inventário <span class="muted">› Equipamentos</span></h1>
-{{template "inventario-abas" "equipamentos"}}
+{{template "inventario-abas" "equipamentos"}}{{template "telas-achadas" .}}
 <ul class="kpis">
 <li><a class="kpi{{if not .Status}} ativo{{end}}" href="{{.KPIAll}}"><span class="kpi-rot">Equipamentos</span><span class="kpi-val">{{.Total}}</span></a></li>
 <li><a class="kpi{{if eq .Status "online"}} ativo{{end}}" href="{{.KPIOnline}}"><span class="kpi-rot">Online</span><span class="kpi-val {{cor "v-verde" .Online}}">{{.Online}}</span><span class="kpi-sub">check-in nas últimas 2 h</span></a></li>

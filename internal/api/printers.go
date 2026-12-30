@@ -198,13 +198,13 @@ func (a *api) printersData(r *http.Request) (printersView, map[string]string, er
 		return v, nil, err
 	}
 	v.Total = len(list)
-	needle := strings.ToLower(v.Q)
+	needle := foldText(v.Q)
 	for _, p := range list {
 		row := printerRow{Printer: p, Place: printerPlace(p), For: "Windows"}
 		if protocol.PrinterFits("linux", p.Path) {
 			row.For = "Linux"
 		}
-		if strings.Contains(strings.ToLower(strings.Join([]string{p.Name, p.Path, p.Building, row.Place, p.Note, row.For}, "\n")), needle) {
+		if strings.Contains(foldText(strings.Join([]string{p.Name, p.Path, p.Building, row.Place, p.Note, row.For}, "\n")), needle) {
 			v.List = append(v.List, row)
 		}
 	}

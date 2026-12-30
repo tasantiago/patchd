@@ -283,13 +283,13 @@ func (q linuxQuery) text() string {
 
 // filter: as linhas do filtro, quem mais precisa de alguém primeiro.
 func (q linuxQuery) filter(all []linuxRow) []linuxRow {
-	needle := strings.ToLower(q.Q)
+	needle := foldText(q.Q)
 	out := []linuxRow{}
 	for _, m := range all {
 		if q.Situation != "" && m.Situation != q.Situation || q.Release != "" && m.Release != q.Release || q.Need != "" && !slices.Contains(m.Lacks, q.Need) {
 			continue
 		}
-		if needle != "" && !slices.ContainsFunc(append(m.E.texts("todos"), m.desk()), func(s string) bool { return strings.Contains(strings.ToLower(s), needle) }) {
+		if needle != "" && !slices.ContainsFunc(append(m.E.texts("todos"), m.desk()), func(s string) bool { return strings.Contains(foldText(s), needle) }) {
 			continue
 		}
 		out = append(out, m)

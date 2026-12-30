@@ -510,3 +510,39 @@ func TestMatrizDeRotasNaPratica(t *testing.T) {
 		t.Errorf("admin depois das tentativas: %d", w.Code)
 	}
 }
+
+// Toda tela que se abre sem escolher nada antes está na busca do topo, com o perfil da própria rota. A que não pode estar tem o motivo aqui.
+func TestTodaTelaEstaNaBusca(t *testing.T) {
+	fora := map[string]string{
+		"/painel/aneis": "endereço antigo", "/painel/frota": "endereço antigo", "/painel/grupos-implantacao": "endereço antigo", "/painel/buscar": "a própria busca",
+		"/painel/atendimento/lote": "vem dos pedidos marcados", "/painel/inventario/programa": "de um programa", "/painel/inventario/duplicado": "de um programa",
+		"/painel/patch/item": "de uma atualização", "/painel/patch/programa": "de um programa", "/painel/pessoas/ver": "de uma pessoa",
+	}
+	perfis := map[string]string{clSessao: "", clAtendeLe: panel.RoleSupport, clAtende: panel.RoleSupport, clAdmin: panel.RoleAdmin, clAdminAc: panel.RoleAdmin}
+	telas, achadas := api.ScreenPaths(), map[string]bool{}
+	for endereco := range telas {
+		caminho, _, _ := strings.Cut(endereco, "?")
+		achadas[caminho] = false
+	}
+	for _, r := range lerRotas(t) {
+		perfil, temSessao := perfis[r.Classe]
+		caminho := strings.TrimSuffix(r.Caminho, "{$}")
+		if r.Metodo != "GET" || !temSessao || !strings.HasPrefix(caminho, "/painel/") || strings.Contains(caminho, "{") || strings.Contains(caminho[strings.LastIndex(caminho, "/"):], ".") || fora[caminho] != "" {
+			continue
+		}
+		if _, ok := achadas[caminho]; !ok {
+			t.Errorf("api.go:%d: %s não está na busca do topo: ponha em screens (screens.go), ou em 'fora' com o motivo", r.Linha, caminho)
+		}
+		achadas[caminho] = true
+		for endereco, quer := range telas {
+			if c, _, _ := strings.Cut(endereco, "?"); c == caminho && quer != perfil {
+				t.Errorf("%s: a busca mostra para o perfil %q, e a rota é de %q (%s)", endereco, quer, perfil, r.Classe)
+			}
+		}
+	}
+	for caminho, ok := range achadas {
+		if !ok {
+			t.Errorf("a busca oferece %s, que não é uma rota do painel", caminho)
+		}
+	}
+}

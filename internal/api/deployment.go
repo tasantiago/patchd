@@ -285,10 +285,10 @@ func deploymentFlash(q url.Values, b *pageBase) {
 }
 
 func filterBuildings(list []deployBuilding, q, filter string) []deployBuilding {
-	needle := strings.ToLower(strings.TrimSpace(q))
+	needle := foldText(strings.TrimSpace(q))
 	var out []deployBuilding
 	for _, b := range list {
-		if needle != "" && !strings.Contains(strings.ToLower(b.Name), needle) && !strings.Contains(strings.ToLower(texto.PlaceName(b.Name)), needle) {
+		if needle != "" && !strings.Contains(foldText(b.Name), needle) && !strings.Contains(foldText(texto.PlaceName(b.Name)), needle) {
 			continue
 		}
 		switch filter {
