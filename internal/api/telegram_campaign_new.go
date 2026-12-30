@@ -111,12 +111,13 @@ func tgPick(v string) string {
 // tgCampBack: de onde se volta em cada tela, antes da conferência.
 var tgCampBack = map[string]string{"itens": "tipo", "programa": "tipo", "aviso": "tipo", "onde": "tipo", "andares": "onde",
 	"piloto": "onde", "piloto-predio": "piloto", "piloto-andares": "piloto", "piloto-andar": "piloto-andares", "observacao": "piloto",
-	"quando": "piloto", "prazo": "quando", "hora": "quando", "duracao": "hora"}
+	"quando": "piloto", "prazo": "quando", "hora": "quando", "duracao": "hora",
+	"reenvios": "opcoes", "fechar": "opcoes", "repetir-dias": "repetir", "repetir-mes": "repetir", "repetir-patch": "repetir", "repetir-hora": "repetir", "repetir-mais": "repetir-hora"}
 
 // tgCampMain: as telas que a conferência abre, e que voltam para ela.
-var tgCampMain = []string{"tipo", "onde", "piloto", "quando"}
+var tgCampMain = []string{"tipo", "onde", "piloto", "quando", "opcoes", "repetir"}
 
-var tgCampHours = []string{"00:00", "02:00", "04:00", "06:00", "12:00", "18:00", "20:00", "22:00"}
+var tgCampHours = []string{"00:00", "02:00", "04:00", "06:00", "08:00", "12:00", "18:00", "22:00"}
 
 var tgSixDigits = regexp.MustCompile(`^[0-9]{6}$`)
 
@@ -229,13 +230,19 @@ func (a *api) tgDraftText(ctx context.Context, c *telegram.Client, m telegram.Me
 		d.Named = true
 	case "busca":
 		d.Q, d.Page = texto.Clip(text, 60), 0
-	case "hora":
+	case "hora", "hora-repetir":
 		start, err := window.ParseStart(text)
 		if err != nil {
 			d.Ask, d.Note = ask, "A hora vai como 02:00; escreva de novo."
 			break
 		}
-		d.F.Set("hora", fmt.Sprintf("%02d:%02d", int(start/time.Hour), int(start%time.Hour/time.Minute)))
+		h := fmt.Sprintf("%02d:%02d", int(start/time.Hour), int(start%time.Hour/time.Minute))
+		if ask == "hora-repetir" {
+			d.F.Set("repetir_hora", h)
+			d.Step = "repetir-mais"
+			break
+		}
+		d.F.Set("hora", h)
 		d.Step = "duracao"
 	case "itens":
 		have := tgCampItems(d.F)
@@ -304,7 +311,7 @@ func (a *api) tgDraftApply(ctx context.Context, d *tgDraft, cmd, arg string) err
 	case "limpar":
 		d.Q, d.Page = "", 0
 	case "texto":
-		if slices.Contains([]string{"nome", "busca", "hora", "itens"}, arg) {
+		if slices.Contains([]string{"nome", "busca", "hora", "itens", "hora-repetir"}, arg) {
 			d.Ask = arg
 		}
 	case "tipo":
@@ -362,11 +369,13 @@ func (a *api) tgDraftApply(ctx context.Context, d *tgDraft, cmd, arg string) err
 	case "prazo":
 		if containsInt(ttlHours, n) {
 			d.F.Set("prazo", arg)
+			d.F.Del("fechar") // só com hora marcada: com prazo, seria em pleno expediente
+			d.F.Del("ligar")
 			d.Ready = true
 			d.next("resumo")
 		}
 	case "hora":
-		if h := arg[:min(2, len(arg))] + ":" + arg[min(2, len(arg)):]; slices.Contains(tgCampHours, h) {
+		if h := tgHourArg(arg); h != "" {
 			d.F.Set("hora", h)
 			d.open("duracao")
 		}
@@ -376,10 +385,85 @@ func (a *api) tgDraftApply(ctx context.Context, d *tgDraft, cmd, arg string) err
 			d.Ready = true
 			d.next("resumo")
 		}
+	case "reenvios":
+		if containsInt(resendChoices, n) && arg == strconv.Itoa(n) {
+			d.F.Set("reenvios", arg)
+			d.open("opcoes")
+		}
+	case "fechar":
+		if n == 0 {
+			d.F.Del("fechar")
+			d.open("opcoes")
+		} else if containsInt(rebootDelays, n) {
+			d.F.Set("fechar", arg)
+			d.open("opcoes")
+		}
+	case "liga":
+		if slices.Contains([]string{"ligar", "microsoft", "parar", "repetir_todos", "repetir_depois"}, arg) {
+			if d.F.Get(arg) == "1" {
+				d.F.Del(arg)
+			} else {
+				d.F.Set(arg, "1")
+			}
+		}
+	case "repetir":
+		switch arg {
+		case "":
+			for _, k := range []string{"repetir", "repetir_dia", "repetir_mes", "repetir_patch", "repetir_hora", "repetir_todos", "repetir_depois"} {
+				d.F.Del(k)
+			}
+			d.open("resumo")
+		case campaign.RepeatWeekly:
+			d.F.Set("repetir", arg)
+			d.open("repetir-dias")
+		case campaign.RepeatMonthly:
+			d.F.Set("repetir", arg)
+			d.open("repetir-mes")
+		case campaign.RepeatPatch:
+			d.F.Set("repetir", arg)
+			d.open("repetir-patch")
+		}
+		if d.F.Get("repetir") != "" && d.F.Get("repetir_hora") == "" {
+			d.F.Set("repetir_hora", repeatHour)
+		}
+	case "rdia":
+		if validDay(arg) {
+			d.F["repetir_dia"] = toggle(d.F["repetir_dia"], arg)
+		}
+	case "rdia-ok":
+		if len(d.F["repetir_dia"]) == 0 {
+			d.Note = "Escolha ao menos um dia."
+			return nil
+		}
+		d.open("repetir-hora")
+	case "rmes":
+		if n >= 1 && n <= campaign.MaxRepeatDay {
+			d.F.Set("repetir_mes", strconv.Itoa(n))
+			d.open("repetir-hora")
+		}
+	case "rpatch":
+		if n >= 0 && n <= campaign.MaxPatchDays && arg != "" {
+			d.F.Set("repetir_patch", strconv.Itoa(n))
+			d.open("repetir-hora")
+		}
+	case "rhora":
+		if h := tgHourArg(arg); h != "" {
+			d.F.Set("repetir_hora", h)
+			d.open("repetir-mais")
+		}
 	default:
 		return a.tgDraftPlace(ctx, d, cmd, arg)
 	}
 	return nil
+}
+
+// tgHourArg: a hora do botão ("0200"), se está na lista.
+func tgHourArg(arg string) string {
+	i := slices.IndexFunc(tgCampHours, func(h string) bool { return strings.ReplaceAll(h, ":", "") == arg })
+	if i < 0 {
+		return ""
+	}
+	return tgCampHours[i]
 }
 
 func (a *api) tgDraftType(ctx context.Context, d *tgDraft, typ string) error {
@@ -745,6 +829,9 @@ func (a *api) tgDraftScreen(ctx context.Context, d *tgDraft) (h telegram.HTML, k
 	case "hora":
 		ask(0, "Escreva a hora de começar", "Como 02:00.")
 		return finish()
+	case "hora-repetir":
+		ask(0, "Escreva a hora de executar", "Como 08:00.")
+		return finish()
 	case "itens":
 		ask(0, "Escreva quais", tgCampItemHint(d.F.Get("tipo")))
 		return finish()
@@ -956,10 +1043,111 @@ func (a *api) tgDraftScreen(ctx context.Context, d *tgDraft) (h telegram.HTML, k
 			list = append(list, b(durationLabel(m), "dur", strconv.Itoa(m)))
 		}
 		grid(list, 3)
+	case "opcoes":
+		ask(0, "Opções", "Todas têm um padrão seguro: mude só o que precisar.")
+		n, _ := strconv.Atoi(d.F.Get("reenvios"))
+		one(b("🔁 Reenviar sozinho: "+tgResendText(n), "ir", "reenvios"))
+		timed := d.F.Get("quando") != "prazo"
+		if typ == jobs.TypeThirdParty || typ == campaign.TypeThirdPartyAll {
+			if timed {
+				one(b("📦 Programa aberto: "+tgCloseText(d.F.Get("fechar")), "ir", "fechar"))
+			}
+		}
+		if timed {
+			one(b(mark(d.F.Get("ligar") == "1", "Ligar pela rede antes, e desligar depois"), "liga", "ligar"))
+		} else {
+			h += "\n\n" + tgHint("Ligar pela rede, e fechar o programa aberto, só com a janela do prédio ou o horário fixo.")
+		}
+		if (typ == jobs.TypeWinUpdate || typ == campaign.TypeOSAll) && a.microsoftAllowed() {
+			one(b(mark(d.F.Get("microsoft") == "1", "Buscar na Microsoft se o WSUS falhar"), "liga", "microsoft"))
+		}
+	case "reenvios":
+		ask(0, "Reenviar sozinho a quem falhar?", "Vale para o que expirou ou falhou. A campanha só pausa depois da última tentativa.")
+		for _, n := range resendChoices {
+			one(b(texto.Capital(tgResendText(n)), "reenvios", strconv.Itoa(n)))
+		}
+	case "fechar":
+		ask(0, "Se o programa estiver aberto?", "Fechar avisa quem está usando; o que não for salvo se perde. No Mac, com algo por salvar, nada fecha.")
+		one(b("Esperar a pessoa fechar", "fechar", "0"))
+		for _, m := range rebootDelays {
+			one(b("Fechar, com aviso de "+durationLabel(m), "fechar", strconv.Itoa(m)))
+		}
+	case "repetir":
+		ask(0, "Repetir de quanto em quanto tempo?", "Cada vez refaz a lista de equipamentos e começa de novo pelo piloto.")
+		one(b("Não repetir", "repetir", ""))
+		one(b("🔁 Toda semana", "repetir", campaign.RepeatWeekly))
+		one(b("🔁 Todo mês, num dia", "repetir", campaign.RepeatMonthly))
+		one(b("🔁 Depois das correções da Microsoft", "repetir", campaign.RepeatPatch))
+	case "repetir-dias":
+		ask(0, "Em quais dias da semana?", "")
+		var list []telegram.Button
+		for _, x := range dayValues {
+			list = append(list, b(mark(slices.Contains(d.F["repetir_dia"], x.Value), x.Label), "rdia", x.Value))
+		}
+		grid(list, 4)
+		one(b("Pronto ›", "rdia-ok", ""))
+	case "repetir-mes":
+		ask(0, "Em qual dia do mês?", "")
+		var list []telegram.Button
+		for x := 1; x <= campaign.MaxRepeatDay; x++ {
+			list = append(list, b(strconv.Itoa(x), "rmes", strconv.Itoa(x)))
+		}
+		grid(list, 7)
+	case "repetir-patch":
+		ask(0, "Quantos dias depois da segunda terça-feira?", "É o dia em que a Microsoft publica as correções do mês. 0 é no próprio dia.")
+		var list []telegram.Button
+		for x := 0; x <= campaign.MaxPatchDays; x++ {
+			list = append(list, b(strconv.Itoa(x), "rpatch", strconv.Itoa(x)))
+		}
+		grid(list, 5)
+	case "repetir-hora":
+		ask(0, "A que horas ela executa?", "")
+		var list []telegram.Button
+		for _, x := range tgCampHours {
+			list = append(list, b(x, "rhora", strings.ReplaceAll(x, ":", "")))
+		}
+		grid(list, 4)
+		one(b("✍️ Outra hora", "texto", "hora-repetir"))
+	case "repetir-mais":
+		ask(0, "Mais alguma coisa na repetição?", "")
+		one(b(mark(d.F.Get("repetir_todos") == "1", "Levar também os prédios novos"), "liga", "repetir_todos"))
+		one(b(mark(d.F.Get("repetir_depois") == "1", "Não executar agora, só na data"), "liga", "repetir_depois"))
+		one(b("Pronto ›", "ir", "resumo"))
 	default:
 		return a.tgDraftSummary(ctx, d, b)
 	}
 	return finish()
+}
+
+func tgResendText(n int) string {
+	if n == 0 {
+		return "não"
+	}
+	return "até " + counted(n, "vez", "vezes")
+}
+
+func tgCloseText(minutes string) string {
+	if m, _ := strconv.Atoi(minutes); m > 0 {
+		return "fecha com aviso de " + durationLabel(m)
+	}
+	return "espera a pessoa fechar"
+}
+
+// tgCampOptions: as opções fora do padrão, em uma linha cada.
+func tgCampOptions(c campaign.Campaign) (out []string) {
+	if c.AutoResend > 0 {
+		out = append(out, "reenvia sozinho a quem falhar, "+tgResendText(c.AutoResend))
+	}
+	if c.CloseDelay > 0 {
+		out = append(out, "fecha o programa aberto, com aviso de "+durationLabel(int(c.CloseDelay/time.Minute)))
+	}
+	if c.Wake {
+		out = append(out, "liga pela rede antes, e desliga depois")
+	}
+	if c.MicrosoftFallback {
+		out = append(out, "busca na Microsoft se o WSUS falhar")
+	}
+	return out
 }
 
 // tgCampName: o nome sugerido, com o que ela leva e a data.
@@ -981,7 +1169,11 @@ func (a *api) tgCampName(ctx context.Context, f url.Values) (string, error) {
 			}
 		}
 	}
-	return telegram.ClipTo(cmp.Or(name, "Campanha"), 85) + " · " + a.now().In(a.tgLocation()).Format("02/01"), nil
+	name = telegram.ClipTo(cmp.Or(name, "Campanha"), 85)
+	if f.Get("repetir") != "" {
+		return name, nil // vale para todas as vezes
+	}
+	return name + " · " + a.now().In(a.tgLocation()).Format("02/01"), nil
 }
 
 // tgDraftSummary: a conferência. Os números são os da criação, calculados no servidor agora.
@@ -1000,7 +1192,7 @@ func (a *api) tgDraftSummary(ctx context.Context, d *tgDraft, b func(text, cmd, 
 	}
 	h = telegram.Fmt("📋 <b>Confira a campanha</b>\n\n<b>%s</b>", d.F.Get("nome"))
 	edit := telegram.Keyboard{{b("O que leva", "ir", "tipo"), b("Onde", "ir", "onde")}, {b("Piloto", "ir", "piloto"), b("Quando", "ir", "quando")},
-		{b("✏️ Nome", "texto", "nome"), b("🚫 Descartar", "sair", "")}}
+		{b("⚙️ Opções", "ir", "opcoes"), b("🔁 Repetir", "ir", "repetir")}, {b("✏️ Nome", "texto", "nome"), b("🚫 Descartar", "sair", "")}}
 	if d.Note != "" {
 		h += "\n\n" + tgWarn(d.Note)
 	}
@@ -1011,6 +1203,7 @@ func (a *api) tgDraftSummary(ctx context.Context, d *tgDraft, b func(text, cmd, 
 	if err != nil {
 		return "", nil, err
 	}
+	a.confirmRepeat(&v, p, d.Gone)
 	d.Seen = p.digest()
 	c := p.C
 	what := cmp.Or(c.Target(), typeLabel(c.Type))
@@ -1037,7 +1230,16 @@ func (a *api) tgDraftSummary(ctx context.Context, d *tgDraft, b func(text, cmd, 
 		}
 	}
 	h += telegram.Fmt("\n<b>Quando:</b> %s", tgCampWhen(c))
-	warns, err := a.tgCampWarns(ctx, p, v)
+	if l := tgCampOptions(c); len(l) > 0 {
+		h += telegram.Fmt("\n<b>Opções:</b> %s", strings.Join(l, "; "))
+	}
+	if v.RepeatL != "" {
+		h += telegram.Fmt("\n<b>Repete:</b> %s", v.RepeatL)
+		if p.Form.Repeat.Later {
+			h += "\n   <i>agora nada sai: só na data</i>"
+		}
+	}
+	warns, err := a.tgCampWarns(ctx, p, v, d.F.Get("parar") == "1")
 	if err != nil {
 		return "", nil, err
 	}
@@ -1051,11 +1253,21 @@ func (a *api) tgDraftSummary(ctx context.Context, d *tgDraft, b func(text, cmd, 
 		h += "\n" + tgWarn(w)
 	}
 	h += "\n\n" + tgHint("Nada saiu ainda. Criar pede o código do autenticador.")
-	return h, append(telegram.Keyboard{{b("✅ Criar a campanha", "criar", "")}}, edit...), nil
+	kb = telegram.Keyboard{{b("✅ Criar a campanha", "criar", "")}}
+	if v.Ahead != nil {
+		on, text := d.F.Get("parar") == "1", "◻️ Só a campanha leva: parar o envio sozinho"
+		if on {
+			text = "☑️ Só a campanha leva: parar o envio sozinho"
+		}
+		kb = append(kb, []telegram.Button{b(text, "liga", "parar")})
+	} else {
+		d.F.Del("parar")
+	}
+	return h, append(kb, edit...), nil
 }
 
 // tgCampWarns: o que a pessoa precisa saber antes de criar, em uma linha cada.
-func (a *api) tgCampWarns(ctx context.Context, p campaignPlan, v campaignConfirmView) (out []string, err error) {
+func (a *api) tgCampWarns(ctx context.Context, p campaignPlan, v campaignConfirmView, stop bool) (out []string, err error) {
 	c := p.C
 	if c.Scope.Pilot == nil && v.Scope.Total > 1 {
 		out = append(out, "Sem piloto: todos recebem na primeira liberação.")
@@ -1076,7 +1288,22 @@ func (a *api) tgCampWarns(ctx context.Context, p campaignPlan, v campaignConfirm
 		}
 	}
 	if v.Ahead != nil {
-		out = append(out, fmt.Sprintf("Já vai sozinho, sem esperar a campanha: %s.", v.Ahead.Names))
+		text := "Já vai sozinho, sem esperar a campanha nem o piloto: " + v.Ahead.Names + "."
+		if stop {
+			text = "Ao criar, deixa de ir sozinho, em todo o parque: " + v.Ahead.Names + "."
+		}
+		out = append(out, text)
+	}
+	if p.Form.repeat != nil {
+		switch c.Type {
+		case jobs.TypeUpdate, jobs.TypeWinUpdate:
+			out = append(out, "A repetição leva sempre estas mesmas atualizações. Para levar as novas a cada vez, escolha todas as atualizações do sistema.")
+		case jobs.TypeThirdParty:
+			out = append(out, "A repetição leva sempre esta mesma versão. Para levar a mais nova a cada vez, escolha todos os programas aprovados.")
+		}
+	}
+	if p.Repeating != nil {
+		out = append(out, "A campanha de origem repete "+p.Repeating.String()+": as próximas vezes levam o que for mudado aqui.")
 	}
 	return out, nil
 }
@@ -1100,7 +1327,7 @@ func (a *api) tgDraftCreate(ctx context.Context, c *telegram.Client, l store.Tel
 }
 
 // tgCampCreateRun cria, com o código já conferido. O que mudou desde a conferência volta para ela.
-func (a *api) tgCampCreateRun(ctx context.Context, l store.TelegramLink, who int64, act tgAction) (string, telegram.Keyboard) {
+func (a *api) tgCampCreateRun(ctx context.Context, l store.TelegramLink, tg int64, act tgAction) (string, telegram.Keyboard) {
 	again := telegram.Keyboard{{{Text: "Conferir de novo", Data: "w:" + act.B + ":ir:resumo"}}}
 	if a.jobKey == nil {
 		return "Nada foi criado: o servidor está sem a chave de jobs.", nil
@@ -1115,13 +1342,33 @@ func (a *api) tgCampCreateRun(ctx context.Context, l store.TelegramLink, who int
 	case p.digest() != act.A:
 		return "Nada foi criado: os equipamentos mudaram desde a conferência. Veja como ficou e confirme.", again
 	}
-	id, _, err := a.createCampaign(ctx, a.telegramActor(ctx, l), p)
+	who := a.telegramActor(ctx, l)
+	id, repeatErr, err := a.createCampaign(ctx, who, p)
 	if err != nil {
 		a.logger.Error("Telegram: criar a campanha", "error", err)
 		return "Erro ao gravar: veja em /campanhas se ela foi criada, antes de tentar de novo.", nil
 	}
-	a.tgStateNow().dropDraft(who, act.B)
+	a.tgStateNow().dropDraft(tg, act.B)
 	a.chromeStale()
-	return fmt.Sprintf("Criada por %s: nº %d, com %s. A primeira etapa sai no próximo minuto, %s.", l.Username, id,
-		counted(len(p.Targets), "equipamento", "equipamentos"), tgCampWhen(p.C)), telegram.Keyboard{{tgCampOpen("Acompanhar", id)}}
+	out := fmt.Sprintf("Criada por %s: nº %d, com %s.", l.Username, id, counted(len(p.Targets), "equipamento", "equipamentos"))
+	rep := p.Form.repeat
+	if rep == nil || !p.Form.Repeat.Later {
+		out += " A primeira etapa sai no próximo minuto, " + tgCampWhen(p.C) + "."
+	}
+	switch {
+	case repeatErr != nil:
+		out += " A repetição não foi gravada: ligue-a na página da campanha, no painel."
+	case rep != nil:
+		out += " Repete " + rep.String() + "; a próxima em " + a.stamp(rep.Next(a.now())) + "."
+	}
+	if act.Form.Get("parar") == "1" {
+		// Depois de criar: se isto falhar, o que já ia sozinho continua indo, e ninguém fica sem.
+		if n, err := a.stopAhead(ctx, who, p.C); err != nil {
+			a.logger.Error("Telegram: parar a entrega", "error", err, "campaign_id", id)
+			out += " O envio sozinho não parou: pare-o em Patch, no painel."
+		} else if n > 0 {
+			out += " " + counted(n, "atualização deixou de ir sozinha", "atualizações deixaram de ir sozinhas") + "."
+		}
+	}
+	return out, telegram.Keyboard{{tgCampOpen("Acompanhar", id)}}
 }

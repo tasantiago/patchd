@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -126,7 +127,8 @@ func tgCampWhen(c campaign.Campaign) string {
 	case c.UseWindow:
 		return "na janela de cada prédio"
 	case c.Daily != nil:
-		return "em horário fixo, " + c.Daily.String()
+		end := (c.Daily.Start + c.Daily.Duration) % (24 * time.Hour)
+		return fmt.Sprintf("todo dia, das %02d:%02d às %02d:%02d", int(c.Daily.Start/time.Hour), int(c.Daily.Start%time.Hour/time.Minute), int(end/time.Hour), int(end%time.Hour/time.Minute))
 	}
 	return "assim que o computador falar com o servidor, em até " + hoursLabel(int(c.TTL.Hours()))
 }

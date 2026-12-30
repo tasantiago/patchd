@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/delivery"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -118,7 +121,7 @@ func TestTelegramCampanhaPorAndar(t *testing.T) {
 		t.Error("o texto fica no meio da conversa")
 	}
 	cs = r.toques(t, r.diz(t, "01:30"), "2 h")
-	querTexto(t, "conferência", cs, "Reinício pendente · ", "onde houver reinício pendente, com aviso de 30 min", "1º: Piloto — ", "2º andar, 1", "sem observação", "01:30")
+	querTexto(t, "conferência", cs, "Reinício pendente · ", "onde houver reinício pendente, com aviso de 30 min", "1º: Piloto — ", "2º andar, 1", "sem observação", "todo dia, das 01:30 às 03:30")
 	r.toques(t, cs, "Nome")
 	cs = r.diz(t, "123456")
 	querTexto(t, "código cedo", cs, "parece o código do autenticador")
@@ -236,4 +239,68 @@ func TestTelegramCampanhaMuitosPredios(t *testing.T) {
 	querTexto(t, "depois da busca", cs, "1 equipamento", "Página 1 de 3")
 	// Um prédio só, sem andares: não há piloto a escolher.
 	querTexto(t, "sem piloto", r.toques(t, cs, "Pronto"), "4 de 4")
+}
+
+// As opções, a repetição e segurar o que já ia sozinho: tudo o que o formulário do painel tem.
+func TestTelegramCampanhaComOpcoes(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	r := novoRobo(t, api.WithSettings(parametrosFixos{api.DeliveryKey: delivery.ModeContact, api.DeliveryServersKey: delivery.ModeManual, api.MicrosoftFallbackKey: "1"}), api.WithDelivery(&campaign.Engine{Key: priv}))
+	parquePorPredio(t, r.st)
+	desde := time.Now().UTC()
+	if _, err := r.st.ApprovePatch(t.Context(), store.PatchApproval{Item: "curl", FixedIn: "8.18.0-1ubuntu2.10", ApprovedBy: "ana", DeliverSince: &desde}); err != nil {
+		t.Fatal(err)
+	}
+	cs := r.toques(t, r.diz(t, "/campanhas nova"), "Todas as atualizações do sistema", "Todos:", "Pronto", "Um prédio primeiro", "Geral (2)", "1 dia", "Em horário fixo", "02:00", "3 h")
+	querTexto(t, "conferência", cs, "Já vai sozinho, sem esperar a campanha nem o piloto: curl 8.18.0-1ubuntu2.10")
+	cs = r.toques(t, cs, "Só a campanha leva")
+	querTexto(t, "segurar", cs, "Ao criar, deixa de ir sozinho, em todo o parque: curl 8.18.0-1ubuntu2.10")
+	cs = r.toques(t, cs, "Opções", "Reenviar sozinho: não", "Até 2 vezes", "Ligar pela rede", "Buscar na Microsoft", "Voltar à conferência")
+	querTexto(t, "opções", cs, "Opções: reenvia sozinho a quem falhar, até 2 vezes; liga pela rede antes, e desliga depois; busca na Microsoft se o WSUS falhar")
+	cs = r.toques(t, cs, "Repetir", "Toda semana", "Pronto")
+	querTexto(t, "sem dia", cs, "Escolha ao menos um dia")
+	r.toques(t, cs, "ter", "qui", "Pronto", "Outra hora")
+	cs = r.toques(t, r.diz(t, "7:30"), "prédios novos", "só na data", "Pronto")
+	querTexto(t, "repetição", cs, "Repete: toda semana (ter, qui), às 07:30; a próxima em", "com os prédios novos", "agora nada sai: só na data")
+	if strings.Contains(tgTexto(cs), "Atualizações do sistema · ") {
+		t.Errorf("a que repete leva a data no nome:\n%s", tgTexto(cs))
+	}
+	if ap, _ := r.st.PatchApprovals(t.Context()); ap[0].DeliverSince == nil {
+		t.Fatal("parou a entrega antes do código")
+	}
+	r.toques(t, cs, "Criar a campanha")
+	cs = r.diz(t, codigoAgora(r.segredo, 0))
+	querTexto(t, "criada", cs, "Criada por thyago: nº 1, com 7 equipamentos.", "Repete toda semana (ter, qui), às 07:30", "1 atualização deixou de ir sozinha")
+	if strings.Contains(tgTexto(cs), "próximo minuto") {
+		t.Errorf("só na data, e diz que sai já:\n%s", tgTexto(cs))
+	}
+	c := maisNova(t, r.st)
+	if !campaign.IsStored(c.State, c.Detail) || c.AutoResend != 2 || !c.Wake || !c.MicrosoftFallback || c.Daily == nil {
+		t.Errorf("%+v", c)
+	}
+	rep, on, _ := r.st.CampaignRepeat(t.Context(), c.ID)
+	if !on || rep.Kind != campaign.RepeatWeekly || !rep.AllBuildings || rep.SetBy != "thyago" || rep.Start != 7*time.Hour+30*time.Minute {
+		t.Errorf("%+v", rep)
+	}
+	if ap, _ := r.st.PatchApprovals(t.Context()); ap[0].DeliverSince != nil {
+		t.Error("a entrega não parou")
+	}
+	for _, a := range []string{"campanha.criar", "campanha.repetir", "patch.entrega"} {
+		if ev, _ := r.st.AuditEvents(t.Context(), store.AuditFilter{Action: a}); len(ev) != 1 || !strings.HasSuffix(ev[0].Detail, "via Telegram") {
+			t.Errorf("%s: %+v", a, ev)
+		}
+	}
+	// Trocar para prazo larga o que só vale com hora marcada.
+	cs = r.toques(t, r.diz(t, "/campanhas nova"), "Buscar atualizações", "Todos:", "Pronto", "todos de uma vez", "Em horário fixo", "02:00", "3 h", "Opções", "Ligar pela rede", "Voltar à", "Quando", "Assim que falar", "6 horas")
+	if strings.Contains(tgTexto(cs), "liga pela rede") || tgBotao(cs, "Criar a campanha") == "" {
+		t.Errorf("com prazo:\n%s", tgTexto(cs))
+	}
+	// As outras duas repetições, e desistir dela.
+	cs = r.toques(t, cs, "Repetir", "Todo mês", "15", "08:00", "Pronto")
+	querTexto(t, "mês", cs, "Repete: todo mês, no dia 15, às 08:00")
+	cs = r.toques(t, cs, "Repetir", "Depois das correções", "3", "22:00", "Pronto")
+	querTexto(t, "patch", cs, "3 dias depois da segunda terça-feira, às 22:00")
+	cs = r.toques(t, cs, "Repetir", "Não repetir")
+	if strings.Contains(tgTexto(cs), "Repete:") {
+		t.Errorf("não repete:\n%s", tgTexto(cs))
+	}
 }
