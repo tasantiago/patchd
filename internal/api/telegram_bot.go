@@ -77,7 +77,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson, tgCampPlaces, tgCampFails, tgCampStart}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson, tgCampPlaces, tgCampFails, tgCampStart, tgCampAgain, tgCampRepeat}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
@@ -736,6 +736,12 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgCampPlaces, tgCampFails:
 			a.tgCampMenu(ctx, c, q.From.ID, act)
+			return
+		case tgCampAgain:
+			a.tgCampAgainStart(ctx, c, q.From.ID, act.ID)
+			return
+		case tgCampRepeat:
+			a.tgCampRepeats(ctx, c, q.From.ID)
 			return
 		case tgCampStart:
 			a.tgDraftStart(ctx, c, q.From.ID, nil, nil)

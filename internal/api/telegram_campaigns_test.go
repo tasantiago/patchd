@@ -261,3 +261,39 @@ func TestTelegramCampanhasNoAtendimento(t *testing.T) {
 		}
 	}
 }
+
+// Executar de novo leva à conferência com os dados da que terminou; a que repete aparece na lista e para com o código.
+func TestTelegramExecutarDeNovoERepetir(t *testing.T) {
+	r, velha := roboComCampanha(t)
+	if tgBotao(r.toca(t, "k:1"), "Executar de novo") != "" {
+		t.Error("em andamento, já oferece executar de novo")
+	}
+	terminaCampanha(t, r.st, 1, campaign.StateDone, "todas as etapas concluídas")
+	cs := r.toques(t, r.toca(t, "k:1"), "Executar de novo")
+	querTexto(t, "conferência", cs, "Confira a campanha", "tudo <b>de dezembro", "7 equipamentos", "1º: Piloto — ")
+	cs = r.toques(t, cs, "Repetir", "Todo mês", "10", "08:00", "Pronto", "Criar a campanha")
+	querTexto(t, "código", cs, "código de 6 dígitos")
+	querTexto(t, "criada", r.diz(t, codigoAgora(r.segredo, -1)), "nº 2, com 7 equipamentos", "Repete todo mês, no dia 10, às 08:00")
+	nova := maisNova(t, r.st)
+	if nova.Origin() != 1 || nova.Type != velha.Type || nova.Scope.Pilot == nil {
+		t.Errorf("%+v", nova)
+	}
+	cs = r.diz(t, "/campanhas")
+	querTexto(t, "lista", cs, "1 campanha repete; a próxima vez é em")
+	querTexto(t, "as que repetem", r.toques(t, cs, "As que repetem (1)"), "nº 2 · tudo <b>de dezembro", "todo mês, no dia 10, às 08:00; a próxima em")
+	cs = r.toca(t, "k:2")
+	querTexto(t, "andamento", cs, "🔁 Repete todo mês, no dia 10")
+	r.delta = 0 // o código de antes já foi
+	para := tgBotao(cs, "Parar de repetir")
+	querTexto(t, "parar", r.confirma(t, para), "✅ A campanha não repete mais, por thyago")
+	if _, on, _ := r.st.CampaignRepeat(t.Context(), 1); on {
+		t.Error("ainda repete")
+	}
+	if c, _, _ := r.st.Campaign(t.Context(), 2); c.State != campaign.StateRunning {
+		t.Errorf("a execução parou junto: %s", c.State)
+	}
+	querTexto(t, "parar de novo", r.confirma(t, para), "Nada mudou: a campanha já não repetia")
+	if ev, _ := r.st.AuditEvents(t.Context(), store.AuditFilter{Action: "campanha.repetir.parar"}); len(ev) != 1 || ev[0].Remote != "telegram" {
+		t.Errorf("%+v", ev)
+	}
+}

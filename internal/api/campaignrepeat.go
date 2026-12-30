@@ -412,6 +412,16 @@ func (a *api) setRepeat(ctx context.Context, who actor, rep campaign.Repeat, ori
 	return nil
 }
 
+// stopRepeat desliga a repetição do conjunto de c. false: ele já não repetia.
+func (a *api) stopRepeat(ctx context.Context, who actor, c campaign.Campaign) (bool, error) {
+	ok, err := a.store.StopCampaignRepeat(ctx, c.Origin())
+	if err != nil || !ok {
+		return false, err
+	}
+	who.audit("campanha.repetir.parar", fmt.Sprintf("campanha %d", c.ID), c.Name)
+	return true, nil
+}
+
 // campaignRepeatAction: POST /painel/campanhas/{id}/repetir e /parar-repeticao.
 func (a *api) campaignRepeatAction(w http.ResponseWriter, r *http.Request, s panel.Session, c campaign.Campaign, stop bool) {
 	back := fmt.Sprintf("/painel/campanhas/%d", c.ID)
@@ -420,13 +430,9 @@ func (a *api) campaignRepeatAction(w http.ResponseWriter, r *http.Request, s pan
 		return
 	}
 	if stop {
-		ok, err := a.store.StopCampaignRepeat(r.Context(), c.Origin())
-		if err != nil {
+		if _, err := a.stopRepeat(r.Context(), a.panelActor(r, s), c); err != nil {
 			a.internalError(w, r, "parar a repetição", err)
 			return
-		}
-		if ok {
-			a.audit(r, s, "campanha.repetir.parar", fmt.Sprintf("campanha %d", c.ID), c.Name)
 		}
 		http.Redirect(w, r, back+"?feito=parar-repeticao#repetir", http.StatusSeeOther)
 		return

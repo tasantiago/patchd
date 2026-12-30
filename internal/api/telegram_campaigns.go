@@ -26,7 +26,10 @@ const (
 	tgCampPlaces = "campanha-predios" // o andamento por prédio (ID)
 	tgCampFails  = "campanha-falhas"  // os computadores que não receberam (ID)
 
-	tgCampOp = "campanha-comando" // B: a palavra do comando; com código
+	tgCampOp     = "campanha-comando" // B: a palavra do comando; com código
+	tgCampAgain  = "campanha-de-novo" // a conferência, com os dados desta (ID); só o administrador
+	tgCampRepeat = "campanhas-que-repetem"
+	tgCampStop   = "parar de repetir" // a palavra do comando (tgCampOp)
 
 	tgCampList  = 10 // em aberto, na lista
 	tgCampEnded = 3  // encerradas há pouco, na lista
@@ -185,6 +188,15 @@ func (a *api) tgCampCommand(ctx context.Context, c *telegram.Client, chat int64,
 		h += "\n" + tgHint("Para abrir uma: /campanhas e o número.")
 	}
 	now := a.now()
+	repeats, err := a.store.CampaignRepeats(ctx)
+	if err != nil {
+		a.tgCampFail(ctx, c, chat, err)
+		return
+	}
+	if n := len(repeats); n > 0 { // a lista vem pela data
+		h += telegram.Fmt("\n🔁 %s; a próxima vez é em %s.\n", counted(n, "campanha repete", "campanhas repetem"), a.stamp(repeats[0].NextAt))
+		kb = append(kb, []telegram.Button{{Text: fmt.Sprintf("🔁 As que repetem (%d)", n), Data: "m:" + a.tgStateNow().put(tgAction{Kind: tgCampRepeat, Label: "As que repetem", Expires: now.Add(tgListTTL)}, now)}})
+	}
 	kb = append(kb, []telegram.Button{{Text: "➕ Nova campanha", Data: "m:" + a.tgStateNow().put(tgAction{Kind: tgCampStart, Label: "Nova campanha", Expires: now.Add(tgListTTL)}, now)}})
 	a.tgSend(ctx, c, chat, h, kb)
 }
@@ -281,6 +293,7 @@ func (a *api) tgCampText(ctx context.Context, x campaign.Campaign) (h telegram.H
 		h += "\n\nCampanha do macOS pelo Apple Business: o andamento e os comandos ficam no painel."
 		return h + a.tgCampLink(x), nil, nil
 	}
+	repeats := false
 	v, stageJobs, err := a.campaignStatus(ctx, x)
 	if err != nil {
 		return "", nil, err
@@ -309,8 +322,11 @@ func (a *api) tgCampText(ctx context.Context, x campaign.Campaign) (h telegram.H
 		if err != nil {
 			return "", nil, err
 		}
-		if on {
+		if repeats = on; on {
 			h += telegram.Fmt("\n\n🔁 Repete %s; a próxima em %s", rep.String(), a.stamp(rep.NextAt))
+			if rep.NoteAt != nil {
+				h += telegram.Fmt("\n<i>A última não executou: %s</i>", texto.Clip(rep.Note, 200))
+			}
 		}
 	}
 	h += telegram.Fmt("\n\n<i>Criada por %s em %s</i>", cmp.Or(x.CreatedBy, "alguém da TI"), a.stamp(x.CreatedAt)) + a.tgCampLink(x)
@@ -336,15 +352,27 @@ func (a *api) tgCampText(ctx context.Context, x campaign.Campaign) (h telegram.H
 	if hint != "" {
 		h += "\n\n" + tgHint(hint)
 	}
-	return h, append(kb, ops...), err
+	kb = append(kb, ops...)
+	if x.Finished() && x.Located() && x.Type != jobs.TypeUninstall { // a de remover programa nasce na página dele
+		kb = append(kb, []telegram.Button{menu("↻ Executar de novo", tgCampAgain)})
+	}
+	if repeats {
+		kb = append(kb, []telegram.Button{a.tgCampButton(x, "⏹ Parar de repetir", tgCampStop, "A que está em andamento segue; nenhuma outra é criada sozinha.")})
+	}
+	return h, kb, err
+}
+
+// tgCampButton: um comando da campanha, com confirmação e código.
+func (a *api) tgCampButton(x campaign.Campaign, text, word, label string, items ...[2]string) telegram.Button {
+	now := a.now()
+	act := tgAction{Kind: tgCampOp, A: tgCampSeen(x), B: word, ID: x.ID, Items: items, Label: fmt.Sprintf("%s a campanha nº %d · %s\n%s", texto.Capital(word), x.ID, x.Name, label), Expires: now.Add(tgListTTL)}
+	return telegram.Button{Text: text, Data: "a:" + a.tgStateNow().put(act, now)}
 }
 
 // tgCampOps: os comandos que valem no estado de agora. O aviso explica a escolha, quando há uma a fazer.
 func (a *api) tgCampOps(ctx context.Context, x campaign.Campaign) (kb telegram.Keyboard, hint string, err error) {
-	now := a.now()
 	button := func(text, word, label string, items ...[2]string) telegram.Button {
-		act := tgAction{Kind: tgCampOp, A: tgCampSeen(x), B: word, ID: x.ID, Items: items, Label: fmt.Sprintf("%s a campanha nº %d · %s\n%s", texto.Capital(word), x.ID, x.Name, label), Expires: now.Add(tgListTTL)}
-		return telegram.Button{Text: text, Data: "a:" + a.tgStateNow().put(act, now)}
+		return a.tgCampButton(x, text, word, label, items...)
 	}
 	cancel := button("🚫 Cancelar", "cancelar", "Os jobs que ninguém pegou ainda são cancelados; o que já foi entregue segue. Não tem volta.")
 	switch {
@@ -424,6 +452,9 @@ func (a *api) tgCampExecute(ctx context.Context, l store.TelegramLink, act tgAct
 		}
 		err = a.resendCampaign(ctx, who, x, reasons)
 		done = "Reenvio pedido por " + l.Username + ": sai no próximo minuto."
+	case tgCampStop:
+		ok, err = a.stopRepeat(ctx, who, x)
+		done = "A campanha não repete mais, por " + l.Username + "."
 	case "arquivar", "desarquivar":
 		if ok, err = a.archiveCampaign(ctx, who, x, act.B == "arquivar"); err == nil && !ok {
 			err = campaign.ErrState
@@ -431,6 +462,8 @@ func (a *api) tgCampExecute(ctx context.Context, l store.TelegramLink, act tgAct
 		done = map[string]string{"arquivar": "Arquivada", "desarquivar": "De volta à lista"}[act.B] + ", por " + l.Username + "."
 	}
 	switch {
+	case act.B == tgCampStop && err == nil && !ok:
+		return "Nada mudou: a campanha já não repetia."
 	case errors.Is(err, campaign.ErrState):
 		return "Nada mudou: a campanha está " + runLabel(x.State, x.Detail) + ", e isso não vale nesse estado."
 	case errors.Is(err, campaign.ErrChanged):
@@ -497,6 +530,59 @@ func (a *api) tgCampMenu(ctx context.Context, c *telegram.Client, chat int64, ac
 		}
 	}
 	kb = append(kb, []telegram.Button{tgCampOpen("‹ Voltar à campanha", x.ID)})
+	a.tgSend(ctx, c, chat, h, kb)
+}
+
+// tgCampAgainStart: a conferência de uma campanha nova, com os dados de uma que já terminou.
+func (a *api) tgCampAgainStart(ctx context.Context, c *telegram.Client, chat, id int64) {
+	x, ok, err := a.store.Campaign(ctx, id)
+	if err != nil {
+		a.tgCampFail(ctx, c, chat, err)
+		return
+	}
+	if !ok || !x.Finished() || !x.Located() || x.Type == jobs.TypeUninstall {
+		a.tgSend(ctx, c, chat, tgWarn("Só dá para executar de novo a campanha que já terminou. A de remover programa, só pelo painel."), nil)
+		return
+	}
+	o, err := a.deployOverview(ctx)
+	if err != nil {
+		a.tgCampFail(ctx, c, chat, err)
+		return
+	}
+	v, gone, _, err := a.campaignValues(ctx, o, x) // o problema que ela devolve é só o da de remover programa
+	if err != nil {
+		a.tgCampFail(ctx, c, chat, err)
+		return
+	}
+	a.tgDraftStart(ctx, c, chat, v, gone)
+}
+
+// tgCampRepeats: as campanhas que repetem, a que sai antes na frente.
+func (a *api) tgCampRepeats(ctx context.Context, c *telegram.Client, chat int64) {
+	rows, err := a.repeatRows(ctx)
+	if err != nil {
+		a.tgCampFail(ctx, c, chat, err)
+		return
+	}
+	h := telegram.HTML("🔁 <b>Campanhas que repetem</b>\n")
+	if len(rows) == 0 {
+		h += "\nNenhuma."
+	}
+	var kb telegram.Keyboard
+	for _, r := range rows[:min(len(rows), tgCampRows)] {
+		next := "a próxima em " + r.Next
+		if r.Waiting {
+			next = "esperando a anterior terminar"
+		}
+		h += telegram.Fmt("\n<b>nº %d · %s</b>\n%s; %s\n", r.ID, r.Name, r.What, next)
+		if r.Note != "" {
+			h += telegram.Fmt("<i>A última não executou: %s</i>\n", texto.Clip(r.Note, 200))
+		}
+		kb = append(kb, []telegram.Button{tgCampOpen(fmt.Sprintf("nº %d · %s", r.ID, r.Name), r.ID)})
+	}
+	if n := len(rows) - tgCampRows; n > 0 {
+		h += telegram.Fmt("\n<i>… e mais %d, no painel.</i>", n)
+	}
 	a.tgSend(ctx, c, chat, h, kb)
 }
 
