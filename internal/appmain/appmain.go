@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/buildinfo"
+	"github.com/tasantiago/patchd/internal/chatwin"
 	"github.com/tasantiago/patchd/internal/meeting"
 	"github.com/tasantiago/patchd/internal/myspace"
 	"github.com/tasantiago/patchd/internal/telaremota"
@@ -146,6 +147,12 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 	go app.Watch(ctx, appFirstCheck, appCheckEvery, notices)
 	go app.WatchNotices(ctx, appFirstCheck/2, appNoticesEvery, notices)
 	go app.WatchComputer(ctx, 2*appFirstCheck, userapp.ComputerEvery, notices)
+	switch w, err := chatwin.Start(ctx, app.TalkHost(ctx)); { // a janela perto do relógio; sem ela, a conversa abre no navegador
+	case err == nil:
+		app.Window = w
+	case !errors.Is(err, chatwin.ErrUnsupported):
+		fmt.Fprintf(stderr, "patchd-app: janela da conversa: %v (a conversa abre no navegador)\n", err)
+	}
 	go app.WatchTalk(ctx, userapp.TalkEvery, userapp.OpenURL, meeting.Presenting, notices) // um técnico quer conversar (docs/conversa.md)
 	go app.WatchPresenting(ctx, time.Minute, meeting.Presenting)
 	if runtime.GOOS == "darwin" { // a atualização do macOS que a TI pediu (docs/macos.md)
@@ -165,7 +172,11 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 			}()
 		}
 	}
-	err = userapp.RunTray(ctx, userapp.TrayOptions{Tooltip: userapp.Title, Open: func(tab string) { userapp.OpenURL(app.TabURL(tab)) }, Notices: notices})
+	err = userapp.RunTray(ctx, userapp.TrayOptions{Tooltip: userapp.Title, Open: func(tab string) {
+		if !app.RevealTalk(tab) {
+			userapp.OpenURL(app.TabURL(tab))
+		}
+	}, Notices: notices})
 	cancel()
 	<-served
 	select {

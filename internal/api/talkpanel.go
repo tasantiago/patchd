@@ -80,6 +80,9 @@ const (
 	talkSlow = time.Minute
 	// talkAway: a página aberta pergunta a cada poucos segundos; sem perguntar há mais que isto, foi fechada.
 	talkAway = 45 * time.Second
+	// talkCalling: o técnico chamou a atenção há menos que isto; talkBusyFor: por quanto vale o aviso da apresentação, com a conversa já aberta.
+	talkCalling = 30 * time.Second
+	talkBusyFor = time.Minute
 	// talkHistory: as conversas anteriores que a página do computador mostra.
 	talkHistory = 5
 )
@@ -114,14 +117,23 @@ func talkOutcome(t store.Talk) string {
 // talkStatus: o que se sabe do outro lado, para o técnico. class: "", "ok" ou "atencao".
 func (a *api) talkStatus(t store.Talk) (text, class string) {
 	now, who := a.now(), talkPerson(t)
+	unanswered := t.NudgedAt != nil && (t.NoticedAt == nil || t.NoticedAt.Before(*t.NudgedAt))
 	there := !a.channelOn() || a.channel.Present(t.MachineID)
 	switch {
 	case !t.Open():
 		return "Conversa " + talkOutcome(t) + ".", ""
+	case t.SeenAt != nil && t.BusyAt != nil && now.Sub(*t.BusyAt) < talkBusyFor:
+		return who + " está com uma apresentação em tela cheia: a conversa não aparece por cima dela.", "atencao"
+	case t.SeenAt != nil && unanswered && now.Sub(*t.NudgedAt) < talkCalling:
+		return "Chamando a atenção de " + who + "…", ""
 	case t.SeenAt != nil && t.PersonAt != nil && now.Sub(*t.PersonAt) > talkAway:
-		return who + " não está com a página aberta agora. Uma mensagem nova avisa de novo.", "atencao"
+		return who + " não está com a conversa à mostra agora. Uma mensagem nova avisa de novo.", "atencao"
+	case t.SeenAt != nil && unanswered:
+		return "Sem sinal de " + who + " desde que você chamou a atenção: pode não estar na mesa.", "atencao"
 	case t.PersonLines > 0:
 		return "Conversando com " + who + ".", "ok"
+	case t.SeenAt != nil && t.NoticedAt != nil:
+		return who + " viu a conversa. Ainda sem resposta.", "ok"
 	case t.SeenAt != nil:
 		return "Na tela de " + who + ". Ainda sem resposta.", "ok"
 	case t.BusyAt != nil:
@@ -322,6 +334,9 @@ func (a *api) talkPage(w http.ResponseWriter, r *http.Request, s panel.Session) 
 	if q := r.URL.Query().Get("erro"); q != "" {
 		v.Error = "A mensagem não foi enviada: " + shortError(q, 200) + "."
 	}
+	if r.URL.Query().Has("espere") {
+		v.Error = fmt.Sprintf("A atenção da pessoa já foi chamada há pouco. Espere %d segundos entre uma vez e outra.", int(store.TalkNudgeEvery.Seconds()))
+	}
 	a.renderFraming(w, r, "conversa", v)
 }
 
@@ -432,6 +447,30 @@ func (a *api) talkSayAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 	http.Redirect(w, r, fmt.Sprintf("/painel/conversas/%d", t.ID), http.StatusSeeOther)
 }
 
+// talkNudgeAction: POST /painel/conversas/{id}/chamar. A Central da pessoa toca e acende a moldura em todos os monitores (no Windows), ou reabre a página.
+func (a *api) talkNudgeAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	t, ok := a.talkForm(w, r)
+	if !ok {
+		return
+	}
+	back := fmt.Sprintf("/painel/conversas/%d", t.ID)
+	if t.OpenedBy != s.Username {
+		http.Redirect(w, r, talkProblem(t.ID, "quem está conversando é "+t.OpenedBy), http.StatusSeeOther)
+		return
+	}
+	done, err := a.store.NudgeTalk(r.Context(), t.ID, a.now())
+	if err != nil {
+		a.internalError(w, r, "chamar a atenção na conversa", err)
+		return
+	}
+	if done {
+		a.audit(r, s, "conversa.chamar", t.MachineID, fmt.Sprintf("conversa %d · com %s", t.ID, dash(talkPerson(t))))
+	} else if t.Open() {
+		back += "?espere=1"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
 // talkEndAction: POST /painel/conversas/{id}/encerrar (como). Qualquer pessoa do atendimento encerra: quem abriu pode ter saído.
 func (a *api) talkEndAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	t, ok := a.talkForm(w, r)
@@ -519,7 +558,8 @@ var _ = template.Must(pages.New("conversa").Parse(`{{template "topo" .}}
 <iframe class="papo-quadro" src="/painel/conversas/{{.ID}}/mensagens" title="Mensagens da conversa"></iframe>
 {{if .Open}}{{if .Mine}}<form class="papo-escreve" method="post" action="/painel/conversas/{{.ID}}/dizer"><label class="sr" for="cv-dizer">Mensagem</label><input id="cv-dizer" name="mensagem" maxlength="{{.Max}}" required autocomplete="off" autofocus placeholder="Escreva e aperte Enter"><button type="submit">Enviar</button> <a href="/painel/conversas/{{.ID}}">Atualizar</a></form>
 {{else}}<p class="muted">Só {{.By}} escreve nesta conversa.</p>{{end}}
-<div class="papo-fim">{{if not .Accessed}}<form method="post" action="/painel/conversas/{{.ID}}/encerrar"><input type="hidden" name="como" value="resolvida"><button type="submit">Resolvido sem acessar</button></form>{{end}}
+<div class="papo-fim">{{if .Mine}}<form method="post" action="/painel/conversas/{{.ID}}/chamar"><button class="sec" type="submit" title="Toca, e acende a borda de todos os monitores da pessoa">Chamar a atenção</button></form>{{end}}
+{{if not .Accessed}}<form method="post" action="/painel/conversas/{{.ID}}/encerrar"><input type="hidden" name="como" value="resolvida"><button type="submit">Resolvido sem acessar</button></form>{{end}}
 <form method="post" action="/painel/conversas/{{.ID}}/encerrar"><button class="sec" type="submit">Terminar a conversa</button></form></div>
 {{template "tela-remota" .Screen}}
 {{else}}<p><a class="btn" href="/painel/maquinas/{{.MachineID}}#conversa">Voltar ao computador</a></p>{{end}}

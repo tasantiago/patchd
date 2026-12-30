@@ -29,8 +29,20 @@ func TestSituacaoDaConversa(t *testing.T) {
 		"Conversando com ana": com(func(c *store.Talk) {
 			c.Account, c.SeenAt, c.PersonAt, c.PersonLines = "ana", ha(time.Minute), ha(time.Second), 1
 		}),
-		"não está com a página aberta": com(func(c *store.Talk) {
+		"não está com a conversa à mostra": com(func(c *store.Talk) {
 			c.Account, c.SeenAt, c.PersonAt, c.PersonLines = "ana", ha(time.Hour), ha(time.Minute), 1
+		}),
+		"viu a conversa": com(func(c *store.Talk) {
+			c.Account, c.SeenAt, c.PersonAt, c.NoticedAt = "ana", ha(time.Minute), ha(time.Second), ha(30*time.Second)
+		}),
+		"Chamando a atenção de ana": com(func(c *store.Talk) {
+			c.Account, c.SeenAt, c.PersonAt, c.NoticedAt, c.NudgedAt = "ana", ha(time.Hour), ha(time.Minute), ha(time.Minute), ha(5*time.Second)
+		}),
+		"Sem sinal de ana": com(func(c *store.Talk) {
+			c.Account, c.SeenAt, c.PersonAt, c.NudgedAt = "ana", ha(time.Hour), ha(time.Second), ha(time.Minute)
+		}),
+		"não aparece por cima dela": com(func(c *store.Talk) {
+			c.Account, c.SeenAt, c.PersonAt, c.BusyAt = "ana", ha(time.Hour), ha(time.Minute), ha(5*time.Second)
 		}),
 		"resolvida sem acessar":       com(func(c *store.Talk) { c.ClosedAt, c.Outcome = ha(0), store.TalkSolved }),
 		"seguiu para o acesso remoto": com(func(c *store.Talk) { c.ClosedAt, c.Outcome = ha(0), store.TalkToAccess }),

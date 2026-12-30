@@ -53,3 +53,22 @@ func TestChamadaDaConversa(t *testing.T) {
 		t.Error("o check-in sem conversa não a tirou")
 	}
 }
+
+// A pergunta na tela: a Central sabe dela enquanto dura; a que terminou não apaga a seguinte.
+func TestPerguntaNaTela(t *testing.T) {
+	a := &Agent{}
+	if a.TalkAsk() != nil {
+		t.Error("sem pergunta")
+	}
+	primeira := a.Asking("tecnico", "ver a sua tela")
+	if q := a.TalkAsk(); q == nil || q.By != "tecnico" || q.What != "ver a sua tela" {
+		t.Errorf("%+v", q)
+	}
+	segunda := a.Asking("outro", "rodar comandos neste computador")
+	if primeira(); a.TalkAsk() == nil || a.TalkAsk().By != "outro" {
+		t.Error("o fim da primeira apagou a segunda")
+	}
+	if segunda(); a.TalkAsk() != nil {
+		t.Error("ainda pergunta")
+	}
+}

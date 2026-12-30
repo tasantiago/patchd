@@ -93,6 +93,7 @@ var (
 const (
 	wmDestroy        = 0x0002
 	wmSize           = 0x0005
+	wmSysCommand     = 0x0112
 	wmActivate       = 0x0006
 	wmSetFocus       = 0x0007
 	wmKillFocus      = 0x0008
@@ -125,6 +126,7 @@ const (
 	wmUpdate         = wmApp + 1 // chegou uma View
 	wmReveal         = wmApp + 2 // mostrar a janela e pôr o teclado nela
 	wmProblem        = wmApp + 3 // a mensagem não foi (ou foi)
+	wmShrink         = wmApp + 4 // alguém minimizou a janela pelo Windows
 
 	emGetLineCount = 0x00BA
 	emLimitText    = 0x00C5

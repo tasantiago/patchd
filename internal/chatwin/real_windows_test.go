@@ -228,6 +228,10 @@ func TestJanelaDeVerdade(t *testing.T) {
 	espera(t, "avisar que não está na tela", c.conta(func() bool { return len(c.tela) > 0 && !c.tela[len(c.tela)-1] }))
 	pausa(t)
 	foto(t, "6-bolinha")
+	_, _, _ = procPostMessage.Call(u.dot.wnd, wmLButtonUp, 0, 0)
+	espera(t, "o clique na bolinha", func() bool { return u.dot == nil && visible(u.main) })
+	_, _, _ = procPostMessage.Call(u.main, wmSysCommand, 0xF020, 0) // o botão da barra de tarefas
+	espera(t, "minimizar pela barra", func() bool { return u.dot != nil && !visible(u.main) })
 	v.Nudges = 1
 	w.Show(v)
 	espera(t, "a janela voltar", func() bool { return visible(u.main) && u.dot == nil && len(u.cards) == len(telas)-1 })

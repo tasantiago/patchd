@@ -24,6 +24,7 @@ const (
 	TalkSay  = "dizer"      // Text
 	TalkEnd  = "encerrar"   // a pessoa encerrou
 	TalkPeek = "acompanhar" // a Central confere sem a página aberta: não conta como lida
+	TalkSeen = "viu"        // a pessoa mexeu na janela da conversa: percebeu
 )
 
 // TalkLine.From.
@@ -39,6 +40,13 @@ type TalkCall struct {
 	By string `json:"by"`
 	// Account: só com esta conta (o técnico escolheu, ou ela já recebeu). Vazio: a primeira com a sessão ativa.
 	Account string `json:"account,omitempty"`
+}
+
+// TalkAsk é um pedido da equipe de TI que o sistema está perguntando agora na tela (a Tela remota, ou comandos), com conversa ou sem ela. Só vai do agente à
+// Central, que chama a atenção para a pergunta; responder, só nela.
+type TalkAsk struct {
+	By   string `json:"by"`
+	What string `json:"what"` // "ver a sua tela"
 }
 
 // TalkRequest é o que o agente manda por quem está na Central. Account é a da sessão, que o agente lê do sistema.
@@ -62,7 +70,7 @@ func (r TalkRequest) Check() error {
 		return errors.New("nome fora do formato")
 	}
 	switch r.Action {
-	case TalkRead, TalkBusy, TalkPeek, TalkEnd:
+	case TalkRead, TalkBusy, TalkPeek, TalkSeen, TalkEnd:
 		if r.Text != "" {
 			return errors.New("só a mensagem leva texto")
 		}
@@ -94,4 +102,6 @@ type TalkView struct {
 	// Ended: acabou. EndedBy vazio: por falta de mensagens.
 	Ended   bool   `json:"ended,omitempty"`
 	EndedBy string `json:"ended_by,omitempty"` // TalkIT ou TalkPerson
+	// Nudges: quantas vezes o técnico chamou a atenção. Quando aumenta, a Central chama a pessoa de novo.
+	Nudges int `json:"nudges,omitempty"`
 }

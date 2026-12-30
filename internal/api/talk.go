@@ -60,7 +60,7 @@ func (a *api) talkCall(ctx context.Context, machineID string, caps []string) *pr
 
 // talkView: a conversa como a pessoa a vê.
 func talkView(t store.Talk, lines []protocol.TalkLine) protocol.TalkView {
-	v := protocol.TalkView{ID: t.ID, By: t.OpenedBy, At: t.OpenedAt, Lines: lines, Ended: !t.Open()}
+	v := protocol.TalkView{ID: t.ID, By: t.OpenedBy, At: t.OpenedAt, Lines: lines, Ended: !t.Open(), Nudges: t.Nudges}
 	switch t.Outcome {
 	case "", store.TalkIdled:
 	case store.TalkByPerson:
@@ -83,7 +83,7 @@ func (a *api) talkAgent(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	ctx, now := r.Context(), a.now()
-	shown := q.Action == protocol.TalkRead || q.Action == protocol.TalkSay
+	shown := q.Action == protocol.TalkRead || q.Action == protocol.TalkSay || q.Action == protocol.TalkSeen
 	mine, err := a.store.MeetTalk(ctx, q.ID, id, q.Account, q.DisplayName, shown, q.Action == protocol.TalkBusy, now)
 	if err != nil {
 		a.internalError(w, r, "receber a conversa", err)
@@ -92,6 +92,11 @@ func (a *api) talkAgent(w http.ResponseWriter, r *http.Request, id string) {
 	if !mine {
 		writeError(w, http.StatusNotFound, "no_talk", "não há esta conversa para você neste computador")
 		return
+	}
+	if q.Action == protocol.TalkSeen || q.Action == protocol.TalkSay {
+		if err := a.store.NoticeTalk(ctx, q.ID, now); err != nil { // só o técnico deixa de saber que ela percebeu: a mensagem segue
+			a.logger.Warn("conversa: não anotado que a pessoa percebeu", "conversa", q.ID, "error", err)
+		}
 	}
 	var before store.Talk // a conversa com a mensagem recém-guardada, para o caso de a leitura do fim falhar
 	var said []protocol.TalkLine

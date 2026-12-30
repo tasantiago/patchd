@@ -20,6 +20,8 @@ const (
 	TalkRetention = 30 * 24 * time.Hour
 	// TalkIdle: sem mensagem por este tanto, a conversa acabou.
 	TalkIdle = 30 * time.Minute
+	// TalkNudgeEvery: de quanto em quanto o técnico pode chamar a atenção.
+	TalkNudgeEvery = 15 * time.Second
 )
 
 // Como uma conversa acabou (Talk.Outcome).
@@ -49,6 +51,9 @@ type Talk struct {
 	AccessAt             *time.Time // autorizou uma Tela remota pedida nesta conversa
 	ClosedAt             *time.Time
 	ClosedBy, Outcome    string
+	NoticedAt            *time.Time // a última vez em que a pessoa mexeu na janela, ou escreveu
+	Nudges               int
+	NudgedAt             *time.Time
 	PersonLines          int // quantas mensagens a pessoa escreveu
 }
 
@@ -64,15 +69,16 @@ type TalkFilter struct {
 }
 
 const talkColumns = `t.id, t.machine_id, coalesce(i.hostname, ''), t.opened_by, t.opened_at, t.target, t.account, t.display_name, t.seen_at, t.person_at, t.busy_at,
-	t.last_at, t.access_at, t.closed_at, t.closed_by, t.outcome, (SELECT count(*) FROM talk_lines l WHERE l.talk_id = t.id AND l.who = 'pessoa')`
+	t.last_at, t.access_at, t.closed_at, t.closed_by, t.outcome, t.noticed_at, t.nudges, t.nudged_at,
+	(SELECT count(*) FROM talk_lines l WHERE l.talk_id = t.id AND l.who = 'pessoa')`
 
 const talkFrom = ` FROM talks t JOIN machines m ON m.id = t.machine_id LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id `
 
 func scanTalk(row pgx.CollectableRow) (t Talk, err error) {
 	err = row.Scan(&t.ID, &t.MachineID, &t.Hostname, &t.OpenedBy, &t.OpenedAt, &t.Target, &t.Account, &t.DisplayName, &t.SeenAt, &t.PersonAt, &t.BusyAt,
-		&t.LastAt, &t.AccessAt, &t.ClosedAt, &t.ClosedBy, &t.Outcome, &t.PersonLines)
+		&t.LastAt, &t.AccessAt, &t.ClosedAt, &t.ClosedBy, &t.Outcome, &t.NoticedAt, &t.Nudges, &t.NudgedAt, &t.PersonLines)
 	t.OpenedAt, t.LastAt = t.OpenedAt.UTC(), t.LastAt.UTC()
-	for _, p := range []**time.Time{&t.SeenAt, &t.PersonAt, &t.BusyAt, &t.AccessAt, &t.ClosedAt} {
+	for _, p := range []**time.Time{&t.SeenAt, &t.PersonAt, &t.BusyAt, &t.AccessAt, &t.ClosedAt, &t.NoticedAt, &t.NudgedAt} {
 		if *p != nil {
 			u := (*p).UTC()
 			*p = &u
@@ -170,6 +176,19 @@ func (p *Postgres) MeetTalk(ctx context.Context, id int64, machineID, account, n
 			busy_at = CASE WHEN closed_at IS NOT NULL THEN busy_at WHEN $6 THEN $7 WHEN $5 THEN NULL ELSE busy_at END
 		WHERE id = $1 AND machine_id = $2 AND (lower(account) = lower($3) OR account = '' AND closed_at IS NULL AND (target = '' OR lower(target) = lower($3)))`,
 		id, machineID, account, name, shown, busy, now)
+	return tag.RowsAffected() == 1, err
+}
+
+// NoticeTalk anota que a pessoa percebeu a conversa.
+func (p *Postgres) NoticeTalk(ctx context.Context, id int64, now time.Time) error {
+	_, err := p.pool.Exec(ctx, `UPDATE talks SET noticed_at = $2 WHERE id = $1 AND closed_at IS NULL`, id, now)
+	return err
+}
+
+// NudgeTalk pede à Central que chame a atenção da pessoa. ok falso: a conversa acabou, ou a última vez foi há menos de TalkNudgeEvery.
+func (p *Postgres) NudgeTalk(ctx context.Context, id int64, now time.Time) (ok bool, err error) {
+	tag, err := p.pool.Exec(ctx, `UPDATE talks SET nudges = nudges + 1, nudged_at = $2 WHERE id = $1 AND closed_at IS NULL AND (nudged_at IS NULL OR nudged_at <= $3)`,
+		id, now, now.Add(-TalkNudgeEvery))
 	return tag.RowsAffected() == 1, err
 }
 
@@ -329,6 +348,26 @@ func (m *Memory) MeetTalk(_ context.Context, id int64, machineID, account, name 
 	if busy {
 		t.BusyAt = &now
 	}
+	return true, nil
+}
+
+func (m *Memory) NoticeTalk(_ context.Context, id int64, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t := m.talk(id); t != nil && t.Open() {
+		t.NoticedAt = &now
+	}
+	return nil
+}
+
+func (m *Memory) NudgeTalk(_ context.Context, id int64, now time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.talk(id)
+	if t == nil || !t.Open() || t.NudgedAt != nil && t.NudgedAt.After(now.Add(-TalkNudgeEvery)) {
+		return false, nil
+	}
+	t.Nudges, t.NudgedAt = t.Nudges+1, &now
 	return true, nil
 }
 

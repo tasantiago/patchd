@@ -113,6 +113,8 @@ type App struct {
 	shieldAt   time.Time
 
 	talk talkState // a conversa com o técnico (talk.go)
+	// Window é a janela da conversa, perto do relógio (talkwindow.go); nil: ela abre no navegador. Definida antes de WatchTalk.
+	Window TalkWindow
 
 	kickOnce      sync.Once
 	kick          chan struct{}

@@ -545,7 +545,10 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		// Pelo Telegram, com a permissão de quem está na máquina: a pergunta na tela (Windows,
 		// macOS; Linux com o zenity).
 		ask, canAsk := newTerminalAsk()
-		ag.TerminalAsk = ask
+		ag.TerminalAsk = func(ctx context.Context, p jobs.TerminalAskParams) (string, bool, error) {
+			defer ag.Asking(p.By, "rodar comandos neste computador")() // a Central chama a atenção para a pergunta (docs/conversa.md)
+			return ask(ctx, p)
+		}
 		late(protocol.CapabilityTerminalAsk, canAsk)
 		if !canAsk() {
 			logger.Info("terminal pelo Telegram e tela remota indisponíveis por enquanto: a máquina não tem como perguntar na tela (no Linux, instale o zenity)")
@@ -563,6 +566,15 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// máquina; com -no-tela, o agente não anuncia e recusa.
 	if !opts.NoScreen {
 		if run, can := newScreenRunner(ctx, logger, client); run != nil {
+			ask := run.Ask
+			run.Ask = func(ctx context.Context, p jobs.ScreenParams) (bool, error) {
+				what := "ver a sua tela"
+				if p.Mode == jobs.ScreenControl {
+					what = "ver e usar a sua tela"
+				}
+				defer ag.Asking(p.By, what)()
+				return ask(ctx, p)
+			}
 			ag.ScreenJob = run.Start
 			late(protocol.CapabilityScreen, can)
 		}

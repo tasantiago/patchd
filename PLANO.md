@@ -826,6 +826,6 @@ Pedido: *"é possível o chat ser igual o do teamviewer como se fosse um pop up 
 - [x] JAN1 As peças que não dependem do Windows: desenho, lugar em cada monitor e a regra de quando chamar a atenção, com testes
 - [x] JAN2 A janela perto do relógio: mensagens, resposta, respostas prontas, minimizar, encerrar, claro e escuro, tela com zoom
 - [x] JAN3 Chamar a atenção nos três monitores: cartão em cada um, moldura, som e lembrete
-- [ ] JAN4 Do lado do técnico: saber se a pessoa percebeu, e o botão "Chamar a atenção"
-- [ ] JAN5 O pedido para ver a tela também chama a atenção, com conversa ou sem ela
+- [x] JAN4 Do lado do técnico: saber se a pessoa percebeu, e o botão "Chamar a atenção"
+- [x] JAN5 O pedido para ver a tela também chama a atenção, com conversa ou sem ela
 - [ ] JAN99 Windows de verdade (com fotos da janela), caça a bugs, documentos e relatório

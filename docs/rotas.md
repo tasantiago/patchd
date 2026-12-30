@@ -201,7 +201,7 @@ Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da p
 | POST | `/painel/autenticador/remover` |
 | POST | `/painel/autenticador/reserva` |
 
-## Atendimento (ação) (39)
+## Atendimento (ação) (40)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -213,6 +213,7 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/atendimento/{id}/acao` |
 | POST | `/painel/atendimento/{id}/passar` |
 | POST | `/painel/atendimento/{id}/retorno` |
+| POST | `/painel/conversas/{id}/chamar` |
 | POST | `/painel/conversas/{id}/dizer` |
 | POST | `/painel/conversas/{id}/encerrar` |
 | POST | `/painel/desaparecidos/{id}/encerrar` |

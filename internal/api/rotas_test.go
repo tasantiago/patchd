@@ -78,6 +78,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/maquinas/{id}/recado":                     "um texto na tela, com o nome de quem mandou",
 	"POST /painel/maquinas/{id}/conversa":                   "conversar com quem está no computador é atender",
 	"POST /painel/conversas/{id}/dizer":                     "idem, e só quem abriu escreve",
+	"POST /painel/conversas/{id}/chamar":                    "idem: chama a atenção de quem já está na conversa, com intervalo",
 	"POST /painel/conversas/{id}/encerrar":                  "idem; quem abriu pode ter saído",
 	"POST /painel/maquinas/{id}/anotacoes":                  "anota e fixa; apagar é só do admin (noteAction)",
 	"POST /painel/maquinas/{id}/desaparecido":               "quem recebe a ligação marca; nada muda no computador",

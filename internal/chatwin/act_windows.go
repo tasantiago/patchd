@@ -18,12 +18,15 @@ const (
 
 func (u *ui) update() {
 	u.w.mu.Lock()
-	v := u.w.view
-	u.w.view = nil
+	views := u.w.views
+	u.w.views = nil
 	u.w.mu.Unlock()
-	if v == nil {
-		return
+	for i := range views { // cada uma: a última de uma conversa pode vir logo antes de um pedido
+		u.apply(&views[i])
 	}
+}
+
+func (u *ui) apply(v *View) {
 	old := u.view
 	if v.ID == 0 { // só o pedido: a conversa, se há uma, fica como está
 		u.view.Ask, u.view.Quiet, u.view.Dark = v.Ask, v.Quiet, v.Dark
@@ -89,7 +92,9 @@ func (u *ui) place() {
 	u.target = u.mon.Corner(winW, winH)
 	u.mode = open
 	u.dropDot()
+	u.placing = true
 	_, _, _ = procSetWindowPos.Call(u.main, hwndTopmost, uintptr(u.target.X0), uintptr(u.target.Y0), uintptr(u.target.W()), uintptr(u.target.H()), swpNoActivate)
+	u.placing = false
 	u.arrange()
 	if animated() && !visible(u.main) {
 		u.slideAt, u.shake = time.Now(), false
@@ -260,8 +265,15 @@ func (u *ui) minimize() {
 		u.hide()
 		return
 	}
-	_, _, _ = procShowWindow.Call(u.main, swHide)
+	u.shrink()
+}
+
+func (u *ui) shrink() {
+	if u.mode != open {
+		return
+	}
 	u.mode = bubble
+	_, _, _ = procShowWindow.Call(u.main, swHide)
 	u.showDot()
 	u.shown(false)
 }
@@ -342,7 +354,7 @@ func (u *ui) command(id, code int) {
 		}
 		if u.problem != "" {
 			u.problem = ""
-			u.repaint()
+			u.arrange()
 		}
 		if windowText(u.edit) != "" {
 			u.touch()

@@ -23,6 +23,8 @@ type agenteFalso struct {
 	acabou  bool
 	outra   bool // a conversa é de outra conta
 	fora    bool // o servidor não responde
+	chamou  int  // quantas vezes o técnico chamou a atenção
+	pede    *protocol.TalkAsk
 	acoes   []string
 }
 
@@ -31,7 +33,7 @@ func (f *agenteFalso) call(_ context.Context, r localapi.Request) (localapi.Resp
 	defer f.mu.Unlock()
 	switch r.Op {
 	case localapi.OpTalkCall:
-		return localapi.Response{OK: true, TalkCall: f.chamada}, nil
+		return localapi.Response{OK: true, TalkCall: f.chamada, TalkAsk: f.pede}, nil
 	case localapi.OpTalk:
 	default:
 		return localapi.Response{}, errors.New("a conversa não depende da loja")
@@ -49,7 +51,7 @@ func (f *agenteFalso) call(_ context.Context, r localapi.Request) (localapi.Resp
 	case protocol.TalkEnd:
 		f.acabou, f.fim = true, protocol.TalkPerson
 	}
-	return localapi.Response{OK: true, Talk: &protocol.TalkView{ID: r.ID, By: f.chamada.By, Lines: append([]protocol.TalkLine{}, f.linhas...), Ended: f.acabou, EndedBy: f.fim}}, nil
+	return localapi.Response{OK: true, Talk: &protocol.TalkView{ID: r.ID, By: f.chamada.By, Lines: append([]protocol.TalkLine{}, f.linhas...), Ended: f.acabou, EndedBy: f.fim, Nudges: f.chamou}}, nil
 }
 
 func (f *agenteFalso) diz(de, por, texto string) {

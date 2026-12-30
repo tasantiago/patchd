@@ -276,6 +276,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"programa.instalar", "Instalação de programa pedida (Linux)"},
 	{"maquina.recado", "Recado na tela da máquina"},
 	{"conversa.abrir", "Conversa com a pessoa aberta"},
+	{"conversa.chamar", "Atenção da pessoa chamada na conversa"},
 	{"conversa.encerrar", "Conversa com a pessoa encerrada"},
 	{"maquina.anotacao", "Anotação da máquina"},
 	{"admin_local.trocar", "Senha do administrador local: troca pedida"},

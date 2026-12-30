@@ -135,6 +135,7 @@ type Agent struct {
 	Alive     func(next time.Time)
 	CheckedIn func(noRecovery bool)
 	due       atomic.Pointer[time.Time]
+	asking    atomic.Pointer[protocol.TalkAsk]  // a pergunta que está na tela agora (talk.go)
 	talk      atomic.Pointer[protocol.TalkCall] // a conversa que espera quem está na tela (talk.go)
 	// Query responde as perguntas ao parque (internal/sensor). nil: o agente recusa.
 	Query func(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswer

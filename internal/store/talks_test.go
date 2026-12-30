@@ -18,6 +18,8 @@ type contratoConversa interface {
 	Talk(ctx context.Context, id int64) (Talk, []protocol.TalkLine, bool, error)
 	SayTalk(ctx context.Context, id int64, l protocol.TalkLine) (bool, error)
 	MeetTalk(ctx context.Context, id int64, machineID, account, name string, shown, busy bool, now time.Time) (bool, error)
+	NoticeTalk(ctx context.Context, id int64, now time.Time) error
+	NudgeTalk(ctx context.Context, id int64, now time.Time) (bool, error)
 	CloseTalk(ctx context.Context, id int64, by, outcome string, now time.Time) (bool, error)
 	CloseIdleTalks(ctx context.Context, now time.Time) error
 	TalkAccessed(ctx context.Context, id int64, now time.Time) error
@@ -102,6 +104,29 @@ func testarConversas(t *testing.T, st contratoConversa) {
 		t.Errorf("a página aberta: %+v", c)
 	}
 
+	// Percebeu, e o técnico chama a atenção, com o intervalo entre uma vez e outra.
+	chama := func(em time.Time) bool {
+		t.Helper()
+		ok, err := st.NudgeTalk(ctx, id, em)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !chama(agora) || chama(agora.Add(TalkNudgeEvery-time.Second)) || !chama(agora.Add(TalkNudgeEvery)) {
+		t.Error("o intervalo entre as chamadas")
+	}
+	if c, _ := le(id); c.NoticedAt != nil || c.Nudges != 2 || c.NudgedAt == nil || !c.NudgedAt.Equal(agora.Add(TalkNudgeEvery)) {
+		t.Errorf("chamou a atenção: %+v", c)
+	}
+	percebe := agora.Add(20 * time.Second)
+	if err := st.NoticeTalk(ctx, id, percebe); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := le(id); c.NoticedAt == nil || !c.NoticedAt.Equal(percebe) {
+		t.Errorf("percebeu: %+v", c)
+	}
+
 	for i, quem := range []string{protocol.TalkPerson, protocol.TalkIT, protocol.TalkNote} {
 		if ok, err := st.SayTalk(ctx, id, protocol.TalkLine{At: agora.Add(time.Duration(i) * time.Minute), From: quem, By: "x", Text: "linha " + quem}); err != nil || !ok {
 			t.Fatal(ok, err)
@@ -128,6 +153,12 @@ func testarConversas(t *testing.T, st contratoConversa) {
 	}
 	if ok, _ := st.SayTalk(ctx, id, protocol.TalkLine{At: agora, From: protocol.TalkIT, Text: "x"}); ok {
 		t.Error("escreveu na encerrada")
+	}
+	if err := st.NoticeTalk(ctx, id, agora.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := le(id); chama(agora.Add(2*time.Hour)) || !c.NoticedAt.Equal(percebe) {
+		t.Error("a encerrada não muda")
 	}
 	// Quem participou vê o fim, sem mudar nada; outra conta, não.
 	if !encontra(id, conversaA, `EXEMPLO\ana.souza`, true, false, agora.Add(2*time.Hour)) || encontra(id, conversaA, `EXEMPLO\bia`, true, false, agora) {

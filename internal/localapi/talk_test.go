@@ -15,7 +15,10 @@ type comConversa struct {
 	chamada *protocol.TalkCall
 	pedido  protocol.TalkRequest
 	erro    error
+	pede    *protocol.TalkAsk
 }
+
+func (b *comConversa) TalkAsk() *protocol.TalkAsk { return b.pede }
 
 func (b *comConversa) TalkCall() *protocol.TalkCall { return b.chamada }
 func (b *comConversa) Talk(_ context.Context, q protocol.TalkRequest) (protocol.TalkView, error) {
@@ -46,7 +49,11 @@ func TestServeConversa(t *testing.T) {
 	if s.Serve(ctx, ana, Request{Op: OpTalkCall}).TalkCall != nil || s.Serve(ctx, bia, Request{Op: OpTalkCall}).TalkCall == nil {
 		t.Error("só quem está na tela recebe")
 	}
-	b.chamada = &protocol.TalkCall{ID: 7, By: "tecnico", Account: `exemplo\ANA`}
+	b.chamada, b.pede = nil, &protocol.TalkAsk{By: "tecnico", What: "ver a sua tela"}
+	if s.Serve(ctx, ana, Request{Op: OpTalkCall}).TalkAsk != nil || s.Serve(ctx, bia, Request{Op: OpTalkCall}).TalkAsk == nil {
+		t.Error("a pergunta na tela, só para quem está nela, e sem precisar de conversa")
+	}
+	b.chamada, b.pede = &protocol.TalkCall{ID: 7, By: "tecnico", Account: `exemplo\ANA`}, nil
 	if r := s.Serve(ctx, bia, Request{Op: OpTalkCall}); r.TalkCall != nil {
 		t.Error("a chamada de uma conta apareceu para outra")
 	}

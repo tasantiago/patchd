@@ -1,6 +1,7 @@
 package userapp
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"hash/crc32"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/chatwin"
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -27,7 +29,7 @@ const (
 	talkEndPath   = "conversa/encerrar"
 
 	// TalkEvery: de quanto em quanto se pergunta ao agente. A pergunta não sai do computador.
-	TalkEvery = 10 * time.Second
+	TalkEvery = 3 * time.Second
 	// talkFresh: a leitura desta idade serve a todas as abas; talkHold: quanto a lista espera por novidade.
 	talkFresh = 2 * time.Second
 	talkHold  = 20 * time.Second
@@ -44,10 +46,27 @@ type talkState struct {
 	view    *protocol.TalkView // como o servidor a deu por último
 	lost    bool               // o servidor não respondeu na última leitura
 	over    bool               // acabou, ou é de outra conta
-	watched time.Time          // quando uma página perguntou por ela
-	told    int64              // a última mensagem que a pessoa viu, ou de que foi avisada
-	draft   string             // a mensagem que não foi
+	overAt  time.Time
+	watched time.Time // quando uma página perguntou por ela
+	told    int64     // a última mensagem que a pessoa viu, ou de que foi avisada
+	draft   string    // a mensagem que não foi
 	problem string
+	nudged  int // quantas vezes o técnico chamou a atenção, e a pessoa já foi avisada (no navegador)
+
+	// A janela (talkwindow.go).
+	window  int64 // a conversa que está nela
+	hidden  bool  // minimizada
+	quiet   bool  // há uma apresentação em tela cheia
+	ask     *protocol.TalkAsk
+	pushing sync.Mutex
+	pushed  *chatwin.View
+}
+
+// end marca que acabou. Quem chama tem t.mu.
+func (t *talkState) end() {
+	if !t.over {
+		t.over, t.overAt = true, time.Now()
+	}
 }
 
 // with: com quem é a conversa aberta; vazio: nenhuma.
@@ -82,13 +101,15 @@ func (a *App) askTalk(ctx context.Context, id int64, action, text string) locala
 	switch {
 	case err == nil && resp.OK && resp.Talk != nil:
 		if t.view == nil || resp.Talk.Ended || lastLine(resp.Talk).ID >= lastLine(t.view).ID { // a resposta que se atrasou não apaga a nova
-			t.view, t.over = resp.Talk, resp.Talk.Ended
+			if t.view = resp.Talk; t.view.Ended {
+				t.end()
+			}
 		}
 		if action != protocol.TalkPeek && action != protocol.TalkBusy {
 			t.told = max(t.told, lastLine(t.view).ID)
 		}
 	case err == nil && resp.Code == localapi.CodeNoTalk:
-		t.over = true
+		t.end()
 	case action == protocol.TalkRead || action == protocol.TalkPeek:
 		t.lost = true
 	}
@@ -98,8 +119,8 @@ func (a *App) askTalk(ctx context.Context, id int64, action, text string) locala
 	return resp
 }
 
-// WatchTalk pergunta ao agente, a cada every, se um técnico quer conversar. A conversa nova abre a página; com uma apresentação em tela cheia, só avisa, e
-// abre quando ela terminar. Com a página fechada, cada mensagem nova vira um aviso.
+// WatchTalk pergunta ao agente, a cada every, se um técnico quer conversar. A conversa nova abre a janela, ou a página onde não há janela; com uma
+// apresentação em tela cheia, só avisa, e abre quando ela terminar. Com a página fechada, cada mensagem nova vira um aviso.
 func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url string), presenting func() bool, out chan<- Notice) {
 	tell := func(text string) {
 		select {
@@ -109,7 +130,7 @@ func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url 
 		}
 	}
 	t := &a.talk
-	pending, busySaid := int64(0), time.Time{}
+	pending, busySaid, peeked := int64(0), time.Time{}, time.Time{}
 	wait := every
 	for {
 		select {
@@ -121,6 +142,8 @@ func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url 
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		resp, err := a.Call(cctx, localapi.Request{Op: localapi.OpTalkCall})
 		cancel()
+		quiet := presenting != nil && presenting()
+		a.setAsk(resp.TalkAsk, quiet) // sem resposta do agente, também não há pergunta
 		if err != nil || !resp.OK {
 			if err == nil && (resp.Code == localapi.CodeInvalid || resp.Code == localapi.CodeOff) { // o agente anterior
 				wait = max(every, 30*every)
@@ -131,14 +154,17 @@ func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url 
 		t.mu.Lock()
 		switch {
 		case call == nil:
-			t.over = true
+			t.end()
 		case t.call == nil || t.call.ID != call.ID:
-			t.call, t.view, t.lost, t.over, t.told, t.draft, t.problem = call, nil, false, false, 0, "", ""
+			t.call, t.view, t.lost, t.over, t.told, t.draft, t.problem, t.nudged = call, nil, false, false, 0, "", "", 0
 			t.watched, pending, busySaid = time.Time{}, call.ID, time.Time{}
 		case t.over && t.view != nil && !t.view.Ended: // o agente reiniciou, e só agora soube dela de novo
-			t.over = false
+			if t.over = false; a.Window != nil && t.window != call.ID {
+				pending = call.ID
+			}
 		}
-		over, viewing := t.over, time.Since(t.watched) < talkWatched
+		over, viewing, window := t.over, time.Since(t.watched) < talkWatched, t.window == call0(call)
+		nudged := t.view != nil && t.view.Nudges > t.nudged
 		t.mu.Unlock()
 		if call == nil || over {
 			pending = 0
@@ -146,7 +172,7 @@ func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url 
 		}
 		who := strings.TrimSpace(clip(call.By, 80))
 		switch {
-		case pending == call.ID && presenting != nil && presenting():
+		case pending == call.ID && quiet:
 			if time.Since(busySaid) > time.Minute {
 				if busySaid.IsZero() {
 					tell(who + ", da equipe de TI, quer falar com você. A conversa abre quando a apresentação terminar.")
@@ -156,11 +182,23 @@ func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url 
 			}
 		case pending == call.ID:
 			if a.askTalk(ctx, call.ID, protocol.TalkRead, ""); !a.talkOver() { // de outra conta, ou já encerrada: não abre nada
-				open(a.TabURL(tabTalk))
-				tell(who + ", da equipe de TI, está falando com você. Clique para abrir a conversa.")
+				page := func() {
+					open(a.TabURL(tabTalk))
+					tell(who + ", da equipe de TI, está falando com você. Clique para abrir a conversa.")
+				}
+				if !a.openTalkWindow(ctx, call.ID, presenting, page) {
+					page()
+				}
+				a.nudgesSeen()
 			}
 			pending = 0
-		case !viewing:
+		case window: // quem a mantém em dia é feedTalk
+		case nudged && !quiet:
+			open(a.TabURL(tabTalk))
+			tell(who + ", da equipe de TI, está chamando você. Clique para abrir a conversa.")
+			a.nudgesSeen()
+		case !viewing && time.Since(peeked) >= 3*every:
+			peeked = time.Now()
 			a.askTalk(ctx, call.ID, protocol.TalkPeek, "")
 			t.mu.Lock()
 			l := lastLine(t.view)
@@ -171,6 +209,22 @@ func (a *App) WatchTalk(ctx context.Context, every time.Duration, open func(url 
 				tell(strings.TrimPrefix(who+": ", ": ") + strings.Join(strings.Fields(l.Text), " "))
 			}
 		}
+	}
+}
+
+func call0(c *protocol.TalkCall) int64 {
+	if c == nil {
+		return -1
+	}
+	return c.ID
+}
+
+// nudgesSeen: a pessoa já foi chamada por tudo o que o técnico pediu até aqui.
+func (a *App) nudgesSeen() {
+	a.talk.mu.Lock()
+	defer a.talk.mu.Unlock()
+	if a.talk.view != nil {
+		a.talk.nudged = a.talk.view.Nudges
 	}
 }
 
@@ -234,12 +288,8 @@ func (a *App) talkData() talkPageData {
 		}
 	}
 	switch {
-	case t.over && t.view != nil && t.view.Ended && t.view.EndedBy == protocol.TalkPerson:
-		d.Status = "Você encerrou a conversa. Pode fechar esta página."
-	case t.over && t.view != nil && t.view.Ended && t.view.EndedBy == "":
-		d.Status = "A conversa foi encerrada por falta de mensagens. Pode fechar esta página."
 	case t.over:
-		d.Status = "A conversa acabou. Pode fechar esta página."
+		d.Status = cmp.Or(t.ending(time.Now()), "A conversa acabou.") + " Pode fechar esta página."
 	case t.lost:
 		d.Status, d.StatusClass = "Sem contato com o servidor da TI agora. Esta página tenta de novo sozinha.", "atencao"
 	default:
@@ -296,25 +346,16 @@ func (a *App) talkAction(w http.ResponseWriter, r *http.Request, sub string) {
 	}
 	t := &a.talk
 	t.mu.Lock()
-	call, over := t.call, t.over
 	t.problem, t.draft = "", ""
 	t.mu.Unlock()
-	if call != nil && !over {
-		action, text := protocol.TalkEnd, ""
-		if sub == talkSayPath {
-			action, text = protocol.TalkSay, protocol.CleanText(r.PostFormValue("mensagem"))
-		}
-		problem := ""
-		if err := protocol.CheckTalkText(text); action == protocol.TalkSay && err != nil {
-			problem = err.Error()
-		} else if resp := a.askTalk(r.Context(), call.ID, action, text); !resp.OK && resp.Code != localapi.CodeNoTalk {
-			problem = userError(resp)
-		}
-		if problem != "" {
-			t.mu.Lock()
-			t.problem, t.draft = "Não foi: "+strings.TrimSuffix(problem, ".")+".", text
-			t.mu.Unlock()
-		}
+	action, text := protocol.TalkEnd, ""
+	if sub == talkSayPath {
+		action, text = protocol.TalkSay, protocol.CleanText(r.PostFormValue("mensagem"))
+	}
+	if problem := a.doTalk(r.Context(), action, text); problem != "" {
+		t.mu.Lock()
+		t.problem, t.draft = problem, text
+		t.mu.Unlock()
 	}
 	http.Redirect(w, r, (&url.URL{Path: a.base() + talkPath}).String(), http.StatusSeeOther)
 }

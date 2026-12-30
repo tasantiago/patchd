@@ -481,6 +481,8 @@ type Store interface {
 	Talk(ctx context.Context, id int64) (store.Talk, []protocol.TalkLine, bool, error)
 	SayTalk(ctx context.Context, id int64, l protocol.TalkLine) (bool, error)
 	MeetTalk(ctx context.Context, id int64, machineID, account, name string, shown, busy bool, now time.Time) (bool, error)
+	NoticeTalk(ctx context.Context, id int64, now time.Time) error
+	NudgeTalk(ctx context.Context, id int64, now time.Time) (bool, error)
 	CloseTalk(ctx context.Context, id int64, by, outcome string, now time.Time) (bool, error)
 	CloseIdleTalks(ctx context.Context, now time.Time) error
 	TalkAccessed(ctx context.Context, id int64, now time.Time) error
@@ -938,6 +940,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/conversas/{id}", a.supportAction(a.talkPage))
 	mux.Handle("GET /painel/conversas/{id}/mensagens", a.supportAction(a.talkLinesPage))
 	mux.Handle("POST /painel/conversas/{id}/dizer", a.sameOrigin(a.supportAction(a.talkSayAction)))
+	mux.Handle("POST /painel/conversas/{id}/chamar", a.sameOrigin(a.supportAction(a.talkNudgeAction)))
 	mux.Handle("POST /painel/conversas/{id}/encerrar", a.sameOrigin(a.supportAction(a.talkEndAction)))
 	// Tela remota (docs/tela-remota.md).
 	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))

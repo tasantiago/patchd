@@ -141,6 +141,8 @@ type Response struct {
 	// TalkCall: no "talk_call" (nil: ninguém quer conversar). Talk: no "talk".
 	TalkCall *protocol.TalkCall `json:"talk_call,omitempty"`
 	Talk     *protocol.TalkView `json:"talk,omitempty"`
+	// TalkAsk: no "talk_call", a pergunta que o sistema faz agora a quem está na tela (nil: nenhuma).
+	TalkAsk *protocol.TalkAsk `json:"talk_ask,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`

@@ -51,8 +51,8 @@ type Window struct {
 
 	mu      sync.Mutex
 	wnd     uintptr
-	view    *View // a que chegou, e a janela ainda não leu
-	outcome *sent // como foi a última mensagem
+	views   []View // as que chegaram, e a janela ainda não leu
+	outcome *sent  // como foi a última mensagem
 	closed  bool
 }
 
@@ -75,7 +75,7 @@ func (w *Window) Done() <-chan struct{} { return w.done }
 // Show leva à janela a conversa como ela está. A conversa nova aparece na tela; a que já estava é atualizada. false: não há mais janela.
 func (w *Window) Show(v View) bool {
 	w.mu.Lock()
-	w.view = &v
+	w.views = append(w.views, v)
 	w.mu.Unlock()
 	return w.post(wmUpdate)
 }
@@ -131,6 +131,7 @@ type ui struct {
 	slideAt              time.Time
 	shake                bool
 	target               Rect
+	placing              bool // a janela está indo para um monitor que já se conhece
 	endedAt              time.Time
 	hoverList, dragThumb bool
 	thumbFrom, thumbY    int
@@ -342,6 +343,14 @@ func (u *ui) restyle() {
 	u.arrange()
 }
 
+// strip é a faixa embaixo do cabeçalho: o que não foi, onde responder ao pedido, ou o lembrete.
+func (u *ui) strip() (text string, warn bool) {
+	if u.problem != "" {
+		return u.problem, true
+	}
+	return u.view.safety()
+}
+
 func (u *ui) showChips() bool { return u.view.Ended == "" && !u.view.answered() && !u.busy }
 
 // arrange calcula o lugar de tudo e move os controles.
@@ -350,9 +359,8 @@ func (u *ui) arrange() {
 	px, a := u.mon.px, layout{}
 	a.head = Rect{0, 0, w, px(headH)}
 	a.min = Rect{w - px(46), px(12), w - px(12), px(46)}
-	_, warn := u.view.safety()
 	sh := px(safeH)
-	if text, _ := u.view.safety(); warn {
+	if text, warn := u.strip(); warn {
 		s := newSurface(1, 1)
 		_, th := s.measure(u.fonts.chip, text, w-px(2*pad+30), dtWordBreak)
 		s.free()
@@ -403,6 +411,9 @@ func (u *ui) arrange() {
 			place(idChip+i, Rect{}, false)
 		}
 	}
+	if focus, _, _ := procGetFocus.Call(); over && focus != 0 && (focus == u.edit || focus == u.byID(idSend) || focus == u.byID(idEnd)) {
+		_, _, _ = procSetFocus.Call(u.byID(idMin)) // o que estava com o teclado saiu da tela
+	}
 	_, _, _ = procMoveWindow.Call(u.list, uintptr(a.list.X0), uintptr(a.list.Y0), uintptr(a.list.W()), uintptr(a.list.H()), 1)
 	u.flow()
 	u.repaint()
@@ -446,7 +457,7 @@ func (u *ui) draw() {
 	s.text(f.title, Rect{x, int(cy) - px(23), a.min.X0 - px(6), int(cy) + px(1)}, u.view.By, t.HeadText, dtSingleLine|dtVCenter|dtEndEllipsis)
 	s.text(f.small, Rect{x, int(cy) + px(2), a.min.X0 - px(6), int(cy) + px(21)}, u.view.status(), t.HeadMuted, dtSingleLine|dtVCenter|dtEndEllipsis)
 
-	text, warn := u.view.safety()
+	text, warn := u.strip()
 	bg, fg, font := t.Safe, t.SafeText, f.small
 	if warn {
 		bg, fg, font = t.Warn, t.WarnText, f.chip
@@ -475,7 +486,7 @@ func (u *ui) draw() {
 		s.Stroke(b, All(21*k), width, edge, 1)
 		hint, hc := "Enter envia", t.Muted
 		if u.problem != "" {
-			hint, hc = u.problem, t.Badge
+			hint, hc = "Não enviada", t.Badge
 		} else if u.busy {
 			hint = "Enviando…"
 		}
@@ -631,8 +642,22 @@ func mainProc(h, m, wp, lp uintptr) uintptr {
 		u.hovered()
 	case wmLButtonDown:
 		u.touch()
+	case wmSysCommand:
+		if wp&0xfff0 == 0xF020 { // SC_MINIMIZE: o botão da barra de tarefas
+			u.minimize()
+			return 0
+		}
+	case wmSize:
+		if wp == 1 && u.mode == open { // o Windows a minimizou (Win+D): sem a bolinha, a pessoa não a acharia mais
+			_, _, _ = procPostMessage.Call(h, wmShrink, 0, 0)
+		}
+	case wmShrink:
+		u.shrink()
+		return 0
 	case wmDPIChanged:
-		u.dpiChanged(lp)
+		if !u.placing {
+			u.dpiChanged(lp)
+		}
 		return 0
 	case wmDisplayChange, wmSettingChange:
 		u.screensChanged()

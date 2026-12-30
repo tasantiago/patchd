@@ -16,9 +16,12 @@ type TalkBackend interface {
 	Talk(ctx context.Context, q protocol.TalkRequest) (protocol.TalkView, error)
 }
 
+// AskBackend é o agente que diz se há uma pergunta na tela agora.
+type AskBackend interface{ TalkAsk() *protocol.TalkAsk }
+
 // Limites da conversa, por conta: a Central pergunta de poucos em poucos segundos, e isso não gasta as consultas da pessoa.
 const (
-	talkCallLimit = 400
+	talkCallLimit = 900
 	talkLimit     = 600
 )
 
@@ -39,10 +42,14 @@ func (s *Server) talk(ctx context.Context, id Identity, req Request) Response {
 		call = nil
 	}
 	if req.Op == OpTalkCall {
-		if call != nil && s.AtScreen != nil && !s.AtScreen(ctx, id.Account) {
-			call = nil // a sessão desconectada não recebe: quem está na tela é outra pessoa
+		var ask *protocol.TalkAsk
+		if b, ok := s.Backend.(AskBackend); ok {
+			ask = b.TalkAsk()
 		}
-		return Response{OK: true, Account: id.Account, TalkCall: call}
+		if (call != nil || ask != nil) && s.AtScreen != nil && !s.AtScreen(ctx, id.Account) {
+			call, ask = nil, nil // a sessão desconectada não recebe: quem está na tela é outra pessoa
+		}
+		return Response{OK: true, Account: id.Account, TalkCall: call, TalkAsk: ask}
 	}
 	if call == nil || call.ID != req.ID {
 		return fail(CodeNoTalk, "A conversa já acabou.")
