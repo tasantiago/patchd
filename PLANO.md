@@ -803,3 +803,16 @@ Pedido: *"Possibilidade de criar e gerenciar campanhas pelo bot do telegram"*.
 - [ ] TGC6 Executar de novo, e as campanhas que repetem: ver e parar
 - [ ] TGC7 Os avisos: o botão no aviso do canal, e no privado de quem criou quando ela pausa ou termina
 - [ ] TGC99 Caça a bugs, testes que faltam, documentos e relatório
+
+## Fase 32: conversar com a pessoa antes do acesso remoto (pedido de 30/12/2026, depois da Fase 31)
+
+Pedido: *"criar um chat onde o técnico antes de acessar remotamente o equipamento ele possa conversar com o usuário logado para tentar resolver sem necessidade de acessar remotamente ou explicar por que vai acessar"*.
+
+**O que orienta.** (1) Quem começa é sempre o técnico, a partir do computador: não nasce fila nem canal novo de abrir chamado, e o ITSM continua como está. (2) A conversa e o acesso são coisas separadas: conversar não dá acesso, e o consentimento da Tela remota continua o mesmo. (3) Aproveitar o que há (Central, recado na tela, Tela remota), sem comando novo no computador e sem mudar a assinatura dos jobs. (4) A pessoa vê sempre quem fala com ela, e pode encerrar.
+
+- [ ] CHAT0 Estudo: o que a Central, o recado na tela e a Tela remota já oferecem em cada sistema, e o desenho (docs/conversa.md)
+- [ ] CHAT1 Servidor e banco: a conversa por computador e por quem está logado, com prazo de guarda e registro na auditoria
+- [ ] CHAT2 Painel: "Conversar com a pessoa" na página do computador e ao lado da Tela remota; quem está logado, se há alguém, e se a mensagem chegou
+- [ ] CHAT3 No computador: a janela da conversa, com o nome de quem fala; responder e encerrar
+- [ ] CHAT4 Da conversa para o acesso: "Resolvido sem acessar", ou pedir o acesso com o motivo escrito, que a pessoa lê ao autorizar
+- [ ] CHAT99 Caça a bugs, testes que faltam, documentos e relatório
