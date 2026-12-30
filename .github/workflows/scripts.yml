@@ -30,6 +30,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Tela maior, para caberem três monitores
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 3
       - shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/fotos/um" "$RUNNER_TEMP/fotos/tres"
@@ -46,6 +49,11 @@ jobs:
           path: ${{ runner.temp }}/fotos/
           retention-days: 5
           if-no-files-found: ignore
+      # Quem não alcança os anexos do GitHub lê as fotos no registro do trabalho.
+      - if: ${{ inputs.so_janela && !cancelled() }}
+        shell: bash
+        working-directory: ${{ runner.temp }}/fotos
+        run: for f in */*.png; do echo "FOTO $f"; base64 -w 4000 "$f"; done
   plataformas:
     if: ${{ !inputs.so_janela }}
     strategy:

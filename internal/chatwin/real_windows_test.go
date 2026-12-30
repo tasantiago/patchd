@@ -316,6 +316,7 @@ func TestAJanelaNaoVazaRecursos(t *testing.T) {
 	}
 	u := theUI
 	conta := func() (n [2]int) { // os de desenho, e as janelas
+		time.Sleep(200 * time.Millisecond) // o que a última ação ainda está fazendo
 		p, _, _ := kernel32.NewProc("GetCurrentProcess").Call()
 		for i := range n {
 			r, _, _ := user32.NewProc("GetGuiResources").Call(p, uintptr(i))
