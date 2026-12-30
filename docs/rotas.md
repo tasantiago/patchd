@@ -273,7 +273,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (31)
+## Admin (leitura) (32)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -307,11 +307,12 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/provisionamento/iso/ajustes` |
 | GET | `/painel/provisionamento/iso/arquivos.zip` |
 | GET | `/painel/scripts` |
+| GET | `/painel/tela/{sessao}/senha` |
 | GET | `/painel/tela/{sessao}/video` |
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (164)
+## Admin (ação) (167)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -475,6 +476,9 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/tela/{sessao}/clique` |
 | POST | `/painel/tela/{sessao}/encerrar` |
 | POST | `/painel/tela/{sessao}/rolar` |
+| POST | `/painel/tela/{sessao}/senha/digitar` |
+| POST | `/painel/tela/{sessao}/senha/exibir` |
+| POST | `/painel/tela/{sessao}/senha/trocar` |
 | POST | `/painel/tela/{sessao}/tecla` |
 | POST | `/painel/tela/{sessao}/texto` |
 | POST | `/painel/visionone/config` |

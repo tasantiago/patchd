@@ -30,13 +30,14 @@ type LocalAdminPassword struct {
 	Reveals        int
 	LastRevealedAt *time.Time
 	LastRevealedBy string
+	RotateAt       *time.Time // quando a revelada tem de ser trocada
 }
 
-const localAdminColumns = `id, machine_id, account, state, escrow, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by`
+const localAdminColumns = `id, machine_id, account, state, escrow, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by, rotate_at`
 
 func scanLocalAdmin(r pgx.CollectableRow) (l LocalAdminPassword, err error) {
-	err = r.Scan(&l.ID, &l.MachineID, &l.Account, &l.State, &l.Escrow, &l.EscrowKeyID, &l.CreatedAt, &l.CreatedBy, &l.UpdatedAt, &l.JobID, &l.Result, &l.Reveals, &l.LastRevealedAt, &l.LastRevealedBy)
-	l.CreatedAt, l.UpdatedAt, l.LastRevealedAt = l.CreatedAt.UTC(), l.UpdatedAt.UTC(), utc(l.LastRevealedAt)
+	err = r.Scan(&l.ID, &l.MachineID, &l.Account, &l.State, &l.Escrow, &l.EscrowKeyID, &l.CreatedAt, &l.CreatedBy, &l.UpdatedAt, &l.JobID, &l.Result, &l.Reveals, &l.LastRevealedAt, &l.LastRevealedBy, &l.RotateAt)
+	l.CreatedAt, l.UpdatedAt, l.LastRevealedAt, l.RotateAt = l.CreatedAt.UTC(), l.UpdatedAt.UTC(), utc(l.LastRevealedAt), utc(l.RotateAt)
 	return l, err
 }
 
@@ -104,7 +105,7 @@ func (p *Postgres) LocalAdminPasswords(ctx context.Context, machineID string) ([
 // o que a troca automática olha.
 func (p *Postgres) LocalAdminLatest(ctx context.Context) ([]LocalAdminPassword, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, machine_id, account, state, ''::bytea, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by
+		SELECT id, machine_id, account, state, ''::bytea, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by, rotate_at
 		FROM local_admin_passwords l
 		WHERE state IN ('ativa', 'pendente') OR id = (SELECT max(id) FROM local_admin_passwords x WHERE x.machine_id = l.machine_id) ORDER BY id`)
 	if err != nil {
@@ -113,10 +114,22 @@ func (p *Postgres) LocalAdminLatest(ctx context.Context) ([]LocalAdminPassword, 
 	return pgx.CollectRows(rows, scanLocalAdmin)
 }
 
-// MarkLocalAdminRevealed conta uma revelação.
-func (p *Postgres) MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at time.Time) error {
-	_, err := p.pool.Exec(ctx, `UPDATE local_admin_passwords SET reveals = reveals + 1, last_revealed_at = $2, last_revealed_by = $3 WHERE id = $1`, id, at, texto.Clean(by))
+// MarkLocalAdminRevealed conta uma revelação e marca a hora de trocar. Outra revelação só adianta a hora marcada, nunca a atrasa.
+func (p *Postgres) MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at, rotate time.Time) error {
+	_, err := p.pool.Exec(ctx, `UPDATE local_admin_passwords SET reveals = reveals + 1, last_revealed_at = $2, last_revealed_by = $3, rotate_at = least(rotate_at, $4) WHERE id = $1`,
+		id, at, texto.Clean(by), rotate)
 	return err
+}
+
+// LocalAdminRevealedDue: os computadores com uma senha revelada na hora de trocar, e que falaram com o servidor desde seen.
+func (p *Postgres) LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT id FROM machines WHERE retired_at IS NULL AND last_seen_at >= $2
+		  AND id IN (SELECT machine_id FROM local_admin_passwords WHERE rotate_at <= $1 AND state IN ('ativa', 'incerta')) ORDER BY id`, now, seen)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // mergeLocalAdmin: na mescla, as senhas seguem com o equipamento. A ativa mais nova vale; as outras ficam
@@ -213,15 +226,34 @@ func (m *Memory) LocalAdminLatest(context.Context) ([]LocalAdminPassword, error)
 	return out, nil
 }
 
-func (m *Memory) MarkLocalAdminRevealed(_ context.Context, id int64, by string, at time.Time) error {
+func (m *Memory) MarkLocalAdminRevealed(_ context.Context, id int64, by string, at, rotate time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if id >= 1 && id <= int64(len(m.localAdmin)) {
-		at = at.UTC()
+		at, rotate = at.UTC(), rotate.UTC()
 		l := &m.localAdmin[id-1]
+		if l.RotateAt == nil || rotate.Before(*l.RotateAt) {
+			l.RotateAt = &rotate
+		}
 		l.Reveals, l.LastRevealedAt, l.LastRevealedBy = l.Reveals+1, &at, texto.Clean(by)
 	}
 	return nil
+}
+
+func (m *Memory) LocalAdminRevealedDue(_ context.Context, now, seen time.Time) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []string
+	for _, l := range m.localAdmin {
+		mm := m.machines[l.MachineID]
+		if l.RotateAt == nil || l.RotateAt.After(now) || l.State != BIOSActive && l.State != BIOSUncertain ||
+			mm == nil || !mm.retiredAt.IsZero() || mm.lastSeenAt.Before(seen) || slices.Contains(out, l.MachineID) {
+			continue
+		}
+		out = append(out, l.MachineID)
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 func (m *Memory) mergeLocalAdmin(source, target string, at time.Time) {

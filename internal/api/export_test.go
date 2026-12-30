@@ -1,6 +1,10 @@
 package api
 
-import "time"
+import (
+	"context"
+	"log/slog"
+	"time"
+)
 
 // TelegramCodeHash: o hash do código de vínculo, para os testes de fora do pacote.
 var TelegramCodeHash = telegramCodeHash
@@ -29,4 +33,13 @@ func SetTelegramCampaignsEvery(d time.Duration) (restore func()) {
 	old := tgCampEvery
 	tgCampEvery = d
 	return func() { tgCampEvery = old }
+}
+
+// PassaReveladas roda uma passada das senhas de administrador reveladas (docs/admin-local.md) sobre o banco, na hora agora.
+func PassaReveladas(ctx context.Context, st Store, agora time.Time, opts ...Option) (int, error) {
+	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: func() time.Time { return agora }}
+	for _, o := range opts {
+		o(a)
+	}
+	return a.localAdminRevealedPass(ctx)
 }

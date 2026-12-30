@@ -13,6 +13,12 @@ Na página do computador, aba **Segurança › Senha do administrador local** (s
 - **Trocar:** o servidor sorteia e guarda, e só então manda. O computador troca no próximo contato.
 - **Revelar:** pede o motivo (o número do chamado). Fica na auditoria e vira aviso de ação sensível. **Oito horas
   depois, a senha é trocada sozinha**: a que alguém viu não vale para sempre.
+- **Na Tela remota:** a senha fica borrada em cima da imagem, e um clique a exibe, sem pedir outro motivo. Ela é trocada
+  **5 minutos depois** ([como usar](tela-remota.md#9-a-senha-do-administrador-na-sessão)).
+
+A hora da troca fica no banco: vale também se o servidor reiniciar. Vista duas vezes, vale a hora mais cedo. Computador desligado na
+hora troca quando voltar a falar com o servidor. Se a troca falhar, o patchd tenta de novo em 5 minutos, e depois cada vez mais devagar,
+até uma vez por dia.
 
 No login do Windows, escreva `.\` antes do nome da conta. A senha tem o formato `abCD-2efg-HJ3k-mnpq`, com os
 hífens, sem letras e números que se confundem.

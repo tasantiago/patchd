@@ -20,10 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/adminpw"
 	"github.com/tasantiago/patchd/internal/agent"
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/settings"
 	"github.com/tasantiago/patchd/internal/store"
@@ -87,12 +89,14 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	pass := func(v string) (string, error) { return v, nil }
-	params := settings.New([]settings.Def{{Key: api.ScreenKey, Group: "Acesso remoto", Label: "Tela", Check: pass}},
+	params := settings.New([]settings.Def{{Key: api.ScreenKey, Group: "Acesso remoto", Label: "Tela", Check: pass}, {Key: api.DarkKey, Group: "Painel", Label: "Escuro", Check: pass}},
 		func(string) (string, bool) { return "", false }, store.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	_, _ = params.Apply(ctx, map[string]string{api.ScreenKey: "1"}, "admin")
+	_, _ = params.Apply(ctx, map[string]string{api.ScreenKey: "1", api.DarkKey: "1"}, "admin")
 	pub, priv, _ := jobs.GenerateKey()
 	src := &complianceFalso{}
-	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithSettings(params), api.WithJobKey(priv))
+	guarda, _ := machinebox.Generate()
+	guardaPub, _ := machinebox.Public(guarda)
+	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithSettings(params), api.WithJobKey(priv), api.WithBIOSEscrow(guarda))
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
@@ -101,8 +105,15 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	agora := time.Now().UTC()
 	src.fleet = protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{{MachineID: maq.MachineID, Hostname: "pc-sala-103",
 		OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora}}}
-	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityScreen}})
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityScreen, protocol.CapabilityLocalAdmin}})
 	envia(h, "POST", "/api/v1/agent/checkin", maq.Credential, corpo)
+	// A senha do administrador local, já na guarda: o quadro dela aparece na página da sessão.
+	senha := adminpw.Generate()
+	env0, _ := adminpw.Seal(guardaPub, maq.MachineID, senha)
+	gid, _, _ := st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: maq.MachineID, Escrow: env0, EscrowKeyID: machinebox.KeyID(guardaPub), CreatedAt: agora, CreatedBy: "thyago"})
+	if ok, err := st.SettleLocalAdmin(ctx, gid, 0, store.BIOSActive, "", agora); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
 
 	// O admin pede.
 	r := pagina(h, "POST", "/painel/maquinas/"+maq.MachineID+"/tela", sessaoAdmin,
@@ -214,14 +225,18 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	// No navegador de verdade (opcional: PATCHD_TELA_NAVEGADOR aponta o script do Playwright).
 	if script := os.Getenv("PATCHD_TELA_NAVEGADOR"); script != "" {
 		antes := len(tela.lista())
-		out, err := exec.CommandContext(ctx, "node", script, srv.URL+loc, sessaoAdmin).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
+		out, err := exec.CommandContext(ctx, "node", script, srv.URL+loc, sessaoAdmin, senha).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
 		if err != nil {
 			t.Fatalf("navegador: %v\n%s", err, out)
 		}
-		espera(antes + 3)
+		espera(antes + 4)
 		l := tela.lista()[antes:]
 		// O script clica em (100,50) com o botão direito, aperta Enter e digita "olá".
-		if len(l) < 3 || l[0].X != 150 || l[0].Y != 75 || l[0].Button != protocol.ScreenRight || l[1].Key != "enter" || l[2].Text != "olá" {
+		// Depois, exibe a senha do administrador e manda digitá-la.
+		if len(l) < 4 || l[3].Text != senha {
+			t.Fatalf("a senha, pelo navegador: %d entradas\n%s", len(l), out)
+		}
+		if l[0].X != 150 || l[0].Y != 75 || l[0].Button != protocol.ScreenRight || l[1].Key != "enter" || l[2].Text != "olá" {
 			t.Fatalf("pelo navegador: %+v\n%s", l, out)
 		}
 		t.Logf("navegador: %s", bytes.TrimSpace(out))
@@ -239,13 +254,25 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("o agente não parou")
 	}
-	// O vídeo termina com o último quadro escurecido (quem olha vê que acabou).
-	escuro := leQuadro(t, rd)
-	if r2, _, _, _ := escuro.At(10, 10).RGBA(); r2 >= 0x6000 || escuro.Bounds().Dx() != 1280 {
-		t.Errorf("o último quadro não veio escurecido: %x %v", r2, escuro.Bounds())
+	// O vídeo termina, e o último quadro vem escurecido (quem olha vê que acabou). Antes dele podem vir os que ficaram na fila.
+	var ultimo image.Image
+	for n := 0; ; n++ {
+		parte, err := rd.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil || n > 100 {
+			t.Fatalf("o vídeo não terminou: %v, depois de %d quadros", err, n)
+		}
+		if ultimo, err = jpeg.Decode(parte); err != nil {
+			t.Fatalf("quadro: %v", err)
+		}
 	}
-	if _, err := rd.NextPart(); err != io.EOF {
-		t.Errorf("o vídeo não terminou: %v", err)
+	if ultimo == nil {
+		t.Fatal("o vídeo terminou sem o quadro do fim")
+	}
+	if r2, _, _, _ := ultimo.At(10, 10).RGBA(); r2 >= 0x6000 || ultimo.Bounds().Dx() != 1280 {
+		t.Errorf("o último quadro não veio escurecido: %x %v", r2, ultimo.Bounds())
 	}
 	if b := pegaPagina(); !strings.Contains(b, "encerrada (pelo admin)") {
 		t.Error("a página não mostra o fim")

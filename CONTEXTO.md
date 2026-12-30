@@ -62,6 +62,9 @@ Fase 33, a janela da conversa no Windows (`docs/conversa.md`): `internal/chatwin
 Migração 0175. `protocol.TalkView.Nudges` é o "Chamar a atenção" do painel, e `TalkAsk` a pergunta do Windows que está na tela. No Mac e no Linux, e se a janela não abrir, continua a página no navegador.
 O `scripts.yml` abre a janela num Windows de verdade e guarda as fotos (`janela-da-conversa`): **mudou o desenho, olhe as fotos**.
 
+Fase 34, a senha do administrador na Tela remota (`docs/tela-remota.md`, seção 9): `internal/api/screenadmin.go` (o quadro, uma página dentro da página, para o vídeo não parar) sobre `localadmin.go`: `keptLocalAdmin` (qual senha vale),
+`revealLocalAdmin` (auditoria, marca da troca, e só então a senha) e `localAdminRevealedPass` (troca as reveladas). Migração 0176 (`rotate_at`). Nada mudou no agente nem nos jobs.
+
 `TestRoboDizOQueNaoLeu` cobra que o robô diga o que não conseguiu ler: leitura nova no `/maquina` ou no `/resumo` passa pelo `read`.
 
 ## Decisões

@@ -21,7 +21,7 @@ import (
 // versão nova do servidor muda o endereço.
 
 // panelCSS: o tema (layout das aplicações, theme.go) e o que antes ficava em cada tela.
-var panelCSS = themeCSS + loginCSS + paramCSS + selfServiceCSS + dashboardCSS + gaugeCSS + liveCSS + standardizationCSS + widthCSS() + numHeadCSS() + questionCSS() + panelGuidanceCSS + appleBusinessCSS + visionOneCSS + screenCSS + ui.TalkCSS + neighborsCSS + telegramCSS + diagCSS + labelsCSS + visitCSS + ui.AskCSS(protocol.HelpAskCategories()) + postureCSS + macsCSS + provisionCSS + timelineCSS + refusedCSS
+var panelCSS = themeCSS + loginCSS + paramCSS + selfServiceCSS + dashboardCSS + gaugeCSS + liveCSS + standardizationCSS + widthCSS() + numHeadCSS() + questionCSS() + panelGuidanceCSS + appleBusinessCSS + visionOneCSS + screenCSS + screenAdminCSS + ui.TalkCSS + neighborsCSS + telegramCSS + diagCSS + labelsCSS + visitCSS + ui.AskCSS(protocol.HelpAskCategories()) + postureCSS + macsCSS + provisionCSS + timelineCSS + refusedCSS
 
 // cssVersion: os primeiros 16 hexadecimais do SHA-256 do CSS.
 var cssVersion = func() string {

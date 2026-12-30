@@ -379,6 +379,7 @@ type screenPageView struct {
 	Waiting, Active, Ended bool
 	Until, Started         string
 	Keys                   []struct{ Value, Label string }
+	Vault                  bool // o servidor guarda senhas de administrador local
 }
 
 // screenSession lê a sessão do caminho, só para quem a abriu.
@@ -417,10 +418,11 @@ func (a *api) screenPage(w http.ResponseWriter, r *http.Request, s panel.Session
 	if !info.Started.IsZero() {
 		v.Started = a.stamp(info.Started)
 	}
+	v.Vault = a.localAdminReady() == ""
 	if v.Waiting {
 		v.Refresh = screenRefresh
 	}
-	a.render(w, r, http.StatusOK, "tela", v)
+	a.renderFraming(w, r, "tela", v)
 }
 
 // screenVideo: GET /painel/tela/{sessao}/video. MJPEG: um quadro a cada mudança, até a sessão
@@ -749,6 +751,7 @@ var _ = template.Must(pages.New("tela").Parse(`{{template "topo" .}}
 <p class="muted">{{.Info.Clicks}} clique(s), {{.Info.Keys}} tecla(s), {{.Info.Chars}} caractere(s) digitado(s). Ficou na auditoria (sem o texto digitado).</p>
 <p><a class="btn" href="/painel/maquinas/{{.MachineID}}#tela-remota">Voltar à máquina</a></p>{{end}}
 {{if .Active}}<div class="tela-barra"><form method="post" action="/painel/tela/{{.ID}}/encerrar"><button class="perigo" type="submit">Encerrar</button></form><a class="btn" href="/painel/tela/{{.ID}}">Atualizar</a><span class="muted">A imagem muda sozinha; se parar, Atualizar mostra se a sessão acabou.</span></div>
+{{if .Vault}}<iframe class="tela-senha" src="/painel/tela/{{.ID}}/senha" title="Senha do administrador deste computador"></iframe>{{end}}
 {{if .Info.Control}}<form method="post" action="/painel/tela/{{.ID}}/clique">
 <fieldset class="tela-botoes"><legend>O clique na imagem é</legend><label class="opcao"><input type="radio" name="botao" value="esquerdo" checked> esquerdo</label><label class="opcao"><input type="radio" name="botao" value="duplo"> duplo</label><label class="opcao"><input type="radio" name="botao" value="direito"> direito</label></fieldset>
 <div class="tela-caixa"><input class="tela-img" type="image" name="t" src="/painel/tela/{{.ID}}/video" alt="a tela da máquina: clique para clicar nela"></div></form>

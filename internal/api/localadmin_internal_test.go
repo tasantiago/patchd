@@ -18,9 +18,8 @@ import (
 func TestQuandoTrocarASenhaLocal(t *testing.T) {
 	agora := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	ha := func(d time.Duration) time.Time { return agora.Add(-d) }
-	vista := func(d time.Duration) *time.Time { x := ha(d); return &x }
-	ativa := func(idade time.Duration, revelada *time.Time) store.LocalAdminPassword {
-		return store.LocalAdminPassword{ID: 1, State: store.BIOSActive, UpdatedAt: ha(idade), LastRevealedAt: revelada}
+	ativa := func(idade time.Duration, trocar *time.Time) store.LocalAdminPassword {
+		return store.LocalAdminPassword{ID: 1, State: store.BIOSActive, UpdatedAt: ha(idade), RotateAt: trocar}
 	}
 	ultima := func(estado string, idade time.Duration) store.LocalAdminPassword {
 		return store.LocalAdminPassword{ID: 2, State: estado, UpdatedAt: ha(idade)}
@@ -32,19 +31,38 @@ func TestQuandoTrocarASenhaLocal(t *testing.T) {
 		dias          int
 		quer          bool
 	}{
-		"desligado, nunca trocada":         {nada, nada, 0, false},
-		"ligado, nunca trocada":            {nada, nada, 30, true},
-		"no prazo":                         {ativa(29*dia, nil), ativa(29*dia, nil), 30, false},
-		"vencida":                          {ativa(30*dia, nil), ativa(30*dia, nil), 30, true},
-		"vencida, desligado":               {ativa(90*dia, nil), ativa(90*dia, nil), 0, false},
-		"revelada agora":                   {ativa(dia, vista(time.Hour)), ativa(dia, vista(time.Hour)), 30, false},
-		"revelada há 8 h, mesmo desligado": {ativa(dia, vista(8*time.Hour)), ativa(dia, vista(8*time.Hour)), 0, true},
-		"falhou há pouco":                  {ativa(40*dia, nil), ultima(store.BIOSFailed, time.Hour), 30, false},
-		"falhou ontem":                     {ativa(40*dia, nil), ultima(store.BIOSFailed, dia), 30, true},
-		"incerta ontem, mesmo desligado":   {ativa(dia, nil), ultima(store.BIOSUncertain, dia), 0, true},
+		"desligado, nunca trocada":       {nada, nada, 0, false},
+		"ligado, nunca trocada":          {nada, nada, 30, true},
+		"no prazo":                       {ativa(29*dia, nil), ativa(29*dia, nil), 30, false},
+		"vencida":                        {ativa(30*dia, nil), ativa(30*dia, nil), 30, true},
+		"vencida, desligado":             {ativa(90*dia, nil), ativa(90*dia, nil), 0, false},
+		"falhou há pouco":                {ativa(40*dia, nil), ultima(store.BIOSFailed, time.Hour), 30, false},
+		"falhou ontem":                   {ativa(40*dia, nil), ultima(store.BIOSFailed, dia), 30, true},
+		"incerta ontem, mesmo desligado": {ativa(dia, nil), ultima(store.BIOSUncertain, dia), 0, true},
 	} {
 		if got := localAdminDue(c.ativa, c.ultima, c.dias, agora); got != c.quer {
 			t.Errorf("%s: %v", nome, got)
+		}
+	}
+	// A revelada: na hora marcada; depois de uma tentativa que falhou, cada vez mais devagar.
+	marcada := func(atraso time.Duration) store.LocalAdminPassword { x := ha(atraso); return ativa(dia, &x) }
+	for nome, c := range map[string]struct {
+		vale, ultima store.LocalAdminPassword
+		quer         bool
+	}{
+		"nunca revelada":                {ativa(dia, nil), ativa(dia, nil), false},
+		"antes da hora":                 {marcada(-time.Second), marcada(-time.Second), false},
+		"na hora":                       {marcada(0), marcada(0), true},
+		"falhou há 4 min":               {marcada(5 * time.Minute), ultima(store.BIOSFailed, 4*time.Minute), false},
+		"falhou há 5 min":               {marcada(6 * time.Minute), ultima(store.BIOSFailed, 5*time.Minute), true},
+		"falha há 3 h, a última há 1 h": {marcada(3 * time.Hour), ultima(store.BIOSFailed, time.Hour), false},
+		"falha há 3 h, a última há 2 h": {marcada(3 * time.Hour), ultima(store.BIOSUncertain, 2*time.Hour), true},
+		"falha há um mês, hoje":         {marcada(30 * dia), ultima(store.BIOSFailed, 23*time.Hour), false},
+		"falha há um mês, ontem":        {marcada(30 * dia), ultima(store.BIOSFailed, dia), true},
+		"falhou antes de ser vista":     {marcada(0), ultima(store.BIOSFailed, 10*time.Minute), true},
+	} {
+		if got := localAdminRevealedDue(c.vale, c.ultima, agora); got != c.quer {
+			t.Errorf("revelada, %s: %v", nome, got)
 		}
 	}
 	entregue := ha(time.Hour)

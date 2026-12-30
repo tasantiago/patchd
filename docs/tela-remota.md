@@ -233,3 +233,26 @@ não tem, `Ctrl+Shift+U` e o número dele. O que cada tecla escreve, o auxiliar 
 
 **Conferido** num Ubuntu 24.04 com Xfce, pelo painel: a pergunta, a imagem, o clique duplo que abre uma pasta, o atalho que abre o terminal, a
 digitação com acentos, e a pessoa encerrando pelo aviso.
+
+## 9. A senha do administrador na sessão
+
+O instalador pediu um administrador no meio do atendimento? A senha está na própria página da sessão, em cima da imagem. É a
+[senha do administrador local](admin-local.md): uma sorteada para cada computador.
+
+1. **Borrada até você pedir.** Clique nela para exibir. Ela se cobre sozinha em 2 minutos, ou em *Esconder*.
+2. **Fica registrado quem pediu**, com o computador e o motivo da sessão (`admin_local.revelar`), e sai o aviso de ação sensível. Se a
+   auditoria não gravar, a senha não aparece.
+3. **5 minutos depois, o patchd a troca**, mesmo que a sessão já tenha acabado. O quadro diz a hora. Terminou antes? *Trocar já*.
+
+**Digitar na máquina** (só no modo *ver e controlar*) escreve a senha onde está o cursor, sem mostrá-la a você. Clique antes no campo da
+senha, na imagem. Num campo que não esconde o texto, quem está no computador a lê; por isso, digitar também registra e troca.
+
+| O quadro diz | O que fazer |
+|---|---|
+| Criar uma senha só deste computador | ainda não há senha guardada. Ao criar, a de hoje daquela conta deixa de valer |
+| A conta está desligada no computador | é comum no Windows, que vem com a conta de fábrica desligada. O patchd troca a senha, mas não liga a conta |
+| A última troca não foi confirmada | pode valer a anterior: se não entrar, troque |
+| Indisponível | controlador de domínio, LAPS da Microsoft, agente antigo, ou Linux sem [conta de suporte](admin-local.md#no-linux) escolhida |
+
+O quadro só aparece se o servidor tiver a chave de guarda (`PATCHD_BIOS_ESCROW_KEY_FILE`) e com a sessão aceita. Só quem abriu a sessão o
+vê. Coberta, a senha não vai para o navegador: o que se vê borrado é um texto qualquer.

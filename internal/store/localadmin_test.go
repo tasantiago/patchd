@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -13,7 +14,8 @@ type contratoAdminLocal interface {
 	SettleLocalAdmin(ctx context.Context, id, jobID int64, state, result string, at time.Time) (bool, error)
 	LocalAdminPasswords(ctx context.Context, machineID string) ([]LocalAdminPassword, error)
 	LocalAdminLatest(ctx context.Context) ([]LocalAdminPassword, error)
-	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at time.Time) error
+	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at, rotate time.Time) error
+	LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error)
 	MergeMachines(ctx context.Context, source, target, reason string, e AuditEvent) error
 	RetireMachine(ctx context.Context, id, reason, by string) (bool, error)
 	DeleteRetiredMachine(ctx context.Context, id string) error
@@ -86,14 +88,27 @@ func testarAdminLocal(t *testing.T, st contratoAdminLocal, registra func(id stri
 	if s := estados("note-a"); s != "ativa substituida falhou substituida " {
 		t.Errorf("a nova vale: %s", s)
 	}
-	if err := st.MarkLocalAdminRevealed(ctx, b, "bia", agora); err != nil {
+	if err := st.MarkLocalAdminRevealed(ctx, b, "bia", agora, agora.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
+	naHora := func(quando, visto time.Time, quer ...string) {
+		t.Helper()
+		if ids, err := st.LocalAdminRevealedDue(ctx, quando, visto); err != nil || !slices.Equal(ids, quer) {
+			t.Errorf("na hora de trocar: %v %v, quero %v", ids, err, quer)
+		}
+	}
+	ontem := agora.AddDate(0, 0, -1)
+	naHora(agora.Add(5*time.Minute-time.Second), ontem)
+	naHora(agora.Add(5*time.Minute), ontem, "note-a")
+	naHora(agora.Add(5*time.Minute), agora.Add(time.Hour)) // o computador não fala com o servidor desde então
 	cria("note-b", true)
 	l, err := st.LocalAdminLatest(ctx)
-	if err != nil || len(l) != 2 || l[0].ID != b || l[0].Account != "conta-note-a" || l[0].Reveals != 1 || l[0].LastRevealedBy != "bia" || len(l[0].Escrow) != 0 || l[1].State != BIOSPending {
+	if err != nil || len(l) != 2 || l[0].ID != b || l[0].Account != "conta-note-a" || l[0].Reveals != 1 || l[0].RotateAt == nil || !l[0].RotateAt.Equal(agora.Add(5*time.Minute)) || l[0].LastRevealedBy != "bia" || len(l[0].Escrow) != 0 || l[1].State != BIOSPending {
 		t.Errorf("as que valem: %+v %v", l, err)
 	}
+	// Vista de novo na página do computador: a hora marcada não se afasta.
+	_ = st.MarkLocalAdminRevealed(ctx, b, "ana", agora.Add(time.Minute), agora.Add(8*time.Hour))
+	naHora(agora.Add(5*time.Minute), ontem, "note-a")
 	// Na mescla, uma ativa só; a pendente do outro registro fica como não confirmada, e continua guardada.
 	if err := st.MergeMachines(ctx, "note-b", "note-a", "o mesmo equipamento", AuditEvent{Username: "ana", At: agora}); err != nil {
 		t.Fatal(err)
@@ -102,7 +117,11 @@ func testarAdminLocal(t *testing.T, st contratoAdminLocal, registra func(id stri
 		t.Errorf("mescla: %s", s)
 	}
 	registra("note-c")
-	troca("note-c", 20, BIOSActive)
+	c := troca("note-c", 20, BIOSActive)
+	_ = st.MarkLocalAdminRevealed(ctx, c, "ana", agora, agora)
+	naHora(agora, ontem, "note-c")
+	troca("note-c", 21, BIOSActive)
+	naHora(agora, ontem) // a que foi vista já não vale
 	if _, err := st.RetireMachine(ctx, "note-c", "troca de equipamento", "ana"); err != nil {
 		t.Fatal(err)
 	}

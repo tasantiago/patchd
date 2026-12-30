@@ -81,12 +81,18 @@ const (
 	localAdminTTL = 24 * time.Hour
 	// localAdminAfterReveal: a senha que alguém viu vale por este tempo.
 	localAdminAfterReveal = 8 * time.Hour
+	// localAdminAfterScreen: a que alguém viu, ou mandou digitar, na Tela remota.
+	localAdminAfterScreen = 5 * time.Minute
 	// localAdminRetry: depois de uma falha, a troca automática espera.
 	localAdminRetry = 24 * time.Hour
 	localAdminEvery = 10 * time.Minute
-	localAdminBatch = 50 // trocas por passada: o parque inteiro não troca na mesma hora
-	localAdminSeen  = 24 * time.Hour
-	localAdminAuto  = "automático"
+	// localAdminRevealedEvery: de quanto em quanto a hora de trocar das reveladas é conferida.
+	localAdminRevealedEvery = 15 * time.Second
+	localAdminBatch         = 50 // trocas por passada: o parque inteiro não troca na mesma hora
+	localAdminSeen          = 24 * time.Hour
+	localAdminAuto          = "automático"
+
+	localAdminCannot = "este computador não troca a senha: agente anterior, controlador de domínio, ou o LAPS da Microsoft já cuida dela"
 )
 
 func (a *api) localAdminDays() int {
@@ -142,7 +148,7 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string, chosen
 	if !slices.Contains(caps, protocol.CapabilityLocalAdmin) {
 		system, ok := supportOf(caps)
 		if !ok {
-			return 0, "este computador não troca a senha: agente anterior, controlador de domínio, ou o LAPS da Microsoft já cuida dela", nil
+			return 0, localAdminCannot, nil
 		}
 		if account = a.supportAccount(system); account == "" {
 			return 0, system.missing, nil
@@ -347,22 +353,120 @@ func (a *api) settleLocalAdmin(ctx context.Context, id string) error {
 	return err
 }
 
-// localAdminLoop troca as senhas vencidas e as reveladas.
+// localAdminLoop troca as senhas vencidas, e as reveladas na hora marcada.
 func (a *api) localAdminLoop(ctx context.Context) {
-	t := time.NewTicker(localAdminEvery)
-	defer t.Stop()
+	due, revealed := time.NewTicker(localAdminEvery), time.NewTicker(localAdminRevealedEvery)
+	defer due.Stop()
+	defer revealed.Stop()
 	for {
+		pass := a.localAdminPass
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-due.C:
+		case <-revealed.C:
+			pass = a.localAdminRevealedPass
 		}
-		if n, err := a.localAdminPass(ctx); err != nil && ctx.Err() == nil {
+		if n, err := pass(ctx); err != nil && ctx.Err() == nil {
 			a.logger.Warn("senha do administrador local: a passada falhou; tento de novo na próxima", "error", err, "trocas", n)
 		} else if n > 0 {
 			a.logger.Info("senha do administrador local: trocas pedidas", "trocas", n)
 		}
 	}
+}
+
+// localAdminRevealedPass troca as reveladas cuja hora chegou. n: as trocas pedidas.
+func (a *api) localAdminRevealedPass(ctx context.Context) (n int, err error) {
+	if a.localAdminReady() != "" {
+		return 0, nil
+	}
+	now := a.now()
+	ids, err := a.store.LocalAdminRevealedDue(ctx, now, now.Add(-localAdminSeen))
+	if err != nil {
+		return 0, err
+	}
+	var errs []error
+	for _, id := range ids {
+		if n >= localAdminBatch || len(errs) > 5 || ctx.Err() != nil {
+			break
+		}
+		kept, err := a.keptLocalAdmin(ctx, id)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", short(id), err))
+			continue
+		}
+		if kept.why != "" || kept.waiting || !localAdminRevealedDue(kept.valid, kept.last, now) {
+			continue
+		}
+		_, refusal, err := a.rotateLocalAdmin(ctx, id, localAdminAuto, "", false)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", short(id), err))
+			continue
+		}
+		if refusal == "" {
+			n++
+		}
+	}
+	return n, errors.Join(errs...)
+}
+
+// localAdminRevealedDue: chegou a hora de trocar a revelada. Depois de uma tentativa que falhou, a espera cresce com o atraso: 5
+// minutos no começo, um dia no fim.
+func localAdminRevealedDue(valid, last store.LocalAdminPassword, now time.Time) bool {
+	if valid.RotateAt == nil || now.Before(*valid.RotateAt) {
+		return false
+	}
+	wait := min(max(last.UpdatedAt.Sub(*valid.RotateAt), 5*time.Minute), localAdminRetry)
+	return last.ID == valid.ID || now.Sub(last.UpdatedAt) >= wait
+}
+
+// keptAdmin: a senha que um computador tem na guarda, na conta de que o patchd cuida hoje.
+type keptAdmin struct {
+	why         string                   // por que o patchd não cuida da senha dele
+	account     string                   // a conta de suporte; "" é a de fábrica do Windows
+	waiting     bool                     // há uma troca em andamento
+	valid, last store.LocalAdminPassword // a que vale (ou a não confirmada, se nenhuma vale), e a mais nova. ID 0: nenhuma
+}
+
+func (a *api) keptLocalAdmin(ctx context.Context, id string) (k keptAdmin, err error) {
+	if k.why = a.localAdminReady(); k.why != "" {
+		return k, nil
+	}
+	caps, err := a.store.MachineCapabilities(ctx, id)
+	if err != nil {
+		return k, err
+	}
+	if !slices.Contains(caps, protocol.CapabilityLocalAdmin) {
+		system, ok := supportOf(caps)
+		if !ok {
+			k.why = localAdminCannot
+			return k, nil
+		}
+		if k.account = a.supportAccount(system); k.account == "" {
+			k.why = system.missing
+			return k, nil
+		}
+	}
+	if err := a.settleLocalAdmin(ctx, id); err != nil {
+		return k, err
+	}
+	list, err := a.store.LocalAdminPasswords(ctx, id) // da mais nova para a mais antiga
+	if err != nil {
+		return k, err
+	}
+	for i, l := range list {
+		if i == 0 {
+			k.last = l
+		}
+		k.waiting = k.waiting || l.State == store.BIOSPending
+		if l.Account != k.account {
+			continue
+		}
+		if l.State == store.BIOSActive || l.State == store.BIOSUncertain && k.valid.ID == 0 {
+			k.valid = l
+		}
+	}
+	return k, nil
 }
 
 // localAdminPass é uma passada. n: as trocas pedidas.
@@ -445,13 +549,11 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 	return n, errors.Join(errs...)
 }
 
-// localAdminDue: está na hora de trocar. active e last vazios: nunca houve.
+// localAdminDue: está na hora de trocar pela idade, ou porque não se sabe qual vale (a revelada é da localAdminRevealedPass). active e last
+// vazios: nunca houve.
 func localAdminDue(active, last store.LocalAdminPassword, days int, now time.Time) bool {
 	if last.ID != 0 && last.ID != active.ID && now.Sub(last.UpdatedAt) < localAdminRetry {
 		return false // a última falhou, ou ficou incerta, há pouco
-	}
-	if active.ID != 0 && active.LastRevealedAt != nil && now.Sub(*active.LastRevealedAt) >= localAdminAfterReveal {
-		return true
 	}
 	if last.State == store.BIOSUncertain { // alguém pode ter ficado sem saber qual vale
 		return true
@@ -538,8 +640,8 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 		}
 		if l.LastRevealedAt != nil {
 			row.Reveals = fmt.Sprintf("revelada %d vez(es), a última por %s em %s", l.Reveals, l.LastRevealedBy, a.stamp(*l.LastRevealedAt))
-			if l.State == store.BIOSActive {
-				row.Reveals += "; será trocada a partir de " + a.stamp(l.LastRevealedAt.Add(localAdminAfterReveal))
+			if l.State == store.BIOSActive && l.RotateAt != nil {
+				row.Reveals += "; será trocada a partir de " + a.stamp(*l.RotateAt)
 			}
 		}
 		// A que falhou nunca valeu. A pendente, enquanto o computador não responde, pode já valer.
@@ -627,54 +729,73 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 		return
 	}
 	l := list[i]
-	if a.escrow == nil || l.EscrowKeyID != a.escrow.id {
-		back("esta senha foi guardada com uma chave que o servidor não tem")
-		return
-	}
-	pw, err := a.openLocalAdmin(r.Context(), id, l.Escrow)
+	pw, refusal, err := a.revealLocalAdmin(r, s, l, reason, localAdminAfterReveal)
 	if err != nil {
-		a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", id, "guarda", gid, "error", err, "request_id", RequestID(r.Context()))
-		back("o envelope desta senha não abre: ele foi alterado ou trocado no banco. Nada foi revelado; veja o log do servidor")
+		a.internalError(w, r, "revelar a senha do administrador local", err)
 		return
 	}
-	now := a.now()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
-	defer cancel()
-	if err := a.store.RecordAudit(ctx, store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: "admin_local.revelar", Target: id,
-		Detail: fmt.Sprintf("guarda #%d (%s); motivo: %s", gid, l.State, reason), Remote: remoteIP(r), RequestID: RequestID(ctx)}); err != nil {
-		a.logger.Error("senha do administrador local não revelada: a auditoria não gravou", "machine_id", id, "guarda", gid, "error", err)
-		back("a senha não foi revelada porque a auditoria não gravou o pedido; tente de novo")
+	if refusal != "" {
+		back(refusal)
 		return
 	}
-	// A revelação marca a hora de trocar: sem gravá-la, a senha vista valeria para sempre.
-	if err := a.store.MarkLocalAdminRevealed(ctx, gid, s.Username, now); err != nil {
-		a.internalError(w, r, "marcar a revelação", err)
-		return
-	}
-	a.logger.Warn("senha do administrador local revelada", "machine_id", id, "guarda", gid, "username", s.Username, "remote", remoteIP(r), "request_id", RequestID(ctx))
-	v := localAdminRevealView{pageBase: a.baseFor(r.Context(), s, "Senha do administrador local", "inventario"), MachineID: id, Name: short(id), Account: "Administrador", Password: pw,
+	ctx := r.Context()
+	v := localAdminRevealView{pageBase: a.baseFor(r.Context(), s, "Senha do administrador local", "inventario"), MachineID: id, Name: short(id), Password: pw,
 		State: localAdminStates[l.State].label, Hours: int(localAdminAfterReveal / time.Hour)}
 	if inv, ok, err := a.store.LatestInventory(ctx, id); err == nil && ok {
 		v.Name, v.Linux = cmp.Or(inv.OS.Hostname, v.Name), inv.OS.Family == "linux"
 	}
-	if v.Chosen = l.Account != ""; v.Chosen {
-		v.Account, v.Root = l.Account, l.Account == "root"
-	} else if p, ok, err := a.store.Posture(ctx, id); err == nil && ok {
+	v.Account, _ = a.localAdminAccount(ctx, l)
+	v.Chosen, v.Root = l.Account != "", l.Account == "root"
+	w.Header().Set("Cache-Control", "no-store")
+	a.render(w, r, http.StatusOK, "admin-local-revelada", v)
+}
+
+// localAdminAccount: o nome da conta da senha guardada. off: ela está desligada no computador, e a senha não entra.
+func (a *api) localAdminAccount(ctx context.Context, l store.LocalAdminPassword) (name string, off bool) {
+	if l.Account != "" {
+		return l.Account, false
+	}
+	if p, ok, err := a.store.Posture(ctx, l.MachineID); err == nil && ok {
 		for _, m := range p.Data.Admins {
 			if m.Builtin && !m.Group {
-				v.Account = m.Name
+				return m.Name, m.Disabled
 			}
 		}
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	a.render(w, r, http.StatusOK, "admin-local-revelada", v)
+	return "Administrador", false
+}
+
+// revealLocalAdmin abre a senha guardada para uma pessoa, e marca a troca para daqui a after. A auditoria vem antes: sem o registro de quem
+// pediu, a senha não sai daqui. refusal: por que nada foi revelado.
+func (a *api) revealLocalAdmin(r *http.Request, s panel.Session, l store.LocalAdminPassword, reason string, after time.Duration) (pw, refusal string, err error) {
+	if a.escrow == nil || l.EscrowKeyID != a.escrow.id {
+		return "", "esta senha foi guardada com uma chave que o servidor não tem", nil
+	}
+	if pw, err = a.openLocalAdmin(r.Context(), l.MachineID, l.Escrow); err != nil {
+		a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", l.MachineID, "guarda", l.ID, "error", err, "request_id", RequestID(r.Context()))
+		return "", "o envelope desta senha não abre: ele foi alterado ou trocado no banco. Nada foi revelado; veja o log do servidor", nil
+	}
+	now := a.now()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
+	defer cancel()
+	if err := a.store.RecordAudit(ctx, store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: "admin_local.revelar", Target: l.MachineID,
+		Detail: fmt.Sprintf("guarda #%d (%s); motivo: %s", l.ID, l.State, reason), Remote: remoteIP(r), RequestID: RequestID(ctx)}); err != nil {
+		a.logger.Error("senha do administrador local não revelada: a auditoria não gravou", "machine_id", l.MachineID, "guarda", l.ID, "error", err)
+		return "", "a senha não foi revelada porque a auditoria não gravou o pedido; tente de novo", nil
+	}
+	// A revelação marca a hora de trocar: sem gravá-la, a senha vista valeria para sempre.
+	if err := a.store.MarkLocalAdminRevealed(ctx, l.ID, s.Username, now, now.Add(after)); err != nil {
+		return "", "", err
+	}
+	a.logger.Warn("senha do administrador local revelada", "machine_id", l.MachineID, "guarda", l.ID, "username", s.Username, "remote", remoteIP(r), "request_id", RequestID(ctx))
+	return pw, "", nil
 }
 
 func init() {
 	template.Must(pages.New("admin-local").Parse(`{{define "admin-local"}}{{if or .Can .Rows .Error}}<div class="card" id="admin-local"><div class="card-cab"><h2>Senha do administrador local</h2><span class="muted">{{if .Account}}{{.Account}}{{if .Off}} (conta desligada){{end}} · {{end}}{{if .Days}}trocada a cada {{.Days}} dias{{else}}trocada só a pedido{{end}}</span></div>
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi feito: {{.Error}}.</p>{{end}}
 {{if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
-{{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada em 8 horas.</p>{{end}}
+{{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada em 8 horas (em 5 minutos, se foi vista na Tela remota).</p>{{end}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar">{{if .TakeOver}}<input type="password" name="senha" maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje, se a conta já existe e abre o disco" aria-label="senha de hoje da conta de suporte">{{end}}<button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Chosen}}Cuidar da conta {{.Account}} {{.Here}}{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Chosen}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
 
