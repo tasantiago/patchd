@@ -537,3 +537,41 @@ func (f *semLigar) AttachLocalAdminOn(ctx context.Context, id, jobID int64) erro
 	}
 	return f.Memory.AttachLocalAdminOn(ctx, id, jobID)
 }
+
+// No Linux, o quadro usa a conta de suporte que a TI escolheu: exibe, registra e troca em 5 minutos. Ela já fica ligada, e nada é mandado ligar.
+func TestSenhaDaContaDeSuporteNaTelaDoLinux(t *testing.T) {
+	s := novaSenhaNaTela(t)
+	s.caps = []string{protocol.CapabilityJobs, protocol.CapabilityScreen, protocol.CapabilityLocalAdminLinux}
+	params := parametrosFixos{api.ScreenKey: "1"}
+	s.opts = append(s.opts, api.WithSettings(params))
+	s.h = api.New(s.st, slog.New(slog.DiscardHandler), s.opts...)
+	s.contata()
+	sessao := s.abre("controlar")
+	s.aceita(sessao)
+	if b := s.quadro(sessao); !strings.Contains(b, "indisponível") || strings.Contains(b, "<form") {
+		t.Errorf("sem a conta escolhida: %s", b)
+	}
+	params[api.LocalAdminLinuxKey] = "suporte"
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	pw := s.troca()
+	if b := s.quadro(sessao); strings.Contains(b, pw) || !strings.Contains(b, "<code>suporte</code>") || strings.Contains(b, "desligada") {
+		t.Errorf("coberta: %s", b)
+	}
+	if b := pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil).Body.String(); !strings.Contains(b, pw) || strings.Contains(b, "/senha/conta") {
+		t.Errorf("exibir: %s", b)
+	}
+	pagina(s.h, "POST", sessao+"/senha/digitar", sessaoAdmin, nil)
+	if rep := s.aceita(sessao); len(rep.Inputs) != 1 || rep.Inputs[0].Text != pw {
+		t.Errorf("digitar: %+v", rep.Inputs)
+	}
+	if len(s.reveladas()) != 2 || len(s.ligar()) != 0 {
+		t.Errorf("%d revelações, %d pedidos de ligar", len(s.reveladas()), len(s.ligar()))
+	}
+	g := s.guardadas()[0]
+	if n, err := api.PassaReveladas(t.Context(), s.st, g.LastRevealedAt.Add(5*time.Minute), s.opts...); n != 1 || err != nil {
+		t.Fatalf("a troca: %d %v", n, err)
+	}
+	if nova := s.troca(); nova == pw || s.guardadas()[0].Account != "suporte" {
+		t.Error("a senha não mudou, ou mudou em outra conta")
+	}
+}
