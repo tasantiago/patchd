@@ -177,7 +177,7 @@ type machineHistoryView struct {
 	ID, Selected       string
 	Members            []historyMember
 	Inventories, Scans []historyReport
-	Jobs               []store.JobRow
+	Jobs               []jobRowView
 	BIOS               []historyBIOS
 	NextInv, NextScan  string
 }
@@ -269,11 +269,12 @@ func (a *api) mergedHistoryPage(w http.ResponseWriter, r *http.Request, s panel.
 			}
 		}
 	}
-	v.Jobs, err = a.store.Jobs(r.Context(), v.Selected, 100)
+	list, err := a.store.Jobs(r.Context(), v.Selected, 100)
 	if err != nil {
 		a.internalError(w, r, "ler jobs históricos", err)
 		return
 	}
+	v.Jobs = a.jobRows(list, nil, v.Admin)
 	if r.URL.Query().Has("mesclada") {
 		v.Flash = "Registros mesclados. O equipamento escolhido continua ativo; históricos e senhas dos registros incorporados foram preservados."
 	}

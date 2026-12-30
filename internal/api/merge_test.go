@@ -10,6 +10,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/biospw"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -29,6 +30,18 @@ func TestAdministrativeMachineMergePreservesBIOS(t *testing.T) {
 	}
 	b, _, err := st.CreateBIOSPassword(ctx, store.BIOSPassword{MachineID: source, Escrow: envelope, EscrowKeyID: machinebox.KeyID(pub), CreatedAt: time.Now().UTC(), CreatedBy: "admin"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	_, jobKey, err := jobs.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	rec, err := jobs.Issue(ctx, st, jobKey, jobs.Request{MachineID: source, Type: jobs.TypeRescan, TTL: time.Hour, By: "ana.souza"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.FinishJob(ctx, rec.ID, jobs.StateDone, "inventário e busca enviados", now); err != nil {
 		t.Fatal(err)
 	}
 	for _, route := range []string{path + "/mesclar", path + "/historico", path + "/historico/inventario/1?registro=" + source} {
@@ -58,6 +71,9 @@ func TestAdministrativeMachineMergePreservesBIOS(t *testing.T) {
 		t.Fatalf("merge failed: %d %s", r.Code, local(r))
 	}
 	history := pagina(h, "GET", path+"/historico?registro="+source, sessaoAdmin, nil)
+	if b := history.Body.String(); !strings.Contains(b, "<td>buscar atualizações</td>") || !strings.Contains(b, ">concluído</span>") {
+		t.Error("o job do histórico não aparece como a pessoa lê")
+	}
 	body := history.Body.String()
 	for _, want := range []string{"credencial revogada", source, "Senhas de BIOS de todos os registros", "/painel/maquinas/" + source + "/bios/" + itoa(b.ID) + "/revelar"} {
 		if !strings.Contains(body, want) {
