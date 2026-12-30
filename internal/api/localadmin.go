@@ -81,7 +81,7 @@ const (
 	localAdminTTL = 24 * time.Hour
 	// localAdminAfterReveal: a senha que alguém viu vale por este tempo.
 	localAdminAfterReveal = 8 * time.Hour
-	// localAdminAfterScreen: a que alguém viu, ou mandou digitar, na Tela remota.
+	// localAdminAfterScreen: a que alguém viu, ou mandou digitar, na Tela remota; e a vista na página do computador, para quem pede.
 	localAdminAfterScreen = 5 * time.Minute
 	// localAdminOnLeast: com menos que isto até a troca, não vale a pena ligar a conta.
 	localAdminOnLeast = 15 * time.Second
@@ -654,6 +654,7 @@ type localAdminView struct {
 	Off      bool
 	Rows     []localAdminRow
 	Waiting  bool
+	Quick    bool // o prazo curto vem escolhido: o Mac não tem a Tela remota
 	Days     int
 	Error    string
 	Min, Max int
@@ -698,7 +699,7 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 			}
 		}
 	}
-	v.Size = adminpw.MaxOld
+	v.Size, v.Quick = adminpw.MaxOld, slices.Contains(caps, protocol.CapabilityLocalAdminMac)
 	v.TakeOver = slices.Contains(caps, protocol.CapabilityMacTakeOver) && !slices.ContainsFunc(list, func(l store.LocalAdminPassword) bool { return l.State == store.BIOSActive && l.Account == v.Account })
 	for _, l := range list {
 		if l.State == store.BIOSFailed && len(v.Rows) >= 3 || len(v.Rows) >= 8 {
@@ -769,7 +770,7 @@ func (a *api) localAdminRotateAction(w http.ResponseWriter, r *http.Request, s p
 type localAdminRevealView struct {
 	pageBase
 	MachineID, Name, Account, Password, State string
-	Hours                                     int
+	Rotate                                    string // quando ela será trocada
 	Chosen, Root, Linux                       bool
 }
 
@@ -789,6 +790,16 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 		back(fmt.Sprintf("informe o motivo, de %d a %d caracteres (o número do chamado, o que vai fazer)", minRevealReason, maxRevealReason))
 		return
 	}
+	var after time.Duration
+	switch r.PostFormValue("prazo") {
+	case "5m":
+		after = localAdminAfterScreen
+	case "8h", "": // a página aberta antes de haver a escolha
+		after = localAdminAfterReveal
+	default:
+		back("escolha quando trocar a senha")
+		return
+	}
 	list, err := a.store.LocalAdminPasswords(r.Context(), id)
 	if err != nil {
 		a.internalError(w, r, "ler a guarda do administrador local", err)
@@ -800,7 +811,7 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 		return
 	}
 	l := list[i]
-	pw, refusal, err := a.revealLocalAdmin(r, s, l, reason, localAdminAfterReveal)
+	pw, refusal, err := a.revealLocalAdmin(r, s, l, fmt.Sprintf("%s (troca em %s)", reason, spanText(after)), after)
 	if err != nil {
 		a.internalError(w, r, "revelar a senha do administrador local", err)
 		return
@@ -809,9 +820,13 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 		back(refusal)
 		return
 	}
+	at := a.now().Add(after)
+	if l.RotateAt != nil && l.RotateAt.Before(at) { // já tinha sido vista: vale a hora mais cedo
+		at = *l.RotateAt
+	}
 	ctx := r.Context()
 	v := localAdminRevealView{pageBase: a.baseFor(r.Context(), s, "Senha do administrador local", "inventario"), MachineID: id, Name: short(id), Password: pw,
-		State: localAdminStates[l.State].label, Hours: int(localAdminAfterReveal / time.Hour)}
+		State: localAdminStates[l.State].label, Rotate: a.stamp(at)}
 	if inv, ok, err := a.store.LatestInventory(ctx, id); err == nil && ok {
 		v.Name, v.Linux = cmp.Or(inv.OS.Hostname, v.Name), inv.OS.Family == "linux"
 	}
@@ -866,8 +881,8 @@ func init() {
 	template.Must(pages.New("admin-local").Parse(`{{define "admin-local"}}{{if or .Can .Rows .Error}}<div class="card" id="admin-local"><div class="card-cab"><h2>Senha do administrador local</h2><span class="muted">{{if .Account}}{{.Account}}{{if .Off}} (conta desligada){{end}} · {{end}}{{if .Days}}trocada a cada {{.Days}} dias{{else}}trocada só a pedido{{end}}</span></div>
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi feito: {{.Error}}.</p>{{end}}
 {{if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
-{{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada em 8 horas (em 5 minutos, se foi vista na Tela remota).</p>{{end}}
-{{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada no prazo que você escolher (em 5 minutos, se foi vista na Tela remota).</p>{{end}}
+{{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><select name="prazo" aria-label="quando trocar a senha"><option value="5m"{{if $.Quick}} selected{{end}}>trocar em 5 minutos</option><option value="8h"{{if not $.Quick}} selected{{end}}>trocar em 8 horas</option></select><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar">{{if .TakeOver}}<input type="password" name="senha" maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje, se a conta já existe e abre o disco" aria-label="senha de hoje da conta de suporte">{{end}}<button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Chosen}}Cuidar da conta {{.Account}} {{.Here}}{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Chosen}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
 
 	template.Must(pages.New("admin-local-revelada").Parse(`{{template "topo" .}}
@@ -876,7 +891,7 @@ func init() {
 <pre class="comando">{{.Password}}</pre>
 <p class="muted">Os hífens fazem parte da senha. Não há zero, um, O, I nem L: se parecer um deles, é outra letra.</p>
 {{if and .Linux .Chosen}}<p class="muted">Na sessão da pessoa, sem fechar nada dela: no terminal, <code>su - {{.Account}}</code>{{if not .Root}} e depois <code>sudo</code>. Na janela que pede um administrador, escolha esta conta{{end}}.</p>{{end}}
-<p>A revelação ficou na auditoria, com o motivo. Esta senha será trocada daqui a {{.Hours}} horas, no primeiro contato do computador.</p>
+<p>A revelação ficou na auditoria, com o motivo. Esta senha será trocada em <b>{{.Rotate}}</b>; se o computador estiver desligado, quando ele voltar.</p>
 <p><a class="btn" href="/painel/maquinas/{{.MachineID}}?aba=seguranca#admin-local">Voltar</a></p></div>
 {{template "fim" .}}`))
 }

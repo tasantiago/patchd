@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,7 +123,8 @@ func TestSenhaDaContaDeSuporteDoMac(t *testing.T) {
 	caixa, _ := machinebox.Generate()
 	caixaPub, _ := machinebox.Public(caixa)
 	par := parametrosFixos{api.LocalAdminKey: "0"}
-	h, st, log := ambientePaginas(t, api.WithJobKey(chaveJobs), api.WithBIOSEscrow(guarda), api.WithSettings(par))
+	opts := []api.Option{api.WithJobKey(chaveJobs), api.WithBIOSEscrow(guarda), api.WithSettings(par)}
+	h, st, log := ambientePaginas(t, opts...)
 	cred := credencialDe(t, st, maqWin)
 	maq := "/painel/maquinas/" + maqWin
 	contata := func() {
@@ -225,6 +227,34 @@ func TestSenhaDaContaDeSuporteDoMac(t *testing.T) {
 	if b := r.Body.String(); !strings.Contains(b, "<code>suporte</code>") || strings.Contains(b, "antes do nome") || !strings.Contains(b, senha(tres)) {
 		t.Errorf("revelar: %s", b)
 	}
+	// O Mac não tem a Tela remota: a troca em 5 minutos vem escolhida na página dele. A hora mais cedo vale, e a senha é trocada nela.
+	if b := aba(); !strings.Contains(b, `<option value="5m" selected>`) {
+		t.Error("no Mac, os 5 minutos não vêm escolhidos")
+	}
+	if g := guardadas()[0]; g.RotateAt.Sub(*g.LastRevealedAt) != 8*time.Hour {
+		t.Errorf("sem a escolha, a de sempre: %+v", g)
+	}
+	if l := local(pagina(h, "POST", maq+"/admin-local/3/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}, "prazo": {"nunca"}})); !strings.Contains(l, "erro") || guardadas()[0].Reveals != 1 {
+		t.Errorf("prazo inventado: %s", l)
+	}
+	r = pagina(h, "POST", maq+"/admin-local/3/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}, "prazo": {"5m"}})
+	marcada := *guardadas()[0].RotateAt
+	if !strings.Contains(r.Body.String(), senha(tres)) || marcada.Sub(*guardadas()[0].LastRevealedAt) != 5*time.Minute {
+		t.Errorf("5 minutos: %+v", guardadas()[0])
+	}
+	pagina(h, "POST", maq+"/admin-local/3/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}, "prazo": {"8h"}})
+	if g := guardadas()[0]; !g.RotateAt.Equal(marcada) {
+		t.Errorf("ver de novo adiou a troca: %v", g.RotateAt)
+	}
+	ev, _ := st.AuditEvents(t.Context(), store.AuditFilter{Action: "admin_local.revelar"})
+	if len(ev) != 3 || !slices.ContainsFunc(ev, func(e store.AuditEvent) bool { return strings.Contains(e.Detail, "troca em 5 min") }) {
+		t.Errorf("auditoria: %+v", ev)
+	}
+	if n, err := api.PassaReveladas(t.Context(), st, marcada, opts...); n != 1 || err != nil || guardadas()[0].Account != "suporte" {
+		t.Fatalf("a troca na hora marcada: %d %v", n, err)
+	}
+	mandaResultado(t, h, cred, guardadas()[0].JobID, protocol.JobResult{Status: protocol.JobResultOK, Detail: "senha de suporte trocada", FinishedAt: time.Now()})
+
 	// A TI troca de conta: a nova começa do zero, e a senha da outra continua à mão, com o nome dela.
 	par[api.LocalAdminMacKey] = "ti"
 	if b := aba(); !strings.Contains(b, "vale agora, na conta suporte") {

@@ -11,8 +11,9 @@ escolher.
 Na página do computador, aba **Segurança › Senha do administrador local** (só o admin):
 
 - **Trocar:** o servidor sorteia e guarda, e só então manda. O computador troca no próximo contato.
-- **Revelar:** pede o motivo (o número do chamado). Fica na auditoria e vira aviso de ação sensível. **Oito horas
-  depois, a senha é trocada sozinha**: a que alguém viu não vale para sempre.
+- **Revelar:** pede o motivo (o número do chamado). Fica na auditoria e vira aviso de ação sensível. A que alguém viu não vale
+  para sempre: **a senha é trocada sozinha em 5 minutos ou em 8 horas**, como você escolher ao lado do botão. No Mac, que não tem a Tela remota,
+  já vêm escolhidos os 5 minutos; nos outros, as 8 horas. A conta continua ligada.
 - **Na Tela remota:** a senha fica borrada em cima da imagem, e um clique a exibe, sem pedir outro motivo. Ela é trocada
   **5 minutos depois** ([como usar](tela-remota.md#9-a-senha-do-administrador-na-sessão)). No Windows, a conta de fábrica que estiver desligada
   é [ligada só nesse tempo](tela-remota.md#a-conta-desligada-do-windows).
@@ -90,6 +91,9 @@ sudo sysadminctl -secureTokenOn suporte -password - -adminUser OUTRA_CONTA -admi
 ```
 
 ### No dia a dia
+
+Precisa do administrador no meio de um atendimento? Na aba **Segurança** do Mac, escreva o motivo e clique em **Revelar**, com *trocar em 5
+minutos*. Se a conta de suporte estiver com a sessão aberta no Mac quando a hora chegar, a troca espera: saia da sessão, e o patchd tenta de novo.
 
 A conta aparece na tela de entrada do Mac, de propósito: quem usa o computador vê que ela existe. Em *Administradores locais*, na
 segurança dos dispositivos, ela não conta como fora do esperado.
