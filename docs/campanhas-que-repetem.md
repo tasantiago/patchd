@@ -64,5 +64,8 @@ sucesso no piloto, não há prova para seguir. Escolha um piloto com computadore
 - **Execuções**, na página da campanha, põe todas lado a lado: quantos equipamentos, quantos deram certo e quantos falharam.
 - A última execução de uma repetição ligada não pode ser excluída, e a limpeza do histórico não a apaga: é dela que sai a próxima.
 
+Pelo robô do Telegram também dá para ver as que repetem, executar de novo, repetir ao criar e parar
+([telegram.md](telegram.md#campanhas-pelo-robô)).
+
 Só administradores ligam, mudam e param. A auditoria guarda quem fez, e cada execução que saiu ou não saiu. As campanhas do Apple
 Business não repetem.

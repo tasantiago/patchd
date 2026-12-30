@@ -93,7 +93,7 @@ func tgCampCount(r campaignProgressRow) string {
 	add(r.Running, "em andamento", "em andamento")
 	add(r.WaitWindow, "espera a hora", "esperam a hora")
 	add(r.Postponed, "adiado", "adiados")
-	add(r.WaitPilot, "espera a etapa anterior", "esperam a etapa anterior")
+	add(r.WaitPilot, "ainda não saiu", "ainda não saíram")
 	add(r.Dismissed, "não precisava", "não precisavam")
 	add(r.NoJob, "sem nada a receber", "sem nada a receber")
 	return s

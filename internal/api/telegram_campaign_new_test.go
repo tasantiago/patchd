@@ -294,6 +294,11 @@ func TestTelegramCampanhaComOpcoes(t *testing.T) {
 	if strings.Contains(tgTexto(cs), "liga pela rede") || tgBotao(cs, "Criar a campanha") == "" {
 		t.Errorf("com prazo:\n%s", tgTexto(cs))
 	}
+	// O mesmo quando a pessoa escolhe o prazo e volta sem dizer qual: antes, a conferência recusava uma opção que a tela já não mostrava.
+	cs = r.toques(t, cs, "Quando", "Em horário fixo", "02:00", "3 h", "Opções", "Ligar pela rede", "Voltar à", "Quando", "Assim que falar", "Voltar", "Voltar à")
+	if tgBotao(cs, "Criar a campanha") == "" {
+		t.Errorf("voltou do prazo:\n%s", tgTexto(cs))
+	}
 	// As outras duas repetições, e desistir dela.
 	cs = r.toques(t, cs, "Repetir", "Todo mês", "15", "08:00", "Pronto")
 	querTexto(t, "mês", cs, "Repete: todo mês, no dia 15, às 08:00")

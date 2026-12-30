@@ -62,7 +62,7 @@ func TestTelegramVerCampanhas(t *testing.T) {
 
 	cs := r.diz(t, "/campanhas")
 	s := tgTexto(cs)
-	for _, quer := range []string{"⏸️ nº 1 · tudo <b>de dezembro", "etapa 1 de 2 · 1 de 7 pronto · 1 falhou · 5 esperam a etapa anterior", "retome para aceitar e seguir"} {
+	for _, quer := range []string{"⏸️ nº 1 · tudo <b>de dezembro", "etapa 1 de 2 · 1 de 7 pronto · 1 falhou · 5 ainda não saíram", "retome para aceitar e seguir"} {
 		if !strings.Contains(s, quer) {
 			t.Errorf("lista sem %q:\n%s", quer, s)
 		}
@@ -77,7 +77,7 @@ func TestTelegramVerCampanhas(t *testing.T) {
 	cs = r.toca(t, abre)
 	s = tgTexto(cs)
 	for _, quer := range []string{"pausada", "Leva: todas as atualizações do sistema aprovadas", "assim que o computador falar com o servidor, em até 1 dia", "◉ ", "1 de 2 pronto · 1 falhou",
-		"○ ", "0 de 5 prontos · 5 esperam a etapa anterior", "Criada por thyago", "Abrir no painel"} {
+		"○ ", "0 de 5 prontos · 5 ainda não saíram", "Criada por thyago", "Abrir no painel"} {
 		if !strings.Contains(s, quer) {
 			t.Errorf("andamento sem %q:\n%s", quer, s)
 		}
@@ -99,7 +99,7 @@ func TestTelegramVerCampanhas(t *testing.T) {
 	if b := tgBotao(falhas, "Voltar"); b != "k:1" {
 		t.Errorf("voltar: %q", b)
 	}
-	if s := tgTexto(r.toca(t, tgBotao(cs, "Por prédio"))); strings.Index(s, "Forum") > strings.Index(s, "Sede") || !strings.Contains(s, "5 esperam a etapa anterior") {
+	if s := tgTexto(r.toca(t, tgBotao(cs, "Por prédio"))); strings.Index(s, "Forum") > strings.Index(s, "Sede") || !strings.Contains(s, "5 ainda não saíram") {
 		t.Errorf("por prédio:\n%s", s)
 	}
 	// Pelo número, pelo nome sem acento, e a que não existe.
@@ -296,4 +296,14 @@ func TestTelegramExecutarDeNovoERepetir(t *testing.T) {
 	if ev, _ := r.st.AuditEvents(t.Context(), store.AuditFilter{Action: "campanha.repetir.parar"}); len(ev) != 1 || ev[0].Remote != "telegram" {
 		t.Errorf("%+v", ev)
 	}
+}
+
+// O /resumo mostra a campanha parada, que espera alguém, e não a que está andando.
+func TestTelegramResumoComCampanhaPausada(t *testing.T) {
+	r, _ := roboComCampanha(t)
+	if s := tgTexto(r.diz(t, "/resumo")); strings.Contains(s, "campanha") {
+		t.Errorf("em andamento:\n%s", s)
+	}
+	terminaCampanha(t, r.st, 1, campaign.StatePaused, "Piloto passou do limite de falhas")
+	querTexto(t, "resumo", r.diz(t, "/resumo"), "⏸️ 1 campanha pausada · /campanhas")
 }

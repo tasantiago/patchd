@@ -147,9 +147,10 @@ própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
   retorno combinado;
 - faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
   o computador pela rede e o marca como perdido ou roubado;
-- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas`, `/erro`, `/fichas`, `/visita` e `/seguranca`.
+- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas`, `/erro`, `/fichas`, `/visita`, `/seguranca` e
+  `/campanhas` (só ver).
 
-Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
+Aprovar, criar ou comandar campanha, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
 continuam só do administrador: o botão não aparece, e o toque num que ficou no canal é recusado. O código
 do autenticador, a trava dos cinco erros e os 90 dias valem igual.
 
@@ -205,6 +206,7 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
 /fichas [TOMBO]  os computadores para formatar e entregar: autorizar, desfazer, registrar a entrega (provisionamento.md)
 /visita PRÉDIO  o que precisa de mão num prédio, e o que levar; sem o nome, todos os prédios (visita.md)
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
+/campanhas [X]  as campanhas em andamento; X é o número ou um pedaço do nome; "nova" cria uma
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
 /meus           os pedidos que estão com você: retornos, quem respondeu e o resto
@@ -358,6 +360,52 @@ avisa no Telegram.
 
 Toda ação pelo robô entra na trilha como da conta vinculada, com "via Telegram" no detalhe e
 `telegram` no lugar do IP.
+
+## Campanhas pelo robô
+
+`/campanhas` mostra as que pedem alguém (as pausadas) e depois as que estão andando, com quantos computadores já receberam. Com o número
+ou um pedaço do nome (`/campanhas 42`, `/campanhas dezembro`), abre uma delas. Só o administrador cria e comanda; o atendimento vê.
+
+**Numa campanha**: o que leva, onde, quando, e a conta de cada etapa (prontos, falharam, esperando). **Atualizar** refaz os números na
+mesma mensagem, **Por prédio** detalha, e a lista do que falhou traz o motivo de cada computador.
+
+| Botão | O que faz |
+|---|---|
+| **Pausar**, **Retomar** | como no painel. Retomar aceita as falhas até ali e segue |
+| **Reenviar** | para quem falhou; quem recusou fica num botão à parte, porque a tendência é recusar de novo |
+| **Cancelar** | encerra: o que ninguém pegou ainda é cancelado, e o que já foi entregue segue. Não tem volta |
+| **Arquivar** | tira da lista a que terminou |
+| **Executar de novo** | abre a conferência com os mesmos dados e os equipamentos de hoje |
+| **Parar de repetir** | nenhuma outra é criada sozinha; a que está andando segue ([campanhas-que-repetem.md](campanhas-que-repetem.md)) |
+
+Tudo o que muda alguma coisa pede confirmação e o código do autenticador. Se a campanha mudou depois que a mensagem chegou, o robô não
+faz nada: mostra como ela está agora.
+
+### Criar
+
+**➕ Nova campanha**, em `/campanhas`, ou `/campanhas nova`. São quatro perguntas, quase tudo com toques, numa mensagem só:
+
+1. **O que leva**: todas as atualizações do sistema, todos os programas aprovados, um programa, KBs do Windows, pacotes do Linux,
+   instalar um programa no Linux, reiniciar quem precisa ou buscar atualizações.
+2. **Onde**: todos, prédios ou andares. Com muitos prédios, dá para buscar pelo nome.
+3. **Piloto**: um prédio ou um andar antes dos outros, e por quanto tempo observar.
+4. **Quando**: assim que o computador falar com o servidor, na janela de cada prédio, ou em horário fixo.
+
+Depois vem a **conferência**, com o nome já sugerido, os equipamentos contados na hora e os avisos do painel (o que está sem aprovação, o
+que já iria sozinho, a falta de piloto). Dela dá para mudar qualquer resposta, o nome, as **Opções** (reenviar sozinho, fechar o programa
+aberto, ligar pela rede, buscar na Microsoft) e **Repetir**. **Criar a campanha** pede o código. Antes dele, nada sai.
+
+- É a mesma conferência do painel, com os mesmos limites: o robô não tem um caminho mais curto.
+- Se algum equipamento entrou ou saiu do escopo entre a conferência e o código, nada é criado: a conferência volta com a conta nova.
+- O rascunho vale 30 minutos sem uso, um por pessoa, e some se o servidor reiniciar. `/cancelar` ou **Descartar** desiste.
+- Continuam só no painel: remover programa em massa, excluir campanha, ligar a repetição numa campanha que já existe e as campanhas do
+  Apple Business.
+
+### Os avisos
+
+O aviso de campanha pausada no canal tem o botão **Ver a campanha**, que a abre na conversa privada de quem tocar. E quem criou a
+campanha, ou ligou a repetição, recebe no privado quando ela para, termina ou é cancelada por outra pessoa, uma vez por mudança. O que a
+própria pessoa fez não volta para ela. O `/resumo` conta as campanhas pausadas.
 
 ## Trilha e avisos de segurança
 

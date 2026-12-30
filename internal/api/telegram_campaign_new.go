@@ -357,6 +357,8 @@ func (a *api) tgDraftApply(ctx context.Context, d *tgDraft, cmd, arg string) err
 		switch arg {
 		case "prazo":
 			d.F.Set("quando", arg)
+			d.F.Del("fechar") // só com hora marcada: com prazo, seria em pleno expediente
+			d.F.Del("ligar")
 			d.open("prazo")
 		case "janela":
 			d.F.Set("quando", arg)
@@ -369,8 +371,6 @@ func (a *api) tgDraftApply(ctx context.Context, d *tgDraft, cmd, arg string) err
 	case "prazo":
 		if containsInt(ttlHours, n) {
 			d.F.Set("prazo", arg)
-			d.F.Del("fechar") // só com hora marcada: com prazo, seria em pleno expediente
-			d.F.Del("ligar")
 			d.Ready = true
 			d.next("resumo")
 		}
@@ -1058,7 +1058,8 @@ func (a *api) tgDraftScreen(ctx context.Context, d *tgDraft) (h telegram.HTML, k
 		} else {
 			h += "\n\n" + tgHint("Ligar pela rede, e fechar o programa aberto, só com a janela do prédio ou o horário fixo.")
 		}
-		if (typ == jobs.TypeWinUpdate || typ == campaign.TypeOSAll) && a.microsoftAllowed() {
+		// Ligada numa campanha antiga e proibida depois: o botão continua, para dar para desligar.
+		if (typ == jobs.TypeWinUpdate || typ == campaign.TypeOSAll) && (a.microsoftAllowed() || d.F.Get("microsoft") == "1") {
 			one(b(mark(d.F.Get("microsoft") == "1", "Buscar na Microsoft se o WSUS falhar"), "liga", "microsoft"))
 		}
 	case "reenvios":

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -187,6 +188,7 @@ type fleetSummary struct {
 	Down                   systemsOut // sistemas da instituição fora do ar
 	HelpWaiting, HelpDoing int
 	JobsFailed             int // em 24 h
+	Paused                 int // campanhas paradas, à espera de alguém
 	Patches, TPs, Requests int // esperando aprovação
 	complianceRefreshing   bool
 }
@@ -290,6 +292,15 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 			s.JobsFailed += j.N
 		}
 	}
+	camps, err := a.store.Campaigns(ctx, 200) // as abertas vêm na frente
+	if err != nil {
+		return s, err
+	}
+	for _, c := range camps {
+		if c.State == campaign.StatePaused {
+			s.Paused++
+		}
+	}
 	if p, err := a.tgPatchesWaiting(ctx); err == nil {
 		s.Patches = len(p)
 	}
@@ -379,6 +390,11 @@ func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
 	}
 	alert("🔑", s.Refused, registration)
 	alert("🧩", s.Agentless, link(coveragePath+"?ver="+covMissing+"#faltam", "sem o agente"))
+	paused := link("/painel/campanhas", plural(s.Paused, "campanha pausada", "campanhas pausadas"))
+	if admin {
+		paused += " · /campanhas"
+	}
+	alert("⏸️", s.Paused, paused)
 	alert("❌", s.JobsFailed, telegram.Plain(plural(s.JobsFailed, "tarefa com falha em 24 h", "tarefas com falha em 24 h")))
 
 	if s.HelpWaiting+s.HelpDoing > 0 {
