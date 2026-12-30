@@ -5,11 +5,11 @@ O relatório anterior, do agente que volta sozinho, está em [RELATORIO-2026-12-
 ## 1. Resumo executivo
 
 - **Início:** 30/12/2026, 00:41 UTC (20:41 de 29/12 no horário do servidor).
-- **Última atualização:** 30/12/2026, 02:18 UTC.
+- **Última atualização:** 30/12/2026, 03:08 UTC. **Tempo observado:** 2 h 27 min.
 - **Tarefas concluídas:** 18 da Fase 30, todas. Bloqueadas: nenhuma.
 - **Defeitos corrigidos:** 9. **Funcionalidades:** 8.
 - **Testes:** 20 funções de teste novas; 3.884 aprovados, nenhum com falha, 24 não executados.
-- **Commits:** 23, mais o deste relatório, no `main`.
+- **Commits:** 23 de código e testes, e 2 de documentos, no `main`.
 - **Estado geral:** compila, todos os testes passam, nada foi implantado.
 
 ## 2. Funcionalidades implementadas
@@ -84,7 +84,7 @@ Uma lista guardada por 15 segundos serve a todas as páginas abertas. Documentos
 - **Compilação, `go vet` (Linux, Windows e Mac), `gofmt` e `staticcheck`:** sem nenhum aviso.
 - **Não executados:** pedem Windows, Mac, um equipamento, ou o parque grande de medida, que rodei à parte.
 - **Antes desta noite** (`46063207`): 3.866 aprovados, nenhum com falha, 22 não executados. Nenhuma regressão.
-- **No GitHub:** os testes de `bb7c5447` (análises de segurança, antivírus, e os três sistemas) estavam em andamento quando este texto foi escrito. O último acerto, da Central (`a81d6cc8`), só foi conferido localmente.
+- **No GitHub:** PostgreSQL, Windows, Ubuntu e Mac com Intel passaram na versão final (`3f10d036`). As análises de segurança e o antivírus (Defender e ClamAV) passaram no grupo anterior (`bb7c5447`). O Mac com Apple Silicon não rodou: ver a seção 8.
 
 ## 6. Histórico de commits
 
@@ -125,7 +125,14 @@ Uma lista guardada por 15 segundos serve a todas as páginas abertas. Documentos
 
 ## 8. Problemas não resolvidos
 
-Nenhum bloqueio. Ficou como está, por não valer a mudança: a página das versões da BIOS leva 329 ms, e a lista de execuções rola para o lado no celular.
+**O Mac com Apple Silicon não foi testado nesta noite.**
+
+- **Impacto:** baixo. O mesmo teste passou no Mac com Intel, e quase tudo que mudou é do painel.
+- **Tentativas:** duas. Nas duas, o GitHub desistiu depois de 15 minutos sem achar uma máquina livre, e nenhum teste chegou a rodar.
+- **E-mails:** as falhas do `mac-apple-silicon` desta noite são essas, não um defeito do código.
+- **Solução:** ele roda sozinho no próximo envio de código ao `main`. Não precisa de você.
+
+Ficou como está, por não valer a mudança: a página das versões da BIOS leva 329 ms, e a lista de execuções rola para o lado no celular.
 
 ## 9. Como testar as novidades
 
