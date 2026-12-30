@@ -304,36 +304,83 @@ func TestJanelaDeVerdade(t *testing.T) {
 	espera(t, "a conversa seguinte", func() bool { return visible(u.main) && u.view.By == "bruno.lima" && u.att.Cards() })
 }
 
-// Nada disto pode deixar recurso do Windows para trás: a Central fica aberta o dia todo.
+// Nada disto pode deixar recurso do Windows para trás: a Central fica aberta o dia todo. Cada ação é medida em separado, para dizer qual delas deixou.
 func TestAJanelaNaoVazaRecursos(t *testing.T) {
 	ctx, para := context.WithCancel(t.Context())
+	tresTelas(t)
+	preferDark = func() bool { return true }
+	t.Cleanup(func() { preferDark = darkApps })
 	w, err := Start(ctx, (&centralFalsa{}).host())
 	if err != nil {
 		t.Skip("sem área de trabalho aqui: ", err)
 	}
 	u := theUI
-	gdi := func() uintptr {
+	conta := func() (n [2]int) { // os de desenho, e as janelas
 		p, _, _ := kernel32.NewProc("GetCurrentProcess").Call()
-		n, _, _ := user32.NewProc("GetGuiResources").Call(p, 0)
+		for i := range n {
+			r, _, _ := user32.NewProc("GetGuiResources").Call(p, uintptr(i))
+			n[i] = int(r) // #nosec G115 -- uma contagem
+		}
 		return n
 	}
-	volta := func(i int) {
-		w.Show(View{ID: int64(i + 1), By: "ana.souza", Dark: i%2 == 0, Lines: []Line{{ID: int64(i*10 + 1), At: time.Now(), Text: "Oi"}}})
-		espera(t, "aparecer", func() bool { return visible(u.main) && u.view.ID == int64(i+1) })
-		_, _, _ = procPostMessage.Call(u.byID(idMin), bmClick, 0, 0)
-		espera(t, "minimizar", func() bool { return u.dot != nil })
-		w.Show(View{ID: int64(i + 1), By: "ana.souza", Ended: "A conversa acabou.", Lines: []Line{{ID: int64(i*10 + 1), At: time.Now(), Text: "Oi"}}})
-		espera(t, "sair", func() bool { return u.mode == hidden })
+	v := View{ID: 1, By: "ana.souza", Lines: []Line{{ID: 1, At: time.Now(), Text: "Oi"}}}
+	mostra := func() { w.Show(v); espera(t, "aparecer", func() bool { return visible(u.main) && u.view.ID == v.ID }) }
+	mostra()
+	if conta() == [2]int{} { // o Wine
+		para()
+		<-w.Done()
+		t.Skip("este Windows não conta os recursos")
 	}
-	for i := range 4 {
-		volta(i)
+	acoes := []struct {
+		nome string
+		faz  func(i int)
+	}{
+		{"trocar o tema", func(int) {
+			v.Dark = !v.Dark
+			mostra()
+			espera(t, "o tema", func() bool { return (u.theme == dark) == v.Dark })
+		}},
+		{"minimizar e voltar", func(int) {
+			_, _, _ = procPostMessage.Call(u.byID(idMin), bmClick, 0, 0)
+			espera(t, "minimizar", func() bool { return u.dot != nil })
+			_, _, _ = procPostMessage.Call(u.dot.wnd, wmLButtonUp, 0, 0)
+			espera(t, "voltar", func() bool { return u.dot == nil && visible(u.main) })
+		}},
+		{"chamar a atenção", func(int) {
+			antes := u.glowAt
+			v.Nudges++
+			mostra()
+			espera(t, "a borda acender", func() bool { return u.glowAt.After(antes) && len(u.glow) > 0 })
+		}},
+		{"o pedido da tela", func(int) {
+			v.Ask = Ask{By: "ana.souza", What: "ver a sua tela"}
+			mostra()
+			espera(t, "o pedido", func() bool { return !u.view.Ask.None() })
+			v.Ask = Ask{}
+			mostra()
+			espera(t, "a resposta", func() bool { return u.view.Ask.None() })
+		}},
+		{"outra conversa", func(int) {
+			v.ID++
+			v.Nudges = 0
+			mostra()
+		}},
 	}
-	base := gdi()
-	for i := 4; i < 16; i++ {
-		volta(i)
-	}
-	if n := gdi(); n > base+6 {
-		t.Errorf("os objetos do Windows foram de %d a %d em 12 conversas", base, n)
+	for _, a := range acoes {
+		for i := range 3 { // a primeira vez de cada coisa guarda o que vai usar sempre
+			a.faz(i)
+		}
+		antes := conta()
+		for i := range 10 {
+			a.faz(i)
+		}
+		depois := conta()
+		t.Logf("%s: de %v a %v", a.nome, antes, depois)
+		for i, tipo := range []string{"objetos de desenho", "janelas"} {
+			if depois[i] > antes[i]+5 {
+				t.Errorf("%s: %s foram de %d a %d em 10 vezes", a.nome, tipo, antes[i], depois[i])
+			}
+		}
 	}
 	para()
 	<-w.Done()

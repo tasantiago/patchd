@@ -118,11 +118,42 @@ func newFonts(scale float64) *fonts {
 }
 
 func (f *fonts) free() {
-	if f == nil {
-		return
-	}
 	for _, h := range []uintptr{f.body, f.bold, f.small, f.title, f.chip, f.avatar, f.big} {
 		_, _, _ = procDeleteObject.Call(h)
+	}
+}
+
+// tools são as letras de cada zoom e o pincel de cada cor de fundo, feitos uma vez e usados até o programa acabar. Refeitos a cada conversa, o campo de
+// escrever segurava um deles, e a conta de objetos do Windows só subia.
+type tools struct {
+	fonts map[float64]*fonts
+	brush map[Color]uintptr
+}
+
+func (u *ui) fontsFor(m Monitor) *fonts {
+	f := u.tools.fonts[m.scale()]
+	if f == nil {
+		f = newFonts(m.scale())
+		u.tools.fonts[m.scale()] = f
+	}
+	return f
+}
+
+func (u *ui) brushFor(c Color) uintptr {
+	b := u.tools.brush[c]
+	if b == 0 {
+		b, _, _ = procCreateSolidBrush.Call(c.ref())
+		u.tools.brush[c] = b
+	}
+	return b
+}
+
+func (t tools) free() {
+	for _, f := range t.fonts {
+		f.free()
+	}
+	for _, b := range t.brush {
+		_, _, _ = procDeleteObject.Call(b)
 	}
 }
 

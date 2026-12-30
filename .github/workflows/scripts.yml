@@ -8,12 +8,46 @@ on:
       - 'internal/**'
       - '.github/workflows/scripts.yml'
   workflow_dispatch:
+    inputs:
+      so_janela:
+        description: Só a janela da conversa, com as fotos
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  # A conversa inteira na área de trabalho de um Windows de verdade: com o monitor que ele tem e com três simulados. As fotos (só nomes fictícios) ficam 5 dias.
+  janela:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/fotos/um" "$RUNNER_TEMP/fotos/tres"
+          go test -c -o "$RUNNER_TEMP/janela.exe" ./internal/chatwin
+          erro=0
+          PATCHD_TEST_FOTOS="$RUNNER_TEMP/fotos/um" "$RUNNER_TEMP/janela.exe" -test.v || erro=1
+          PATCHD_TEST_TELAS=111 PATCHD_TEST_FOTOS="$RUNNER_TEMP/fotos/tres" "$RUNNER_TEMP/janela.exe" -test.v -test.run 'JanelaDeVerdade|Vaza' || erro=1
+          go test -v -count=1 -run JanelaDeVerdade ./internal/userapp || erro=1
+          exit $erro
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: janela-da-conversa
+          path: ${{ runner.temp }}/fotos/
+          retention-days: 5
+          if-no-files-found: ignore
   plataformas:
+    if: ${{ !inputs.so_janela }}
     strategy:
       fail-fast: false
       matrix:
@@ -61,21 +95,6 @@ jobs:
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: bash .github/workflows/mac-root.sh
-      # A conversa inteira na área de trabalho deste Windows: com o monitor que ele tem e com três simulados. As fotos (só nomes fictícios) ficam 5 dias.
-      - name: A janela da conversa neste Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/fotos/um" "$RUNNER_TEMP/fotos/tres"
-          PATCHD_TEST_FOTOS="$RUNNER_TEMP/fotos/um" go test -v -count=1 -run '^TestJanelaDeVerdade$' ./internal/chatwin
-          PATCHD_TEST_TELAS=111 PATCHD_TEST_FOTOS="$RUNNER_TEMP/fotos/tres" go test -v -count=1 -run '^TestJanelaDeVerdade$' ./internal/chatwin
-      - if: runner.os == 'Windows' && !cancelled()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: janela-da-conversa
-          path: ${{ runner.temp }}/fotos/
-          retention-days: 5
-          if-no-files-found: ignore
       - name: Ligar o WinRM com HTTPS neste Windows
         if: runner.os == 'Windows'
         shell: powershell
@@ -116,6 +135,7 @@ jobs:
         run: test "${PATCHD_FORMAT_FAILED:-0}" = 0
 
   postgres:
+    if: ${{ !inputs.so_janela }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:

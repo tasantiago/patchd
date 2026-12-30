@@ -113,6 +113,7 @@ type ui struct {
 	fonts                *fonts
 	theme                Theme
 	editBrush            uintptr
+	tools                tools
 	back, listBack       *surface
 	at                   layout
 	rows                 []row
@@ -223,13 +224,13 @@ func (w *Window) run() {
 		w.ready <- err
 		return
 	}
-	u := &ui{w: w, buttons: map[uintptr]*button{}, lines: 1}
+	u := &ui{w: w, buttons: map[uintptr]*button{}, lines: 1, tools: tools{fonts: map[float64]*fonts{}, brush: map[Color]uintptr{}}}
 	if theUI != nil { // uma por programa: os procedimentos das janelas não levam estado
 		w.ready <- errors.New("a janela da conversa já existe")
 		return
 	}
 	theUI = u
-	defer func() { theUI = nil }()
+	defer func() { theUI = nil; u.tools.free() }()
 	if err := u.build(); err != nil {
 		w.ready <- err
 		return
@@ -323,8 +324,7 @@ func (u *ui) byID(id int) uintptr {
 
 // restyle refaz as letras e as cores: outro monitor, outro zoom, outro tema.
 func (u *ui) restyle() {
-	old := u.fonts
-	u.fonts = newFonts(u.mon.scale())
+	u.fonts = u.fontsFor(u.mon)
 	switch {
 	case highContrast():
 		u.theme = contrastTheme()
@@ -333,13 +333,9 @@ func (u *ui) restyle() {
 	default:
 		u.theme = light
 	}
-	if u.editBrush != 0 {
-		_, _, _ = procDeleteObject.Call(u.editBrush)
-	}
-	u.editBrush, _, _ = procCreateSolidBrush.Call(u.theme.Panel.ref())
+	u.editBrush = u.brushFor(u.theme.Panel)
 	_, _, _ = procSendMessage.Call(u.edit, wmSetFont, u.fonts.body, 1)
 	_, _, _ = procSendMessage.Call(u.edit, emSetMargins, 3, 0)
-	old.free()
 	u.arrange()
 }
 

@@ -46,10 +46,9 @@ func (u *ui) showCards() {
 		on = others(on, u.mon.Handle)
 	}
 	for _, m := range on {
-		c := &card{mon: m, at: m.Corner(cardW, cardH), fonts: newFonts(m.scale()), ask: !u.view.Ask.None()}
+		c := &card{mon: m, at: m.Corner(cardW, cardH), fonts: u.fontsFor(m), ask: !u.view.Ask.None()}
 		c.wnd = layered(0, cardClass, title, c.at)
 		if c.wnd == 0 {
-			c.fonts.free()
 			continue
 		}
 		u.cards = append(u.cards, c)
@@ -69,7 +68,6 @@ func (u *ui) dropCards() {
 func (c *card) drop() {
 	_, _, _ = procDestroyWindow.Call(c.wnd)
 	c.face.free()
-	c.fonts.free()
 }
 
 func (u *ui) drawCard(c *card) {
@@ -190,10 +188,9 @@ func cardProc(h, m, wp, lp uintptr) uintptr {
 
 func (u *ui) showDot() {
 	u.dropDot()
-	c := &card{mon: u.mon, at: u.mon.Corner(bubbleW, bubbleW), fonts: newFonts(u.mon.scale()), dot: true}
+	c := &card{mon: u.mon, at: u.mon.Corner(bubbleW, bubbleW), fonts: u.fontsFor(u.mon), dot: true}
 	c.wnd = layered(0, cardClass, "Abrir a conversa com "+u.view.By+", da equipe de TI", c.at)
 	if c.wnd == 0 {
-		c.fonts.free()
 		return
 	}
 	u.dot = c
