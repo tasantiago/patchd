@@ -86,7 +86,7 @@ func TestParqueEmPaginas(t *testing.T) {
 			OS: "Windows 11 Pro 25H2", State: estado, LastSeenAt: agora, EvaluatedAt: agora})
 	}
 	h := api.New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), api.WithCompliance(&complianceFalso{fleet: fleet}))
-	conta := func(b string) int { return strings.Count(b, `<td><a href="/painel/maquinas/`) }
+	conta := func(b string) int { return strings.Count(b, `<td class="nowrap"><a href="/painel/maquinas/`) }
 
 	b := pagina(h, "GET", "/painel/parque", sessaoTeste, nil).Body.String()
 	if conta(b) != 100 || !strings.Contains(b, "1–100 de 250") || !strings.Contains(b, `<a href="/painel/parque?pagina=2">próxima ›</a>`) ||

@@ -62,8 +62,12 @@ próximo. O servidor confere cada lote: N amostras seguidas acima do limite **ab
 guarda o pico e o último valor. O admin pode **reconhecer** um alerta (com nota), o que o tira
 do contador sem fechá-lo; ele só fecha quando a medida volta.
 
+A tela mostra 50 alertas por página, com o lugar do computador embaixo do nome. A **busca** olha o
+nome, o prédio e a sala, sem diferença de acento ou maiúscula. **Reconhecer** é um clique; para deixar
+uma nota, abra "com nota". Depois de cada ação, a tela volta para o mesmo filtro, busca e página.
+
 **Em lote** (tela Alertas, só admin): marque os alertas na tabela, ou escolha "todos os
-abertos" (do filtro de medida em uso), e clique **Fechar** ou **Reconhecer**. Nada muda antes
+abertos" (do filtro de medida e da busca em uso), e clique **Fechar** ou **Reconhecer**. Nada muda antes
 da conferência, que mostra quantos e quais (até 50, e a contagem do resto); se a lista mudar
 entre a conferência e a confirmação (um alerta fechou sozinho, abriu ou foi reconhecido), a
 tela volta para conferir de novo. Cada lote vai para a auditoria (`alerta.fechar-lote` ou

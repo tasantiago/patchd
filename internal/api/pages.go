@@ -981,12 +981,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <form class="busca" method="get" action="/painel/parque" role="search">{{if .Filter}}<input type="hidden" name="estado" value="{{.Filter}}">{{end}}
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Nome, começo do ID ou sistema" aria-label="filtrar as máquinas da lista"><button type="submit">Filtrar</button>{{if .Q}}<a href="{{.Clear}}">Limpar</a>{{end}}</form>
 {{if .Rows}}<div class="tabela"><table>
-<thead><tr><th>Estado</th><th>Máquina</th><th>Nome</th><th>SO</th><th>Pendentes</th><th>Exploradas</th><th>Último contato</th></tr></thead>
+<thead><tr><th>Computador</th><th>Estado, e por quê</th><th>Sistema</th><th>Pendentes</th><th>Exploradas</th><th>Último contato</th></tr></thead>
 <tbody>{{range .Rows}}<tr>
-<td><span class="estado {{.State}}">{{.Label}}</span>{{if .Reasons}}<ul class="motivos">{{range .Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}</td>
-<td><a href="/painel/maquinas/{{.ID}}"><code>{{.Short}}</code></a></td>
-<td class="nowrap">{{.Name}}</td><td class="nowrap">{{.OS}}</td><td class="nowrap">{{.Pending}}</td>
-<td class="num">{{if .Exploited}}<span class="expl">{{.Exploited}}</span>{{else}}0{{end}}</td><td>{{.Seen}}</td></tr>
+<td class="nowrap"><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a><br><small class="muted"><code>{{.Short}}</code></small></td>
+<td class="col-texto"><span class="estado {{.State}}">{{.Label}}</span>{{if .Reasons}}<br><small class="muted">{{range $i, $r := .Reasons}}{{if $i}} · {{end}}{{$r}}{{end}}</small>{{end}}</td>
+<td class="nowrap">{{.OS}}</td><td class="nowrap">{{.Pending}}</td>
+<td class="num">{{if .Exploited}}<span class="expl">{{.Exploited}}</span>{{else}}0{{end}}</td><td class="nowrap">{{.Seen}}</td></tr>
 {{end}}</tbody></table></div>
 {{if .Range}}<nav class="paginas" aria-label="páginas"><span class="muted">{{.Range}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>{{end}}
 {{else if .Q}}<p class="vazio"><strong>Nenhuma máquina com "{{.Q}}"{{if .Filter}} no estado {{.FilterLabel}}{{end}}.</strong> A busca olha o nome, o começo do ID e o sistema. <a href="{{.Clear}}">Limpar a busca</a> ou procurar por IP, usuário e série no <a href="/painel/inventario">Inventário</a>.</p>
@@ -2121,16 +2121,16 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "jobs-tabela"}}<div class="tabela"><table>
 <thead><tr><th>Execução</th>{{if not .MachineID}}<th>Máquina</th>{{end}}<th>Tipo</th><th>Estado</th><th>Resultado</th><th>Pedida</th><th>Janela</th><th>Entregue</th><th>Encerrada</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}<tr><td class="num">{{.ID}}</td>
-{{if not $.MachineID}}<td><a href="/painel/maquinas/{{.MachineID}}">{{.Name}}</a><br><small class="muted"><code>{{.Short}}</code></small></td>{{end}}
+{{if not $.MachineID}}<td class="nowrap"><a href="/painel/maquinas/{{.MachineID}}">{{.Name}}</a><br><small class="muted"><code>{{.Short}}</code></small></td>{{end}}
 <td>{{.Type}}</td><td><span class="job {{.State}}">{{.StateLabel}}</span></td><td class="detalhe">{{template "leia-mais" (leia .Detail)}}</td>
-<td>{{.Created}}<br><small class="muted">{{.By}}</small></td><td>{{.Window}}</td><td>{{.Delivered}}</td><td>{{.Finished}}</td>
+<td class="nowrap">{{.Created}}<br><small class="muted">{{.By}}</small></td><td>{{.Window}}</td><td class="nowrap">{{.Delivered}}</td><td class="nowrap">{{.Finished}}</td>
 {{if $.Admin}}<td>{{if .CanCancel}}<form method="post" action="/painel/jobs/{{.ID}}/cancelar">{{if $.MachineID}}<input type="hidden" name="maquina" value="{{$.MachineID}}">{{end}}<button class="perigo" type="submit">Cancelar</button></form>{{end}}</td>{{end}}
 </tr>{{end}}</tbody></table></div>{{end}}
 
 {{define "jobs"}}{{template "topo" .}}
 <h1>Automação <span class="muted">› Execuções</span></h1>
 {{template "automacao-abas" "jobs"}}
-<div class="card"><div class="card-cab"><h2>Mais recentes</h2><span class="muted">Os {{.N}} mais recentes do parque. Para pedir uma busca, abra a máquina no Parque.</span></div>
+<div class="card"><div class="card-cab"><h2>Mais recentes</h2><span class="muted">Os {{.N}} mais recentes do parque. Para pedir uma busca, abra o computador em Computadores.</span></div>
 {{if .Jobs.Rows}}{{template "jobs-tabela" .Jobs}}{{else}}<p class="vazio"><strong>Nenhuma execução ainda.</strong> Uma execução nasce de uma ação na página de um computador (buscar agora, atualizar, reiniciar) ou de uma <a href="/painel/campanhas">campanha</a>.</p>{{end}}</div>
 {{template "fim"}}{{end}}
 

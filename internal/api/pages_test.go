@@ -88,7 +88,7 @@ func TestPaginaDaFrota(t *testing.T) {
 	r := pagina(h, "GET", "/painel/parque", sessaoTeste, nil)
 	b := r.Body.String()
 	for _, tr := range []string{
-		`<a href="/painel/maquinas/60ef97e4-0001"><code>60ef97e4</code></a>`,
+		`<a href="/painel/maquinas/60ef97e4-0001">vm-ubuntu</a><br><small class="muted"><code>60ef97e4</code></small>`,
 		"1 pacote", `<span class="expl">1</span>`, "há 2 h", "há 5 min",
 		"1 pacote com correção pendente", `<span class="kpi-rot">Máquinas ativas</span><span class="kpi-val">3</span>`,
 		`<span class="kpi-rot">Com exploração conhecida</span><span class="kpi-val v-vermelho">1</span>`,
