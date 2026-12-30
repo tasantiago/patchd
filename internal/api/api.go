@@ -931,6 +931,12 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/filevault/{chave}/revelar", a.sameOrigin(a.adminAction(a.diskKeyRevealAction)))       // idem
 	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.supportAction(a.quickFixAction)))                           // docs/correcoes-rapidas.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
+	// A conversa com quem está no computador (docs/conversa.md).
+	mux.Handle("POST /painel/maquinas/{id}/conversa", a.sameOrigin(a.supportAction(a.talkOpenAction)))
+	mux.Handle("GET /painel/conversas/{id}", a.supportAction(a.talkPage))
+	mux.Handle("GET /painel/conversas/{id}/mensagens", a.supportAction(a.talkLinesPage))
+	mux.Handle("POST /painel/conversas/{id}/dizer", a.sameOrigin(a.supportAction(a.talkSayAction)))
+	mux.Handle("POST /painel/conversas/{id}/encerrar", a.sameOrigin(a.supportAction(a.talkEndAction)))
 	// Tela remota (docs/tela-remota.md).
 	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))
 	mux.Handle("GET /painel/tela/{sessao}", a.adminAction(a.screenPage))

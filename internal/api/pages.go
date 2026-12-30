@@ -87,7 +87,13 @@ func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) p
 }
 
 func (a *api) render(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
+	a.renderWith(w, r, status, name, data, func(http.Header) {})
+}
+
+// renderWith: change muda os cabeçalhos de sempre, para a página que os quer diferentes.
+func (a *api) renderWith(w http.ResponseWriter, r *http.Request, status int, name string, data any, change func(http.Header)) {
 	pageHeaders(w)
+	change(w.Header())
 	w.WriteHeader(status)
 	if err := pages.ExecuteTemplate(w, name, data); err != nil {
 		a.logger.Error("falha ao montar a página", "page", name, "error", err, "request_id", RequestID(r.Context()))
@@ -302,6 +308,7 @@ type machineView struct {
 	Apple                     *ab.Device
 	VisionOne                 *machineVisionOne // o que o Trend Vision One sabe da máquina (visionone.go)
 	Screen                    *screenCard       // a Tela remota do patchd (screen.go)
+	Talk                      *talkCard         // a conversa com quem está nele (talkpanel.go)
 	Neighbors                 *neighborsCard    // os vizinhos na rede (neighbors.go)
 	MergedRecords, MergedBIOS int
 	pageBase
@@ -729,6 +736,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		v.VisionOne = a.visionOneOf(r.Context(), id)
 		if v.Screen, err = a.screenView(r, id, d.OS, v.Admin); err != nil {
 			a.internalError(w, r, "ler a tela remota", err)
+			return
+		}
+		if v.Talk, err = a.talkCard(r, id, v.Host, v.Support); err != nil {
+			a.internalError(w, r, "ler as conversas", err)
 			return
 		}
 		if v.Neighbors, err = a.neighborsMachineCard(r.Context(), id, v.Admin); err != nil {
@@ -1753,7 +1764,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "maquina"}}{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}} <span class="estado {{.D.State}}">{{.Label}}</span></h1>
 <ul class="maq-fatos" aria-label="resumo do equipamento">{{if .D.OS}}<li>{{.D.OS}}</li>{{end}}{{if .Host.Has}}<li><span class="muted">IP</span> {{.Host.Primary}}</li>{{end}}{{if .Host.UsersKnown}}<li><span class="muted">Usuário</span> {{if .Host.Users}}{{with index .Host.Users 0}}{{if and $.Support .Href}}<a href="{{.Href}}">{{or .Name .Account}}</a>{{else}}{{or .Name .Account}}{{end}}{{end}}{{if gt (len .Host.Users) 1}} <span class="muted">+{{.MoreUsers}}</span>{{end}}{{else}}ninguém{{end}}</li>{{end}}<li><span class="muted">Último contato</span> {{.SeenAgo}}</li><li><span class="muted">ID</span> <code>{{.ShortID}}</code></li></ul></div>
-<div class="maq-acoes">{{if .Support}}{{if .Tickets}}<a class="btn" href="/painel/atendimento/novo?maquina={{.D.MachineID}}">Abrir pedido</a>{{end}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/resumo" title="Os dados deste computador, prontos para colar no chamado">Resumo para o chamado</a>{{end}}<a class="btn" href="/painel/comparar?a={{.D.MachineID}}" title="O que há de diferente entre este computador e outro em que funciona">Comparar</a><a class="btn" href="/painel/etiquetas?id={{.D.MachineID}}" title="Etiqueta com QR para colar no gabinete">Etiqueta</a>{{if .Admin}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/historico">Histórico</a><a class="btn" href="/painel/maquinas/{{.D.MachineID}}/mesclar" title="Junta nesta página um registro duplicado do mesmo equipamento">Mesclar duplicado</a>{{end}}</div></header>
+<div class="maq-acoes">{{if .Support}}{{if .Tickets}}<a class="btn" href="/painel/atendimento/novo?maquina={{.D.MachineID}}">Abrir pedido</a>{{end}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/resumo" title="Os dados deste computador, prontos para colar no chamado">Resumo para o chamado</a><a class="btn" href="/painel/maquinas/{{.D.MachineID}}#conversa" title="Falar com quem está neste computador, antes de acessar">Conversar</a>{{end}}<a class="btn" href="/painel/comparar?a={{.D.MachineID}}" title="O que há de diferente entre este computador e outro em que funciona">Comparar</a><a class="btn" href="/painel/etiquetas?id={{.D.MachineID}}" title="Etiqueta com QR para colar no gabinete">Etiqueta</a>{{if .Admin}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/historico">Histórico</a><a class="btn" href="/painel/maquinas/{{.D.MachineID}}/mesclar" title="Junta nesta página um registro duplicado do mesmo equipamento">Mesclar duplicado</a>{{end}}</div></header>
 {{if and .Admin .MergedRecords}}<p class="aviso atencao">{{.MergedRecords}} registro(s) anterior(es) incorporado(s), com {{.MergedBIOS}} senha(s) de BIOS preservada(s). <a href="/painel/maquinas/{{.D.MachineID}}/historico">Consultar histórico e senhas anteriores</a>.</p>{{end}}
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
@@ -1770,6 +1781,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if eq .Tab "resumo"}}
 {{template "visionone-machine" .VisionOne}}
 
+{{template "conversa-cartao" .Talk}}
 {{template "tela-remota" .Screen}}
 {{template "vizinhos-maquina" .Neighbors}}
 {{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
