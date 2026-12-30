@@ -6,7 +6,7 @@ impressora, pode tentar de novo", "vou reiniciar o servidor de arquivos às 18h"
 
 - Só texto, de 3 a 500 caracteres, com o título fixo **Recado da equipe de TI**, o usuário de quem
   mandou e o lembrete "a TI nunca pede sua senha por aqui". Sem link, sem botão que faz algo e sem
-  resposta: para conversar, use o [pedido de ajuda](pedir-ajuda.md).
+  resposta: para conversar, use a [conversa](conversa.md).
 - Vale 15 minutos: o computador desligado não mostra o recado horas depois.
 - O resultado diz se apareceu e para quem; sem ninguém com a sessão aberta, falha e diz isso.
 

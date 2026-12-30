@@ -20,6 +20,8 @@ type contratoConversa interface {
 	MeetTalk(ctx context.Context, id int64, machineID, account, name string, shown, busy bool, now time.Time) (bool, error)
 	CloseTalk(ctx context.Context, id int64, by, outcome string, now time.Time) (bool, error)
 	CloseIdleTalks(ctx context.Context, now time.Time) error
+	TalkAccessed(ctx context.Context, id int64, now time.Time) error
+	CountTalks(ctx context.Context, since time.Time) (TalkCounts, error)
 }
 
 const (
@@ -165,6 +167,37 @@ func testarConversas(t *testing.T, st contratoConversa) {
 	if l, _ := st.Talks(ctx, TalkFilter{Since: agora.Add(time.Second)}); len(l) != 0 {
 		t.Error("desde", len(l))
 	}
+
+	// O acesso autorizado muda o desfecho, com a conversa aberta ou já encerrada; o número é o primeiro.
+	if n, err := st.CountTalks(ctx, agora); err != nil || n != (TalkCounts{Total: 3, Solved: 1, Silent: 2}) {
+		t.Errorf("contagem: %+v %v", n, err)
+	}
+	id4 := abre(conversaB, "")
+	for _, em := range []time.Time{agora, agora.Add(time.Minute)} {
+		if err := st.TalkAccessed(ctx, id4, em); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, _ := le(id4); c.AccessAt == nil || !c.AccessAt.Equal(agora) || !c.Open() || c.Outcome != "" {
+		t.Errorf("com acesso: %+v", c)
+	}
+	if err := st.CloseIdleTalks(ctx, agora.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TalkAccessed(ctx, id3, agora); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{id3, id4} {
+		if c, _ := le(id); c.Outcome != TalkToAccess {
+			t.Errorf("desfecho: %+v", c)
+		}
+	}
+	if n, err := st.CountTalks(ctx, agora); err != nil || n != (TalkCounts{Total: 4, Solved: 1, Accessed: 2, Silent: 1}) {
+		t.Errorf("contagem com acesso: %+v %v", n, err)
+	}
+	if n, _ := st.CountTalks(ctx, agora.Add(time.Second)); n.Total != 0 {
+		t.Errorf("fora do período: %+v", n)
+	}
 }
 
 func TestConversasMemoria(t *testing.T) {
@@ -231,7 +264,7 @@ func TestConversasPostgres(t *testing.T) {
 	if _, err := st.Prune(ctx, Retention{}, agora.Add(TalkRetention-time.Hour), false); err != nil {
 		t.Fatal(err)
 	}
-	if l, err := st.Talks(ctx, TalkFilter{}); err != nil || len(l) != 5 {
+	if l, err := st.Talks(ctx, TalkFilter{}); err != nil || len(l) != 6 {
 		t.Errorf("saiu antes da hora: %d %v", len(l), err)
 	}
 	if _, err := st.Prune(ctx, Retention{}, agora.Add(TalkRetention+time.Hour), false); err != nil {

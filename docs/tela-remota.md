@@ -166,6 +166,7 @@ clicar e a área de transferência.
 2. Configuração › Parâmetros › Acesso remoto › **Tela remota do patchd**: ligada.
 3. Na página do computador (aba Resumo), cartão **Tela remota**: motivo, modo,
    duração e largura da imagem. **Pedir para ver a tela**.
+   Dá também para [conversar com a pessoa](conversa.md) antes e pedir a tela na própria conversa.
 4. A página da sessão espera a máquina (ela se recarrega sozinha). Quando a pessoa aceita, a
    imagem aparece. No modo controlar:
    - clique na imagem para clicar na máquina (escolha antes esquerdo, duplo ou direito);

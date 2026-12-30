@@ -62,6 +62,7 @@ type Info struct {
 	Width                        int
 	Created, Until               time.Time
 	JobID                        int64
+	Talk                         int64 // a conversa em que foi pedida (docs/conversa.md); 0: nenhuma
 	State, Detail                string
 	Started, Ended               time.Time // zero: ainda não
 	EndedBy                      string    // "admin", "supervisor", "pessoa", "prazo", "agente", "visualizador", "maquina"
@@ -119,6 +120,7 @@ type Request struct {
 	Control                  bool
 	Duration                 time.Duration
 	Width                    int
+	Talk                     int64
 }
 
 // Create abre a sessão (aguardando a máquina).
@@ -145,7 +147,7 @@ func (h *Hub) Create(r Request) (Info, error) {
 		return Info{}, ErrAdminLimit
 	}
 	now := h.now()
-	s := &session{Info: Info{ID: id, MachineID: r.MachineID, Admin: r.Admin, Reason: r.Reason, Source: r.Source, Remote: r.Remote, Control: r.Control, Width: r.Width,
+	s := &session{Info: Info{ID: id, MachineID: r.MachineID, Admin: r.Admin, Reason: r.Reason, Source: r.Source, Remote: r.Remote, Control: r.Control, Width: r.Width, Talk: r.Talk,
 		Created: now, Until: now.Add(r.Duration), State: StateWaiting}, lastViewer: now, changed: make(chan struct{})}
 	h.sessions[id] = s
 	return s.Info, nil

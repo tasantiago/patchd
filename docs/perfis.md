@@ -20,6 +20,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Montar a [visita a um prédio](visita.md) | não | sim | sim |
 | Instalar um programa da lista do Linux ([linux.md](linux.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
+| Conversar com quem está no computador ([conversa.md](conversa.md)) | não | sim | sim |
 | Atender os pedidos de ajuda e abrir por quem ligou ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
 | Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |
 | Marcar um computador como perdido ou roubado, e encerrar ([desaparecidos.md](desaparecidos.md)) | não | sim | sim |

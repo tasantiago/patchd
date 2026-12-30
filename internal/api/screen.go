@@ -92,6 +92,7 @@ type screenCard struct {
 	Widths    []int
 	MinR      int
 	MaxR      int
+	Talk      int64 // a conversa em que o cartão está; 0: a página do computador
 }
 
 // screenView monta o cartão: só para admin, com a Tela remota ligada e computador com Windows ou Linux.
@@ -194,8 +195,20 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		http.NotFound(w, r)
 		return
 	}
+	// Pedida na conversa (docs/conversa.md): a resposta volta para ela, e o motivo aparece nela antes da pergunta na tela.
+	back := func(code string) string { return screenBack(id, code) }
+	talk, asked, err := a.screenTalk(r, s, id)
+	if err != nil {
+		a.internalError(w, r, "ler a conversa", err)
+		return
+	}
+	if asked {
+		back = func(code string) string {
+			return fmt.Sprintf("/painel/conversas/%d?", talk.ID) + url.Values{"tela-erro": {code}}.Encode() + "#tela-remota"
+		}
+	}
 	if !a.screenOn() {
-		http.Redirect(w, r, screenBack(id, "desligada"), http.StatusSeeOther)
+		http.Redirect(w, r, back("desligada"), http.StatusSeeOther)
 		return
 	}
 	if _, ok, err := a.store.HostState(r.Context(), id); err != nil {
@@ -211,13 +224,13 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	width, err := strconv.Atoi(r.PostFormValue("largura"))
 	switch {
 	case utf8.RuneCountInString(reason) < minScreenReason || utf8.RuneCountInString(reason) > maxScreenReason || strings.ContainsFunc(reason, unicode.IsControl):
-		http.Redirect(w, r, screenBack(id, "motivo"), http.StatusSeeOther)
+		http.Redirect(w, r, back("motivo"), http.StatusSeeOther)
 		return
 	case (mode != jobs.ScreenView && mode != jobs.ScreenControl) || !slices.Contains(jobs.ScreenDurations, minutes) || err != nil || !slices.Contains(jobs.ScreenWidths, width):
-		http.Redirect(w, r, screenBack(id, "opcoes"), http.StatusSeeOther)
+		http.Redirect(w, r, back("opcoes"), http.StatusSeeOther)
 		return
 	case a.jobKey == nil:
-		http.Redirect(w, r, screenBack(id, "sem-chave"), http.StatusSeeOther)
+		http.Redirect(w, r, back("sem-chave"), http.StatusSeeOther)
 		return
 	}
 	caps, err := a.store.MachineCapabilities(r.Context(), id)
@@ -226,7 +239,7 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	if !slices.Contains(caps, protocol.CapabilityScreen) {
-		http.Redirect(w, r, screenBack(id, "agente"), http.StatusSeeOther)
+		http.Redirect(w, r, back("agente"), http.StatusSeeOther)
 		return
 	}
 	recent, err := a.store.AuditEvents(r.Context(), store.AuditFilter{Username: s.Username, Action: "tela.abrir",
@@ -237,7 +250,7 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	}
 	if len(recent) >= screenPerHour {
 		a.logger.Warn("tela remota: limite por hora atingido", "username", s.Username, "machine_id", id)
-		http.Redirect(w, r, screenBack(id, "por-hora"), http.StatusSeeOther)
+		http.Redirect(w, r, back("por-hora"), http.StatusSeeOther)
 		return
 	}
 	modeLabel := "só ver"
@@ -252,17 +265,17 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	defer cancel()
 	if err := a.store.RecordAudit(actx, ev); err != nil {
 		a.logger.Error("tela remota: sessão não aberta, a auditoria não gravou", "machine_id", id, "error", err, "request_id", ev.RequestID)
-		http.Redirect(w, r, screenBack(id, "auditoria"), http.StatusSeeOther)
+		http.Redirect(w, r, back("auditoria"), http.StatusSeeOther)
 		return
 	}
 	info, err := a.screen.Create(tela.Request{MachineID: id, Admin: s.Username, Reason: reason, Source: s.Source, Remote: ev.Remote,
-		Control: mode == jobs.ScreenControl, Duration: time.Duration(minutes) * time.Minute, Width: width})
+		Control: mode == jobs.ScreenControl, Duration: time.Duration(minutes) * time.Minute, Width: width, Talk: talk.ID})
 	switch {
 	case errors.Is(err, tela.ErrMachineBusy):
-		http.Redirect(w, r, screenBack(id, "ocupada"), http.StatusSeeOther)
+		http.Redirect(w, r, back("ocupada"), http.StatusSeeOther)
 		return
 	case errors.Is(err, tela.ErrAdminLimit):
-		http.Redirect(w, r, screenBack(id, "limite"), http.StatusSeeOther)
+		http.Redirect(w, r, back("limite"), http.StatusSeeOther)
 		return
 	case err != nil:
 		a.internalError(w, r, "abrir a sessão da tela", err)
@@ -280,7 +293,7 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	switch {
 	case errors.Is(err, jobs.ErrMachineUnavailable):
 		_ = a.screen.End(info.ID, "", "servidor", "a máquina não está disponível para pedidos")
-		http.Redirect(w, r, screenBack(id, "indisponivel"), http.StatusSeeOther)
+		http.Redirect(w, r, back("indisponivel"), http.StatusSeeOther)
 		return
 	case err != nil:
 		_ = a.screen.End(info.ID, "", "servidor", "o pedido não foi criado")
@@ -288,6 +301,13 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	a.screen.SetJob(info.ID, rec.ID)
+	if asked {
+		what := "ver a sua tela, sem mexer nela"
+		if mode == jobs.ScreenControl {
+			what = "ver a sua tela e usar o seu mouse e o seu teclado"
+		}
+		a.noteTalk(r.Context(), talk.ID, fmt.Sprintf("%s pediu para %s, por até %d minutos. Motivo: %s. O computador vai perguntar, e você decide.", s.Username, what, minutes, strings.TrimRight(reason, ".")))
+	}
 	a.logger.Warn("tela remota: sessão aberta", "machine_id", id, "username", s.Username, "modo", mode, "minutos", minutes, "job", rec.ID,
 		"request_id", ev.RequestID)
 	http.Redirect(w, r, "/painel/tela/"+info.ID, http.StatusSeeOther)
@@ -307,6 +327,9 @@ func (a *api) screenEnded(i tela.Info) {
 	defer cancel()
 	if err := a.store.RecordAudit(ctx, ev); err != nil {
 		a.logger.Error("tela remota: fim não auditado", "machine_id", i.MachineID, "error", err)
+	}
+	if i.Talk > 0 {
+		a.screenTalkEnded(ctx, i)
 	}
 	a.logger.Warn("tela remota: sessão encerrada", "machine_id", i.MachineID, "username", i.Admin, "estado", i.State, "por", i.EndedBy)
 }
@@ -703,7 +726,7 @@ var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card
 {{else if .Piece}}{{template "peca-linux" .Piece}}
 {{else if .Why}}<p class="muted">Indisponível: {{.Why}}.</p>
 {{else}}<details><summary>Ver a tela desta máquina</summary>
-<form class="formulario" method="post" action="/painel/maquinas/{{.MachineID}}/tela">
+<form class="formulario" method="post" action="/painel/maquinas/{{.MachineID}}/tela">{{if .Talk}}<input type="hidden" name="conversa" value="{{.Talk}}">{{end}}
 <div class="campo"><label for="tl-motivo">Motivo</label><input id="tl-motivo" name="motivo" required minlength="{{.MinR}}" maxlength="{{.MaxR}}" placeholder="ex.: chamado 1234, erro ao abrir o sistema"></div>
 <div class="campo"><label for="tl-modo">Modo</label><select id="tl-modo" name="modo"><option value="ver" selected>Só ver</option><option value="controlar">Ver e controlar (cliques e teclas)</option></select></div>
 <div class="campo"><label for="tl-min">Vale por</label><select id="tl-min" name="minutos">{{range .Durations}}<option value="{{.}}"{{if eq . 30}} selected{{end}}>{{.}} minutos</option>{{end}}</select></div>
@@ -714,7 +737,7 @@ var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card
 var _ = template.Must(pages.New("tela").Parse(`{{template "topo" .}}
 <p><a href="/painel/maquinas/{{.MachineID}}">← {{.Name}}</a></p>
 <div class="tela-cab"><h1>Tela remota</h1><span class="tela-estado {{.Info.State}}">{{.StateLabel}}</span></div>
-<p class="muted">Motivo: {{.Info.Reason}} · {{if .Info.Control}}ver e controlar{{else}}só ver{{end}} · até {{.Until}}{{if .Started}} · aceita às {{.Started}}{{end}}</p>
+<p class="muted">Motivo: {{.Info.Reason}} · {{if .Info.Control}}ver e controlar{{else}}só ver{{end}} · até {{.Until}}{{if .Started}} · aceita às {{.Started}}{{end}}{{if .Info.Talk}} · <a href="/painel/conversas/{{.Info.Talk}}" target="_blank" rel="noopener">abrir a conversa em outra aba</a>{{end}}</p>
 {{if .Waiting}}<p class="aviso" role="status">Esperando a máquina pegar o pedido e quem está nela aceitar (a pergunta fica 1 minuto na tela). Esta página se atualiza sozinha.</p>
 <form class="acao" method="post" action="/painel/tela/{{.ID}}/encerrar"><button type="submit">Cancelar o pedido</button></form>{{end}}
 {{if .Ended}}<p class="aviso {{if eq .Info.State "encerrada"}}ok{{else}}atencao{{end}}" role="status">{{.StateLabel}} ({{.EndedBy}}): {{.Info.Detail}}.</p>

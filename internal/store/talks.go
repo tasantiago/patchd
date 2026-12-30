@@ -46,6 +46,7 @@ type Talk struct {
 	PersonAt             *time.Time
 	BusyAt               *time.Time
 	LastAt               time.Time
+	AccessAt             *time.Time // autorizou uma Tela remota pedida nesta conversa
 	ClosedAt             *time.Time
 	ClosedBy, Outcome    string
 	PersonLines          int // quantas mensagens a pessoa escreveu
@@ -63,15 +64,15 @@ type TalkFilter struct {
 }
 
 const talkColumns = `t.id, t.machine_id, coalesce(i.hostname, ''), t.opened_by, t.opened_at, t.target, t.account, t.display_name, t.seen_at, t.person_at, t.busy_at,
-	t.last_at, t.closed_at, t.closed_by, t.outcome, (SELECT count(*) FROM talk_lines l WHERE l.talk_id = t.id AND l.who = 'pessoa')`
+	t.last_at, t.access_at, t.closed_at, t.closed_by, t.outcome, (SELECT count(*) FROM talk_lines l WHERE l.talk_id = t.id AND l.who = 'pessoa')`
 
 const talkFrom = ` FROM talks t JOIN machines m ON m.id = t.machine_id LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id `
 
 func scanTalk(row pgx.CollectableRow) (t Talk, err error) {
 	err = row.Scan(&t.ID, &t.MachineID, &t.Hostname, &t.OpenedBy, &t.OpenedAt, &t.Target, &t.Account, &t.DisplayName, &t.SeenAt, &t.PersonAt, &t.BusyAt,
-		&t.LastAt, &t.ClosedAt, &t.ClosedBy, &t.Outcome, &t.PersonLines)
+		&t.LastAt, &t.AccessAt, &t.ClosedAt, &t.ClosedBy, &t.Outcome, &t.PersonLines)
 	t.OpenedAt, t.LastAt = t.OpenedAt.UTC(), t.LastAt.UTC()
-	for _, p := range []**time.Time{&t.SeenAt, &t.PersonAt, &t.BusyAt, &t.ClosedAt} {
+	for _, p := range []**time.Time{&t.SeenAt, &t.PersonAt, &t.BusyAt, &t.AccessAt, &t.ClosedAt} {
 		if *p != nil {
 			u := (*p).UTC()
 			*p = &u
@@ -172,24 +173,49 @@ func (p *Postgres) MeetTalk(ctx context.Context, id int64, machineID, account, n
 	return tag.RowsAffected() == 1, err
 }
 
-// CloseTalk encerra. closed falso: já estava encerrada.
+// closeAs: como termina a conversa em que houve acesso.
+const closeAs = `CASE WHEN access_at IS NOT NULL THEN 'acesso' ELSE `
+
+// CloseTalk encerra; a em que houve acesso termina como TalkToAccess. closed falso: já estava encerrada.
 func (p *Postgres) CloseTalk(ctx context.Context, id int64, by, outcome string, now time.Time) (closed bool, err error) {
 	texto.CleanAll(&by)
-	tag, err := p.pool.Exec(ctx, `UPDATE talks SET closed_at = $2, closed_by = $3, outcome = $4 WHERE id = $1 AND closed_at IS NULL`, id, now, by, outcome)
+	tag, err := p.pool.Exec(ctx, `UPDATE talks SET closed_at = $2, closed_by = $3, outcome = `+closeAs+`$4 END WHERE id = $1 AND closed_at IS NULL`, id, now, by, outcome)
 	return tag.RowsAffected() == 1, err
 }
 
 // CloseIdleTalks encerra as que estão sem mensagem há TalkIdle.
 func (p *Postgres) CloseIdleTalks(ctx context.Context, now time.Time) error {
-	_, err := p.pool.Exec(ctx, `UPDATE talks SET closed_at = $1, outcome = 'parada' WHERE closed_at IS NULL AND last_at < $2`, now, now.Add(-TalkIdle))
+	_, err := p.pool.Exec(ctx, `UPDATE talks SET closed_at = $1, outcome = `+closeAs+`'parada' END WHERE closed_at IS NULL AND last_at < $2`, now, now.Add(-TalkIdle))
 	return err
+}
+
+// TalkAccessed anota que a pessoa autorizou a Tela remota pedida na conversa. Vale também para a que já se encerrou.
+func (p *Postgres) TalkAccessed(ctx context.Context, id int64, now time.Time) error {
+	_, err := p.pool.Exec(ctx, `UPDATE talks SET access_at = coalesce(access_at, $2), outcome = CASE WHEN closed_at IS NULL THEN '' ELSE 'acesso' END WHERE id = $1`, id, now)
+	return err
+}
+
+// TalkCounts: as conversas de um período.
+type TalkCounts struct {
+	Total    int
+	Solved   int // sem acessar
+	Accessed int
+	Silent   int // encerradas sem a pessoa responder
+}
+
+// CountTalks conta as abertas desde since.
+func (p *Postgres) CountTalks(ctx context.Context, since time.Time) (c TalkCounts, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE outcome = 'resolvida'), count(*) FILTER (WHERE access_at IS NOT NULL),
+		count(*) FILTER (WHERE closed_at IS NOT NULL AND outcome <> 'resolvida' AND access_at IS NULL AND NOT EXISTS (SELECT 1 FROM talk_lines l WHERE l.talk_id = t.id AND l.who = 'pessoa'))
+		FROM talks t WHERE opened_at >= $1`, since).Scan(&c.Total, &c.Solved, &c.Accessed, &c.Silent)
+	return c, err
 }
 
 // mergeTalks: na mescla, as conversas seguem com o equipamento; a aberta no registro que sai acaba.
 func mergeTalks(ctx context.Context, tx interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }, source, target string, at time.Time) error {
-	_, err := tx.Exec(ctx, `UPDATE talks SET machine_id = $2, outcome = CASE WHEN closed_at IS NULL THEN 'parada' ELSE outcome END, closed_at = coalesce(closed_at, $3)
+	_, err := tx.Exec(ctx, `UPDATE talks SET machine_id = $2, outcome = CASE WHEN closed_at IS NULL THEN `+closeAs+`'parada' END ELSE outcome END, closed_at = coalesce(closed_at, $3)
 		WHERE machine_id = $1`, source, target, at)
 	return err
 }
@@ -313,8 +339,48 @@ func (m *Memory) CloseTalk(_ context.Context, id int64, by, outcome string, now 
 	if t == nil || !t.Open() {
 		return false, nil
 	}
-	t.ClosedAt, t.ClosedBy, t.Outcome = &now, by, outcome
+	t.close(by, outcome, now)
 	return true, nil
+}
+
+func (t *memTalk) close(by, outcome string, now time.Time) {
+	if t.AccessAt != nil {
+		outcome = TalkToAccess
+	}
+	t.ClosedAt, t.ClosedBy, t.Outcome = &now, by, outcome
+}
+
+func (m *Memory) TalkAccessed(_ context.Context, id int64, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t := m.talk(id); t != nil {
+		if t.AccessAt == nil {
+			t.AccessAt = &now
+		}
+		if !t.Open() {
+			t.Outcome = TalkToAccess
+		}
+	}
+	return nil
+}
+
+func (m *Memory) CountTalks(_ context.Context, since time.Time) (c TalkCounts, err error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, t := range m.talks {
+		if t.OpenedAt.Before(since) {
+			continue
+		}
+		switch c.Total++; {
+		case t.Outcome == TalkSolved:
+			c.Solved++
+		case t.AccessAt != nil:
+			c.Accessed++
+		case !t.Open() && m.viewTalk(t).PersonLines == 0:
+			c.Silent++
+		}
+	}
+	return c, nil
 }
 
 func (m *Memory) CloseIdleTalks(_ context.Context, now time.Time) error {
@@ -322,7 +388,7 @@ func (m *Memory) CloseIdleTalks(_ context.Context, now time.Time) error {
 	defer m.mu.Unlock()
 	for _, t := range m.talks {
 		if t.Open() && t.LastAt.Before(now.Add(-TalkIdle)) {
-			t.ClosedAt, t.Outcome = &now, TalkIdled
+			t.close("", TalkIdled, now)
 		}
 	}
 	return nil
@@ -334,7 +400,7 @@ func (m *Memory) mergeTalks(source, target string, at time.Time) {
 			continue
 		}
 		if t.MachineID = target; t.Open() {
-			t.ClosedAt, t.Outcome = &at, TalkIdled
+			t.close("", TalkIdled, at)
 		}
 	}
 }

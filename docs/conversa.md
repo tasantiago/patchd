@@ -1,5 +1,7 @@
 # Conversa antes do acesso remoto
 
+Pronta em 30/12/2026. Precisa do agente desta versão e da Central ligada (ela vem ligada); não há nada para configurar.
+
 O técnico abre uma conversa com quem está no computador **agora**, antes de pedir para ver a tela: para
 tentar resolver por ali mesmo, ou para explicar por que precisa acessar.
 
@@ -15,8 +17,12 @@ não há fila, e o ITSM continua sendo a porta de entrada.
    nunca pede senha**.
 3. Os dois escrevem. As mensagens novas aparecem sozinhas, sem recarregar a página.
 4. O técnico termina dizendo como acabou: **Resolvido sem acessar**, ou segue para a
-   [Tela remota](tela-remota.md) com o motivo escrito na conversa, que a pessoa lê antes de autorizar.
+   [Tela remota](tela-remota.md), pedida na própria conversa: quem pediu, o motivo, por quanto tempo e se é só para ver
+   aparecem nela antes da pergunta na tela. A conversa continua aberta durante o acesso, numa outra aba.
    A pessoa também pode encerrar quando quiser.
+
+**Computadores › Inventário e programas › Acesso remoto** mostra as conversas abertas agora e, nos últimos 30 dias, quantas se
+resolveram sem acessar, quantas seguiram para o acesso e quantas ficaram sem resposta.
 
 ## O que o painel diz enquanto isso
 
@@ -27,6 +33,8 @@ não há fila, e o ITSM continua sendo a porta de entrada.
 | Apresentando em tela cheia | há uma apresentação: chegou um aviso, e a página abre quando ela terminar |
 | Respondeu | a pessoa escreveu |
 | Sem ninguém | o computador está desligado, ou ninguém está com a sessão aberta |
+
+A pessoa que fecha a página recebe um aviso no ícone a cada mensagem nova, e o painel diz que a página não está aberta.
 
 Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depende da Central.
 
@@ -41,6 +49,9 @@ Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depe
 - **Só texto**, de até 1.000 caracteres por mensagem. Sem anexo, e um endereço escrito não vira link.
 - **Quem pode começar:** o atendimento e o admin ([perfis.md](perfis.md)). Pedir a tela continua só do admin.
 - **Meia hora sem mensagem** encerra a conversa.
+- **30 conversas por hora**, no máximo, por técnico: cada uma abre uma página na tela de alguém.
+- **Depois de um acesso autorizado**, a conversa termina sempre como "seguiu para o acesso remoto": não dá para
+  marcá-la como resolvida sem acessar. A recusa da pessoa não conta como acesso.
 - **Guarda:** o texto fica 30 dias, na página do computador, e sai com a limpeza do banco. A trilha guarda
   quem abriu, com quem, quando e como terminou, e não o texto.
 
@@ -61,3 +72,10 @@ Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depe
 | Recado na tela | não tem resposta |
 | Pedido de ajuda | quem começa é a pessoa, nasce uma fila, e vem desligado onde há ITSM |
 | Pergunta da Tela remota | só Sim ou Não, em um minuto |
+
+## Teste
+
+De ponta a ponta, com o painel, o servidor, o agente, o canal local e a Central de verdade, e as duas páginas no
+Chromium: a mensagem chega ao outro lado em cerca de 1 segundo, e o que a pessoa estava digitando não se perde.
+Foram trocados por peças de teste só o ícone, a abertura do navegador e a identificação da conta. Num computador da instituição, com o ícone e o
+navegador de cada um, ainda não.

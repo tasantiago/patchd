@@ -12,6 +12,7 @@ CREATE TABLE talks (
     person_at    timestamptz, -- a última vez em que a página estava aberta
     busy_at      timestamptz, -- a última vez em que havia uma apresentação em tela cheia
     last_at      timestamptz NOT NULL, -- a última mensagem
+    access_at    timestamptz, -- a pessoa autorizou uma Tela remota pedida nesta conversa
     closed_at    timestamptz,
     closed_by    text        NOT NULL DEFAULT '',
     outcome      text        NOT NULL DEFAULT '' CHECK (outcome IN ('', 'resolvida', 'acesso', 'encerrada', 'pessoa', 'parada'))

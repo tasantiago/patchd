@@ -820,6 +820,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |
 | [docs/quedas.md](docs/quedas.md) | Queda em massa de um prédio ou de uma rede: no painel e no canal do Telegram. |
 | [docs/mensagem.md](docs/mensagem.md) | O recado da TI na tela de quem está no computador. |
+| [docs/conversa.md](docs/conversa.md) | O técnico conversa com quem está no computador antes de pedir o acesso remoto. |
 | [docs/linha-do-tempo.md](docs/linha-do-tempo.md) | A linha do tempo da máquina (o que mudou) e as anotações da equipe. |
 | [docs/pedir-ajuda.md](docs/pedir-ajuda.md) | O pedido de ajuda pela Central, a fila do atendimento (N1 e N2) e o robô. |
 | [docs/programas-nao-autorizados.md](docs/programas-nao-autorizados.md) | A lista de programas que a instituição não quer, quem tem, avisos, exceções e remoção. |

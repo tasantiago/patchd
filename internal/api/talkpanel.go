@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/tela"
 )
 
 // A conversa com quem está no computador (docs/conversa.md), no painel: o cartão na página do computador e a página da conversa. Sem JavaScript: as mensagens
@@ -236,7 +237,9 @@ type talkPageView struct {
 	MachineID, Name string
 	Error           string
 	Open            bool
+	Accessed        bool
 	Max             int
+	Screen          *screenCard
 }
 
 type talkLineRow struct {
@@ -279,7 +282,21 @@ func (a *api) talkPage(w http.ResponseWriter, r *http.Request, s panel.Session) 
 		name = short(t.MachineID)
 	}
 	v := talkPageView{pageBase: a.baseFor(r.Context(), s, "Conversa · "+name, "inventario"), talkRow: a.talkRow(t, s.Username), ID: t.ID, MachineID: t.MachineID, Name: name,
-		Open: t.Open(), Max: protocol.MaxTalkText}
+		Open: t.Open(), Accessed: t.AccessAt != nil, Max: protocol.MaxTalkText}
+	if v.Open && v.Mine {
+		inv, _, err := a.store.LatestInventory(r.Context(), t.MachineID)
+		if err != nil {
+			a.internalError(w, r, "ler a máquina", err)
+			return
+		}
+		if v.Screen, err = a.screenView(r, t.MachineID, inv.OS.Name, v.Admin); err != nil {
+			a.internalError(w, r, "ler a tela remota", err)
+			return
+		}
+		if v.Screen != nil {
+			v.Screen.Talk = t.ID
+		}
+	}
 	if q := r.URL.Query().Get("erro"); q != "" {
 		v.Error = "A mensagem não foi enviada: " + shortError(q, 200) + "."
 	}
@@ -403,12 +420,49 @@ func (a *api) talkEndAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 	http.Redirect(w, r, fmt.Sprintf("/painel/conversas/%d", t.ID), http.StatusSeeOther)
 }
 
+// screenTalk: a conversa em que a Tela remota foi pedida (conversa). asked falso: não foi numa conversa aberta desta pessoa com este computador.
+func (a *api) screenTalk(r *http.Request, s panel.Session, machineID string) (t store.Talk, asked bool, err error) {
+	id, _ := strconv.ParseInt(r.PostFormValue("conversa"), 10, 64)
+	if id <= 0 {
+		return t, false, nil
+	}
+	t, _, ok, err := a.readTalk(r.Context(), id)
+	if err != nil || !ok || !t.Open() || t.OpenedBy != s.Username || t.MachineID != machineID {
+		return store.Talk{}, false, err
+	}
+	return t, true, nil
+}
+
+// noteTalk escreve na conversa o que o servidor fez. A falha não impede o que foi feito.
+func (a *api) noteTalk(ctx context.Context, id int64, text string) {
+	if _, err := a.store.SayTalk(ctx, id, protocol.TalkLine{At: a.now(), From: protocol.TalkNote, Text: text}); err != nil {
+		a.logger.Error("conversa: aviso não gravado", "conversa", id, "error", err)
+	}
+}
+
+// screenTalkEnded: a sessão da Tela remota pedida na conversa acabou, ou não foi aceita.
+func (a *api) screenTalkEnded(ctx context.Context, i tela.Info) {
+	text := "O pedido para ver a tela acabou sem abrir."
+	switch {
+	case !i.Started.IsZero():
+		text = "O acesso à tela terminou."
+		if err := a.store.TalkAccessed(ctx, i.Talk, i.Started); err != nil {
+			a.logger.Error("conversa: acesso não anotado", "conversa", i.Talk, "error", err)
+		}
+	case i.State == tela.StateRefused:
+		text = "O pedido para ver a tela não foi autorizado."
+	}
+	a.noteTalk(ctx, i.Talk, text)
+}
+
 func (a *api) endTalk(r *http.Request, s panel.Session, t store.Talk, how string) error {
 	closed, err := a.store.CloseTalk(r.Context(), t.ID, s.Username, how, a.now())
 	if err != nil || !closed {
 		return err
 	}
-	t.Outcome, t.ClosedBy = how, s.Username
+	if t.Outcome, t.ClosedBy = how, s.Username; t.AccessAt != nil {
+		t.Outcome = store.TalkToAccess
+	}
 	a.audit(r, s, "conversa.encerrar", t.MachineID, fmt.Sprintf("conversa %d · com %s · %s · %d mensagem(ns) da pessoa", t.ID, dash(talkPerson(t)), talkOutcome(t), t.PersonLines))
 	return nil
 }
@@ -436,8 +490,9 @@ var _ = template.Must(pages.New("conversa").Parse(`{{template "topo" .}}
 <iframe class="papo-quadro" src="/painel/conversas/{{.ID}}/mensagens" title="Mensagens da conversa"></iframe>
 {{if .Open}}{{if .Mine}}<form class="papo-escreve" method="post" action="/painel/conversas/{{.ID}}/dizer"><label class="sr" for="cv-dizer">Mensagem</label><input id="cv-dizer" name="mensagem" maxlength="{{.Max}}" required autocomplete="off" autofocus placeholder="Escreva e aperte Enter"><button type="submit">Enviar</button> <a href="/painel/conversas/{{.ID}}">Atualizar</a></form>
 {{else}}<p class="muted">Só {{.By}} escreve nesta conversa.</p>{{end}}
-<div class="papo-fim"><form method="post" action="/painel/conversas/{{.ID}}/encerrar"><input type="hidden" name="como" value="resolvida"><button type="submit">Resolvido sem acessar</button></form>
+<div class="papo-fim">{{if not .Accessed}}<form method="post" action="/painel/conversas/{{.ID}}/encerrar"><input type="hidden" name="como" value="resolvida"><button type="submit">Resolvido sem acessar</button></form>{{end}}
 <form method="post" action="/painel/conversas/{{.ID}}/encerrar"><button class="sec" type="submit">Terminar a conversa</button></form></div>
+{{template "tela-remota" .Screen}}
 {{else}}<p><a class="btn" href="/painel/maquinas/{{.MachineID}}#conversa">Voltar ao computador</a></p>{{end}}
 {{template "fim"}}`))
 

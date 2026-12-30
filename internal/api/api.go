@@ -483,6 +483,8 @@ type Store interface {
 	MeetTalk(ctx context.Context, id int64, machineID, account, name string, shown, busy bool, now time.Time) (bool, error)
 	CloseTalk(ctx context.Context, id int64, by, outcome string, now time.Time) (bool, error)
 	CloseIdleTalks(ctx context.Context, now time.Time) error
+	TalkAccessed(ctx context.Context, id int64, now time.Time) error
+	CountTalks(ctx context.Context, since time.Time) (store.TalkCounts, error)
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
