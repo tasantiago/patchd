@@ -608,10 +608,8 @@ func (a *api) campaignConfirm(ctx context.Context, p campaignPlan) (campaignConf
 		if err != nil {
 			return v, err
 		}
-		for _, src := range c.Sources {
-			if !slices.ContainsFunc(approvals, func(ap store.PatchApproval) bool { return ap.Item == src }) {
-				v.Warnings = append(v.Warnings, fmt.Sprintf("A fonte %s não tem nenhuma correção aprovada em Patch: hoje, nenhuma máquina receberia essa fonte.", src))
-			}
+		for _, src := range unapprovedSources(c, approvals) {
+			v.Warnings = append(v.Warnings, fmt.Sprintf("A fonte %s não tem nenhuma correção aprovada em Patch: hoje, nenhuma máquina receberia essa fonte.", src))
 		}
 	}
 	if c.Type == jobs.TypeReboot {
@@ -644,13 +642,26 @@ func (a *api) campaignConfirm(ctx context.Context, p campaignPlan) (campaignConf
 		if err != nil {
 			return v, err
 		}
-		for _, kb := range c.Sources {
-			if !slices.ContainsFunc(approvals, func(ap store.PatchApproval) bool { return strings.Contains(ap.FixedIn, "("+kb+")") }) {
-				v.Warnings = append(v.Warnings, fmt.Sprintf("O %s não tem nenhuma CVE aprovada em Patch: hoje, nenhuma máquina o receberia.", kb))
-			}
+		for _, kb := range unapprovedSources(c, approvals) {
+			v.Warnings = append(v.Warnings, fmt.Sprintf("O %s não tem nenhuma CVE aprovada em Patch: hoje, nenhuma máquina o receberia.", kb))
 		}
 	}
 	return v, nil
+}
+
+// unapprovedSources: os pacotes, ou os KBs, da campanha que ninguém aprovou em Patch.
+func unapprovedSources(c campaign.Campaign, approvals []store.PatchApproval) (out []string) {
+	for _, src := range c.Sources {
+		if !slices.ContainsFunc(approvals, func(ap store.PatchApproval) bool {
+			if c.Type == jobs.TypeWinUpdate {
+				return strings.Contains(ap.FixedIn, "("+src+")")
+			}
+			return ap.Item == src
+		}) {
+			out = append(out, src)
+		}
+	}
+	return out
 }
 
 // --- Detalhe da campanha ------------------------------------------------------------

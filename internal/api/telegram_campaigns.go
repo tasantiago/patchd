@@ -182,6 +182,8 @@ func (a *api) tgCampCommand(ctx context.Context, c *telegram.Client, chat int64,
 		}
 		h += "\n" + tgHint("Para abrir uma: /campanhas e o número.")
 	}
+	now := a.now()
+	kb = append(kb, []telegram.Button{{Text: "➕ Nova campanha", Data: "m:" + a.tgStateNow().put(tgAction{Kind: tgCampStart, Label: "Nova campanha", Expires: now.Add(tgListTTL)}, now)}})
 	a.tgSend(ctx, c, chat, h, kb)
 }
 

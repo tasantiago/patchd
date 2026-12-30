@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -59,6 +60,7 @@ type tgAction struct {
 	ID      int64       // o pedido do autoatendimento
 	Note    string      // o motivo da recusa (tgRefuseRequest)
 	Items   [][2]string // o lote fechado (tgPatchBatch, tgTPBatch): item e versão
+	Form    url.Values  `json:",omitempty"` // a campanha conferida (tgCampCreate)
 	Label   string
 	Expires time.Time
 }
@@ -75,7 +77,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson, tgCampPlaces, tgCampFails}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson, tgCampPlaces, tgCampFails, tgCampStart}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
@@ -103,6 +105,7 @@ type tgState struct {
 	tokens    map[string]tgAction
 	waits     map[int64]tgWait // pelo ID do Telegram
 	codes     map[int64]tgCodeTries
+	drafts    map[int64]tgDraft // a campanha que cada um está montando, pelo ID do Telegram
 	// sent: o que saiu e o banco ainda não guardou. held: o mesmo, dos resultados e do "avise quando
 	// ligar", que o banco guarda apagando o pedido.
 	sent, held alerts.Unsaved
@@ -110,7 +113,7 @@ type tgState struct {
 
 func (a *api) tgStateNow() *tgState {
 	a.tgOnce.Do(func() {
-		a.tgs = &tgState{tokens: map[string]tgAction{}, waits: map[int64]tgWait{}, codes: map[int64]tgCodeTries{}, kick: make(chan struct{}, 1)}
+		a.tgs = &tgState{tokens: map[string]tgAction{}, waits: map[int64]tgWait{}, codes: map[int64]tgCodeTries{}, drafts: map[int64]tgDraft{}, kick: make(chan struct{}, 1)}
 	})
 	return a.tgs
 }
@@ -412,7 +415,13 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		w, was := st.waits[from.ID]
 		delete(st.waits, from.ID)
 		st.mu.Unlock()
-		if was = was && !a.now().After(w.Expires); !was {
+		d, drafting := st.dropDraft(from.ID, "")
+		if was = was && !a.now().After(w.Expires); !was && drafting && a.now().Before(d.Expires) {
+			a.tgEdit(ctx, c, d.Chat, d.Msg, "🚫 Campanha descartada: nada foi criado.", nil)
+			a.tgSend(ctx, c, m.Chat.ID, "🚫 Campanha descartada. Nada foi criado.", nil)
+			return
+		}
+		if !was {
 			a.tgSend(ctx, c, m.Chat.ID, telegram.Plain("Nada em andamento."), nil)
 			return
 		}
@@ -504,6 +513,14 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
 		}
+		if foldText(strings.TrimSpace(arg)) == "nova" {
+			if _, refusal, err := a.tgAdminAccount(ctx, from.ID); err != nil || refusal != "" {
+				a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+				return
+			}
+			a.tgDraftStart(ctx, c, from.ID, nil, nil)
+			return
+		}
 		a.tgCampCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/visita" || cmd == "/visitas":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
@@ -563,6 +580,8 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		a.tgSend(ctx, c, m.Chat.ID, text, kb)
 	case !strings.HasPrefix(text, "/") && a.tgNote(ctx, c, m, text):
 		// o motivo da recusa, quando há uma esperando
+	case !strings.HasPrefix(text, "/") && a.tgDraftText(ctx, c, m, text):
+		// o nome, a busca ou a hora da campanha que a pessoa está montando
 	case tgDigits.MatchString(text):
 		a.tgOTP(ctx, c, m, text)
 	default:
@@ -629,6 +648,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	op, tok, _ := strings.Cut(q.Data, ":")
 	st, now := a.tgStateNow(), a.now()
 	act, ok := st.get(tok, now)
+	if op == "w" { // o rascunho de uma campanha
+		act, ok = tgAction{Kind: tgCampStart}, true
+	}
 	if op == "p" { // a ficha de provisionamento, pelo número: o botão do canal não vence
 		act, ok = tgAction{Kind: tgProvShow, A: tok}, true
 	}
@@ -662,6 +684,12 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	case "p":
 		answer("")
 		a.tgProvByID(ctx, c, q.From.ID, act.A)
+	case "w":
+		if !private {
+			answer("Monte a campanha na conversa privada.")
+			return
+		}
+		a.tgDraftTap(ctx, c, l, q.From.ID, tok, answer)
 	case "k", "u":
 		answer("")
 		var msg int64
@@ -708,6 +736,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgCampPlaces, tgCampFails:
 			a.tgCampMenu(ctx, c, q.From.ID, act)
+			return
+		case tgCampStart:
+			a.tgDraftStart(ctx, c, q.From.ID, nil, nil)
 			return
 		case tgPerson:
 			a.tgSendPerson(ctx, c, q.From.ID, act.A)
@@ -841,6 +872,8 @@ func tgNothing(act tgAction) string {
 		return "Nada mudou"
 	case tgRenew:
 		return "Nada foi renovado"
+	case tgCampCreate:
+		return "Nada foi criado"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
 		return "Nada foi pedido"
@@ -970,9 +1003,15 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		again("Este código já foi usado. Espere o próximo (até 30 s) e envie.", telegram.Fmt("%s. /cancelar desiste.", tgNothing(w.Action)))
 		return
 	}
-	result, kb := a.tgExecute(ctx, l, w.Action), telegram.Keyboard(nil)
-	if w.Action.Kind == tgCampOp {
-		kb = telegram.Keyboard{{tgCampOpen("Abrir a campanha", w.Action.ID)}}
+	var result string
+	var kb telegram.Keyboard
+	switch w.Action.Kind {
+	case tgCampCreate:
+		result, kb = a.tgCampCreateRun(ctx, l, id, w.Action)
+	case tgCampOp:
+		result, kb = a.tgExecute(ctx, l, w.Action), telegram.Keyboard{{tgCampOpen("Abrir a campanha", w.Action.ID)}}
+	default:
+		result = a.tgExecute(ctx, l, w.Action)
 	}
 	a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgOutcome(result)), kb)
 }

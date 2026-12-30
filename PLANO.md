@@ -798,7 +798,7 @@ Pedido: *"Possibilidade de criar e gerenciar campanhas pelo bot do telegram"*.
 - [x] TGC1 A conferência e a criação saem da página do painel e servem aos dois, sem mudar o painel
 - [x] TGC2 `/campanhas`: a lista (as pausadas primeiro) e o andamento de cada uma
 - [x] TGC3 Comandar: pausar, retomar, reenviar o que falhou, cancelar, arquivar
-- [ ] TGC4 Criar pelo robô: o que levar, onde, piloto, quando, nome e a conferência
+- [x] TGC4 Criar pelo robô: o que levar, onde, piloto, quando, nome e a conferência
 - [ ] TGC5 As opções (reenvio, fechar programa, ligar pela rede, segurar a entrega automática) e a repetição
 - [ ] TGC6 Executar de novo, e as campanhas que repetem: ver e parar
 - [ ] TGC7 Os avisos: o botão no aviso do canal, e no privado de quem criou quando ela pausa ou termina
