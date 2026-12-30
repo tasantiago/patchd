@@ -293,7 +293,7 @@ func TestRoboDizOQueNaoLeu(t *testing.T) {
 		t.Fatal(err)
 	}
 	total := 0
-	for cmd, quer := range map[string][]string{"/maquina 92fc3b93-0003": {"Outro computador também tem este nome", "fonte trocada", "Isolamento da rede", "Situação: faltando"}, "/resumo": {"com pendências"}} {
+	for cmd, quer := range map[string][]string{"/maquina 92fc3b93-0003": {"Outro computador também tem este nome", "fonte trocada", "Isolamento da rede", "Situação: faltando"}, "/resumo": {"com pendências"}, "/seguranca": nil, "/seguranca 92fc3b93-0003": nil, "/pendencias": nil, "/avisos": nil, "/fichas": nil, "/registros": nil, "/diagnostico 92fc3b93-0003": nil, "/campanhas": nil, "/atendimentos": nil, "/meus": nil, "/quem ana": nil, "/pessoa ana": nil, "/sistemas": nil, "/erro 0x80070005": nil, "/ajuda": nil} {
 		_ = r.diz(t, cmd) // o primeiro contato também grava o menu de comandos
 		inteiro := tgTexto(r.diz(t, cmd))
 		for _, q := range quer {
@@ -309,7 +309,7 @@ func TestRoboDizOQueNaoLeu(t *testing.T) {
 				break
 			}
 			total++
-			if s != inteiro && !strings.Contains(s, "Não deu para") && !strings.Contains(s, "Não consegui") {
+			if s != inteiro && !strings.Contains(s, "Não deu para") && !strings.Contains(s, "Não consegui") && !strings.Contains(s, "Erro ao") {
 				t.Errorf("%s: incompleto e calado quando falha %.90s\n%s", cmd, sql, s)
 			}
 		}
