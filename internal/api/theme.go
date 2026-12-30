@@ -155,7 +155,7 @@ fieldset.escolhas .opcao span{display:flex;flex-direction:column;gap:.15rem;min-
 fieldset.escolhas .opcao input{margin-top:.25rem}fieldset.escolhas .opcao:has(input:checked){border-color:var(--azul);background:#eef5fd}
 form.limpeza .nota-limpeza{max-width:52rem;margin:.2rem 0 1rem}form.limpeza .tabela{margin-bottom:1rem;max-width:52rem}
 /* Leia mais: o começo do texto; aberto, o texto todo. */
-td.detalhe{min-width:13rem;max-width:42rem}
+td.detalhe{min-width:13rem;max-width:42rem}details.acao-rara summary{cursor:pointer}details.acao-rara[open] summary{margin-bottom:.8rem}
 details.leia-mais summary{cursor:pointer;list-style:none}details.leia-mais summary::-webkit-details-marker{display:none}
 details.leia-mais .mais,details.leia-mais .menos{color:var(--azul);font-size:.84rem;white-space:nowrap}
 details.leia-mais .menos,details.leia-mais[open] .curto,details.leia-mais[open] .mais{display:none}details.leia-mais[open] .menos{display:inline}

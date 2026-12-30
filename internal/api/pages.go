@@ -1054,7 +1054,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <form class="busca" method="get" action="/painel/inventario/programas"><input type="hidden" name="so" value="{{.OS}}">{{if .System}}<input type="hidden" name="sistema" value="1">{{end}}
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Programa ou fabricante (chrome, adobe…)" aria-label="buscar programa"><button type="submit">Buscar</button>{{if .Q}} <a href="{{.ClearHref}}">Limpar</a>{{end}}</form>
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Programa</th><th>Fabricante</th><th>Instalações</th><th>Versões</th>{{if ne .OS "linux"}}<th>Remoção</th>{{end}}</tr></thead>
-<tbody>{{range .Rows}}<tr><td><a href="{{.Href}}">{{.Name}}</a>{{if .System}} <span class="muted">(sistema)</span>{{end}}{{if .Store}} <span class="muted">· {{.Store}}</span>{{end}}{{if .Package}}<div class="muted nota"><code>{{.Package}}</code></div>{{end}}</td><td>{{.Publisher}}</td><td class="num">{{.Installs}}</td><td><code>{{.Versions}}</code></td>{{if ne $.OS "linux"}}<td class="muted">{{.Removal}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+<tbody>{{range .Rows}}<tr><td><a href="{{.Href}}">{{.Name}}</a>{{if .System}} <span class="muted">(sistema)</span>{{end}}{{if .Store}} <span class="muted">· {{.Store}}</span>{{end}}{{if .Package}}<div class="muted nota"><code>{{.Package}}</code></div>{{end}}</td><td>{{.Publisher}}</td><td class="num">{{.Installs}}</td><td class="detalhe"><code>{{.Versions}}</code></td>{{if ne $.OS "linux"}}<td class="muted">{{.Removal}}</td>{{end}}</tr>{{end}}</tbody></table></div>
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum programa{{if .Q}} com “{{.Q}}”{{end}} no {{.OSLabel}}.</strong>{{if .Q}} <a href="{{.ClearHref}}">Ver todos</a>{{end}}</p>{{end}}
 </div>
@@ -1816,11 +1816,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{range .Links}}<li>{{.Relation}}: {{if .Retired}}<code>{{.Short}}</code> (aposentada){{else}}<a href="/painel/maquinas/{{.ID}}"><code>{{.Short}}</code></a>{{end}}</li>{{end}}
 </ul></div>{{end}}
 {{if and .Support (not .Missing)}}{{template "desaparecido-marcar" .}}{{end}}
-{{if and .Admin (not .Missing)}}<section><h2>Aposentar</h2>
+{{if and .Admin (not .Missing)}}<details class="card acao-rara" id="aposentar"><summary><b>Aposentar</b> <span class="muted">tirar do parque, sem apagar nada</span></summary>
 <p class="muted">A máquina sai do parque, do compliance e do painel, e a credencial dela deixa de valer. Nada é apagado; dá para restaurar em Aposentadas.</p>
 <form class="acao" method="post" action="/painel/maquinas/{{.D.MachineID}}/aposentar">
 <input name="motivo" required minlength="{{.MinReason}}" maxlength="{{.MaxReason}}" placeholder="Motivo (ex.: registro antigo da VM reinstalada)" aria-label="motivo para aposentar esta máquina">
-<button class="perigo" type="submit">Aposentar</button></form></section>{{end}}
+<button class="perigo" type="submit">Aposentar</button></form></details>{{end}}
 {{end}}
 
 {{if eq .Tab "seguranca"}}{{template "seguranca-aba" .Security}}{{end}}

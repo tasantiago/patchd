@@ -546,11 +546,11 @@ func init() {
 {{if and .Support .Row.Open}}<div class="card"><div class="card-cab"><h2>Encerrar o caso</h2></div><form class="formulario" method="post" action="/painel/desaparecidos/{{.Row.ID}}/encerrar"><div class="campo"><label for="des-fim">O que aconteceu</label><textarea id="des-fim" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: devolvido pela portaria; conferido e entregue a quem usava."></textarea></div><p class="acoes"><button class="perigo" type="submit">Encerrar</button></p></form></div>{{end}}
 {{template "fim"}}`))
 
-	template.Must(pages.New("desaparecido-marcar").Parse(`{{define "desaparecido-marcar"}}<section id="desaparecido"><h2>Perdido ou roubado</h2>
+	template.Must(pages.New("desaparecido-marcar").Parse(`{{define "desaparecido-marcar"}}<details class="card acao-rara" id="desaparecido"><summary><b>Perdido ou roubado</b> <span class="muted">marcar o computador e ser avisado se ele der sinal</span></summary>
 <p class="muted">Marca o computador, diz o que fazer agora e avisa no canal se ele der sinal, de dentro ou de fora da rede. Nada é apagado nem travado.</p>
 <form class="formulario" method="post" action="/painel/maquinas/{{.D.MachineID}}/desaparecido"><div class="campo"><label for="des-tipo">O que houve</label><select id="des-tipo" name="tipo">{{range .MissingKinds}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select></div>
 <div class="campo"><label for="des-nota">Onde, quando e quem avisou</label><textarea id="des-nota" name="nota" rows="2" maxlength="1000" placeholder="Ex.: levado do carro na noite de 21/12; quem usava ligou às 8h. Não escreva senhas."></textarea></div>
-<p class="acoes"><button class="perigo" type="submit">Marcar</button></p></form></section>{{end}}`))
+<p class="acoes"><button class="perigo" type="submit">Marcar</button></p></form></details>{{end}}`))
 }
 
 // --- No robô do Telegram ---------------------------------------------------------------
