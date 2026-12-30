@@ -1090,7 +1090,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /api/v1/compliance", a.sessionAuth(a.fleetCompliance))
 
 	// Ordem: o ID existe antes do log; o log enxerga o 500 produzido pela recuperação.
-	return withRequestID(withAccessLog(logger, a.observe, withRecover(logger, SecurityHeaders(withGzip(mux)))))
+	return withRequestID(withAccessLog(logger, a.observe, withRecover(logger, SecurityHeaders(a.withErrorPages(withGzip(mux))))))
 }
 
 // machineID lê e valida o {id} da URL nas rotas de leitura. Em caso de erro, já respondeu.
