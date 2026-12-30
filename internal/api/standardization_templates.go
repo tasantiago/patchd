@@ -17,7 +17,7 @@ const standardizationTemplates = `
 <fieldset><legend>Quem recebe este padrão?</legend>
 <label class="std-check"><input type="checkbox" name="todos" value="1"{{if .Editor.AllMachines}} checked{{end}}> Padrão básico para todos os computadores</label>
 <p class="muted">Para grupos específicos, deixe o padrão básico desmarcado e escolha computadores, grupos do AD ou ambos. Basta corresponder a um dos destinos.</p>
-<div class="std-duas"><label>Computadores do grupo<select name="maquina" multiple size="7">{{range .Machines}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}} · {{.OS}} · {{.ID}}</option>{{end}}</select><small>Selecione vários com Ctrl ou Shift.</small></label>
+<div class="std-duas"><label>Computadores do grupo{{if .MachineCount}} ({{.MachineCount}}){{end}}<textarea name="computadores" rows="7" spellcheck="false" placeholder="FIN-41200&#10;41201&#10;41202">{{.MachineText}}</textarea><small>Um por linha, pelo nome, patrimônio ou número de série. Dá para colar uma coluna do Excel.</small></label>
 <label>Grupos do AD dos usuários<textarea name="grupos_ad" rows="7" placeholder="CORP\Financeiro&#10;CORP\RH">{{.ADText}}</textarea><small>Um grupo por linha ou separado por vírgula. No Windows, a associação vem do token; em Linux e macOS integrados ao domínio, dos grupos resolvidos pelo sistema. Atualize a sessão após mudanças de grupo. Com domínio informado, ele deve corresponder.</small></label></div>
 </fieldset>
 

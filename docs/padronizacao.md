@@ -17,7 +17,7 @@ Após atualizar, reinicie o serviço. No Linux, o agente precisa ser de 24/12/20
 1. Abra **Padronização** como administrador e clique em **Criar padrão básico**.
 2. Escolha os aplicativos e atalhos comuns. Marque **Padrão básico para todos os computadores**.
 3. Salve, confira os destinos e ative o grupo quando estiver pronto.
-4. Crie **Financeiro**, selecione seus computadores, seus grupos do AD ou ambos e defina os aplicativos e atalhos do setor. Repita para **RH**.
+4. Crie **Financeiro**, escreva ou cole os computadores dele (um por linha, pelo nome, patrimônio ou número de série; serve uma coluna copiada do Excel), os grupos do AD ou ambos, e defina os aplicativos e atalhos do setor. Repita para **RH**. Se algum computador da lista não estiver no parque, a página diz qual, e nada é gravado.
 
 Os destinos específicos usam **OU**: um computador selecionado recebe o grupo; um usuário que pertence a um dos grupos informados também recebe. Todos os padrões aplicáveis se somam. O mesmo aplicativo não é instalado novamente por pertencer a dois grupos. Nenhum programa é desinstalado quando um computador sai do grupo.
 

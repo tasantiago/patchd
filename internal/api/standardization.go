@@ -118,10 +118,6 @@ type standardAppOption struct {
 	ID, Name        string
 	Selected, Ready bool
 }
-type standardMachineOption struct {
-	ID, Name, OS string
-	Selected     bool
-}
 type standardShortcutRow struct {
 	protocol.StandardShortcut
 	Index int
@@ -142,7 +138,8 @@ type standardizationView struct {
 	Editor       store.StandardizationPolicy
 	Policies     []store.StandardizationPolicy
 	Apps         []standardAppOption
-	Machines     []standardMachineOption
+	MachineText  string // os computadores do grupo, um por linha
+	MachineCount int
 	ShortcutRows []standardShortcutRow
 	States       []standardStateView
 	ADText       string
@@ -196,8 +193,13 @@ func (a *api) renderStandardization(w http.ResponseWriter, r *http.Request, stat
 	}
 	names := map[string]string{}
 	for _, m := range machines {
-		names[m.ID] = dash(m.Hostname)
-		v.Machines = append(v.Machines, standardMachineOption{ID: m.ID, Name: dash(m.Hostname), OS: strings.TrimSpace(m.OSName + " " + m.OSVersion), Selected: slices.Contains(v.Editor.Machines, m.ID)})
+		names[m.ID] = m.Hostname
+	}
+	if v.MachineText == "" { // com um erro no formulário, fica o que a pessoa escreveu
+		v.MachineText = machineListText(v.Editor.Machines, names)
+	}
+	if v.MachineText != "" {
+		v.MachineCount = strings.Count(v.MachineText, "\n") + 1
 	}
 	pkgs, err := a.store.ThirdPartyPackages(r.Context())
 	if err != nil {
@@ -313,8 +315,16 @@ func (a *api) saveStandardization(w http.ResponseWriter, r *http.Request, s pane
 		*dest = n
 	}
 	p.ADGroups = standardValues(strings.FieldsFunc(r.PostFormValue("grupos_ad"), func(c rune) bool { return c == ',' || c == '\n' || c == '\r' }))
+	typed, problem := r.PostFormValue("computadores"), ""
 	if p.AllMachines {
-		p.Machines, p.ADGroups = nil, nil
+		p.Machines, p.ADGroups, typed = nil, nil, ""
+	} else {
+		ids, bad, err := a.machineList(r.Context(), typed)
+		if err != nil {
+			a.internalError(w, r, "ler os computadores do grupo", err)
+			return
+		}
+		p.Machines, problem = standardValues(append(p.Machines, ids...)), bad
 	}
 	cols := []string{"atalho_nome", "atalho_tipo", "atalho_destino", "atalho_icone", "atalho_os"}
 	count := len(r.PostForm[cols[0]])
@@ -361,8 +371,12 @@ func (a *api) saveStandardization(w http.ResponseWriter, r *http.Request, s pane
 		params := jobs.ScriptParams{Bundle: b.Name, SHA256: b.SHA256, Size: b.Size, Entry: b.Entry, Runner: bundle.RunnerFor(b.Entry), Args: b.Args, Timeout: b.ExecutionTimeout()}
 		p.Installers = append(p.Installers, store.StandardInstaller{BundleID: id, OS: r.PostForm[icols[1]][i], Software: software, Params: params})
 	}
-	v := standardizationView{pageBase: a.baseFor(r.Context(), s, "Padronização", "padronizacao"), Editor: p}
+	v := standardizationView{pageBase: a.baseFor(r.Context(), s, "Padronização", "padronizacao"), Editor: p, MachineText: strings.TrimSpace(typed)}
 	bad := func(err error) { v.Error = err.Error(); a.renderStandardization(w, r, 400, &v) }
+	if problem != "" {
+		bad(errors.New(problem))
+		return
+	}
 	if err := p.Validate(); err != nil {
 		bad(err)
 		return

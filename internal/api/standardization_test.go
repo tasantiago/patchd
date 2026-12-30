@@ -5,8 +5,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,5 +171,52 @@ func TestStandardizationAgentPlanAndStaleReports(t *testing.T) {
 	}
 	if r := envia(h, "POST", protocol.StandardizationPath, "", raw); r.Code != 401 {
 		t.Fatalf("sem credencial: %d", r.Code)
+	}
+}
+
+// Os computadores do grupo são escritos ou colados, pelo nome, pelo patrimônio, pela série ou pelo ID. O que não se acha volta na tela com o texto, e nada é gravado.
+func TestPadronizacaoComputadoresColados(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	ctx := context.Background()
+	if err := st.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "41202", Building: "PREDIO A", Room: "SALA 1"}}, store.AssetImport{By: "ana.souza"}); err != nil {
+		t.Fatal(err)
+	}
+	put := func(id, host, serial string) {
+		t.Helper()
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "h" + id, OS: protocol.OSInfo{Family: "windows", ID: "windows", Hostname: host}, Hardware: &protocol.Hardware{SerialNumber: serial}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, tok := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateEnrollmentToken(ctx, tok, "t", time.Now().Add(time.Hour), 10); err != nil {
+		t.Fatal(err)
+	}
+	for i, x := range [][2]string{{"FIN-41200", "SERIE-A"}, {"FIN-41201", "SERIE-B"}, {"FIN-41202", "SERIE-C"}, {"GEMEO", "SERIE-D"}, {"gemeo", "SERIE-E"}} {
+		id := fmt.Sprintf("maq-colada-%d", i)
+		if _, err := st.Enroll(ctx, tok, identity.NewMachine{ID: id, CredentialHash: []byte(id), Evidence: protocol.IdentityEvidence{InstallID: id}}); err != nil {
+			t.Fatal(err)
+		}
+		put(id, x[0], x[1])
+	}
+	form := func(list string) url.Values {
+		return url.Values{"nome": {"Financeiro"}, "computadores": {list}, "atalho_nome": {"Portal"}, "atalho_tipo": {"site"}, "atalho_destino": {"https://financeiro.example"}, "atalho_icone": {"site"}, "atalho_os": {""}}
+	}
+	w := pagina(h, "POST", "/painel/padronizacao", sessaoAdmin, form("fin-41200\nNAO-EXISTE\ngemeo"))
+	for _, want := range []string{"Não estão no parque: NAO-EXISTE.", "Há mais de um computador com: gemeo.", "fin-41200\nNAO-EXISTE\ngemeo</textarea>"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("a recusa não traz %q", want)
+		}
+	}
+	if l, _ := st.StandardizationPolicies(ctx); w.Code != 400 || len(l) != 0 {
+		t.Fatalf("gravou com a lista errada: %d %v", w.Code, l)
+	}
+	w = pagina(h, "POST", "/painel/padronizacao", sessaoAdmin, form("fin-41200\r\n serie-b ;41202, maq-colada-4\r\n\r\nFIN-41200"))
+	l, err := st.StandardizationPolicies(ctx)
+	if err != nil || w.Code != 303 || len(l) != 1 || !slices.Equal(l[0].Machines, []string{"maq-colada-0", "maq-colada-1", "maq-colada-2", "maq-colada-4"}) {
+		t.Fatalf("nome, série, patrimônio e ID: %d %+v %v", w.Code, l, err)
+	}
+	b := pagina(h, "GET", fmt.Sprintf("/painel/padronizacao?grupo=%d", l[0].ID), sessaoAdmin, nil).Body.String()
+	if !strings.Contains(b, "Computadores do grupo (4)") || !strings.Contains(b, "FIN-41200\nFIN-41201\nFIN-41202\nmaq-colada-4</textarea>") {
+		t.Error("o grupo não volta com os nomes, e com o ID no nome repetido")
 	}
 }
