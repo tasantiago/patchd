@@ -158,7 +158,7 @@ func TestConversaPeloPainel(t *testing.T) {
 	if b := pagina(h, "GET", conversa+"/mensagens", sessaoN1, nil).Body.String(); !strings.Contains(b, "Chamando a atenção de Ana Souza") {
 		t.Errorf("depois de chamar: %s", b)
 	}
-	if l := destino(pede(sessaoN1, conversa+"/chamar", nil)); l != conversa+"?espere=1" || !strings.Contains(pagina(h, "GET", l, sessaoN1, nil).Body.String(), "Espere 15 segundos") {
+	if l := destino(pede(sessaoN1, conversa+"/chamar", nil)); l != conversa+"?espere=1" || strings.Count(pagina(h, "GET", l, sessaoN1, nil).Body.String(), "Espere 15 segundos") != 1 {
 		t.Errorf("chamar de novo, em seguida: %s", l)
 	}
 	if v, c := conversaNoAgente(t, h, cred, protocol.TalkRequest{ID: id, Account: contaAna, Action: protocol.TalkSeen}); c != 200 || v.Nudges != 1 {

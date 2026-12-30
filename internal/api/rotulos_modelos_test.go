@@ -55,3 +55,30 @@ func TestCamposDosModelosTemRotulo(t *testing.T) {
 	}
 	t.Logf("%d campos conferidos nos modelos", vistos)
 }
+
+// O erro da página já sai no alto dela (o modelo "topo"): a página que o escreve de novo mostra a mesma mensagem duas vezes.
+func TestErroDaPaginaSaiUmaVez(t *testing.T) {
+	modelo := regexp.MustCompile("(?s)pages\\.New\\(\"([^\"]+)\"\\)\\.Parse\\(`(.*?)`")
+	files, _ := filepath.Glob("*.go")
+	vistos := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f) // #nosec G304 -- os arquivos do próprio pacote
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range modelo.FindAllStringSubmatch(string(b), -1) {
+			if !strings.HasPrefix(m[2], `{{template "topo" .}}`) {
+				continue
+			}
+			if vistos++; strings.Contains(m[2], `{{if .Error}}<p class="aviso erro"`) {
+				t.Errorf("%s: a página %q escreve de novo o erro que o topo já mostra", f, m[1])
+			}
+		}
+	}
+	if vistos < 20 {
+		t.Fatalf("poucas páginas achadas (%d): a leitura dos modelos não está funcionando", vistos)
+	}
+}

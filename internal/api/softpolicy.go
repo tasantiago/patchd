@@ -598,7 +598,7 @@ func (a *api) machineForbidden(ctx context.Context, id string) ([]softFindingRow
 var _ = template.Must(pages.New("nao-autorizados").Parse(`{{template "topo" .}}
 <h1>Inventário <span class="muted">› Não autorizados</span></h1>
 {{template "inventario-abas" "nao-autorizados"}}
-{{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}{{if .Notes}}<p class="aviso ok" role="status">{{.Notes}}</p>{{end}}
+{{if .Notes}}<p class="aviso ok" role="status">{{.Notes}}</p>{{end}}
 {{if .Rule}}{{with .Rule}}<p><a href="/painel/inventario/nao-autorizados">← Toda a lista</a></p>
 <div class="card"><div class="card-cab"><h2>{{.Name}}</h2><span class="muted">posto na lista por {{.By}}</span></div>
 <dl class="dados"><dt>Fabricante</dt><dd>{{if .Publisher}}{{.Publisher}}{{else}}qualquer{{end}}</dd><dt>Sistema</dt><dd>{{.OS}}</dd><dt>Motivo</dt><dd>{{if .Reason}}{{.Reason}}{{else}}—{{end}}</dd><dt>Computadores</dt><dd>{{.Machines}} com ele{{if .Allowed}} · {{.Allowed}} com exceção{{end}}</dd></dl>

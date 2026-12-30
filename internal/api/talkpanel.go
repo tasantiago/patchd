@@ -546,7 +546,7 @@ var _ = template.Must(pages.New("conversa-cartao").Parse(`{{with .}}<div class="
 {{else if .People}}{{with index .People 0}}<p class="muted">Na última coleta, com a sessão aberta: <b>{{or .Name .Account}}</b> ({{.Session}}).</p>{{end}}
 {{else}}<p class="muted">Na última coleta, não havia ninguém com a sessão aberta. A conversa aparece para quem estiver na tela.</p>{{end}}
 <div class="campo"><label for="cv-msg">Primeira mensagem</label><textarea id="cv-msg" name="mensagem" rows="2" maxlength="{{.Max}}" required placeholder="Ex.: Bom dia! Sou da TI e recebi o chamado 1234, da impressora. Posso ajudar por aqui?"></textarea></div>
-<div class="acoes"><button type="submit">Abrir a conversa</button> <span class="muted">A página abre na tela da pessoa, com o seu usuário.</span></div></form></details>{{end}}
+<div class="acoes"><button type="submit">Abrir a conversa</button> <span class="muted">A conversa abre na tela da pessoa, com o seu usuário.</span></div></form></details>{{end}}
 {{if .Past}}<details><summary>Conversas dos últimos 30 dias</summary><ul>{{range .Past}}<li><a href="{{.Href}}">{{.When}}</a> · {{.By}} com {{.Person}} <span class="muted">· {{.Outcome}}</span></li>{{end}}</ul></details>{{end}}
 </div>{{end}}`))
 
@@ -554,7 +554,6 @@ var _ = template.Must(pages.New("conversa").Parse(`{{template "topo" .}}
 <p><a href="/painel/maquinas/{{.MachineID}}#conversa">← {{.Name}}</a></p>
 <h1>Conversa <span class="muted">· {{.Name}}</span></h1>
 <p class="muted">Aberta por {{.By}} em {{.When}}. A pessoa vê o usuário de quem escreve e pode encerrar. O texto fica guardado por 30 dias.</p>
-{{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
 <iframe class="papo-quadro" src="/painel/conversas/{{.ID}}/mensagens" title="Mensagens da conversa"></iframe>
 {{if .Open}}{{if .Mine}}<form class="papo-escreve" method="post" action="/painel/conversas/{{.ID}}/dizer"><label class="sr" for="cv-dizer">Mensagem</label><input id="cv-dizer" name="mensagem" maxlength="{{.Max}}" required autocomplete="off" autofocus placeholder="Escreva e aperte Enter"><button type="submit">Enviar</button> <a href="/painel/conversas/{{.ID}}">Atualizar</a></form>
 {{else}}<p class="muted">Só {{.By}} escreve nesta conversa.</p>{{end}}
