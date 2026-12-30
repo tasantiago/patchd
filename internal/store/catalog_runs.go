@@ -5,10 +5,11 @@ import (
 	"time"
 )
 
-// catalogLockKey identifica a trava do catálogo no PostgreSQL ("patchd" + 1). Qualquer
+// catalogLockKey identifica a trava do catálogo no PostgreSQL ("patchd" + 8). Qualquer
 // processo ligado ao mesmo banco (o servidor, um catalog sync manual, uma segunda instância)
-// disputa a mesma trava.
-const catalogLockKey int64 = 0x7061746368640001
+// disputa a mesma trava. Até 30/12/2026 era o número da trava das campanhas (lock.go): a sincronização,
+// que leva minutos, parava as campanhas, e o log dizia que era outro servidor.
+const catalogLockKey int64 = 0x7061_7463_6864_0008
 
 // TryCatalogLock tenta pegar a trava da sincronização do catálogo, sem esperar. A trava é
 // de sessão: fica presa a uma conexão reservada do pool até unlock, e o PostgreSQL a solta
