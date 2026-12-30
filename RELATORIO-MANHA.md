@@ -9,7 +9,7 @@ O relatório anterior, do painel mais rápido, está em [RELATORIO-2026-12-30-de
 - **Defeitos corrigidos na caça:** 10, na seção 4.
 - **Testes:** 3.923 aprovados, nenhum com falha, 24 não executados aqui. 39 funções de teste novas.
 - **Nada foi implantado.** Para usar, falta publicar uma versão. A conversa precisa também do agente novo nos computadores.
-- **Início:** 30/12/2026, 03:26 UTC (23:26 de 29/12 no horário do servidor). **Última atualização:** 06:22 UTC.
+- **Início:** 30/12/2026, 03:26 UTC (23:26 de 29/12 no horário do servidor). **Última atualização:** 06:37 UTC.
 
 ## 2. Campanhas pelo robô
 
@@ -69,8 +69,8 @@ Os não executados pedem Windows, Mac ou instalar o agente de verdade na máquin
 
 - **Compilação, `go vet` (Linux, Windows e Mac), `gofmt` e `staticcheck`:** sem avisos.
 - **No GitHub, com as duas novidades** (`cc6ba460`): Windows, Ubuntu, PostgreSQL, Mac com Intel, Mac com Apple Silicon e as análises de segurança passaram.
-- **No GitHub, com tudo** (`8462e3f1`): Windows, Ubuntu, PostgreSQL, Mac com Intel e as análises de segurança passaram.
-- **Mac com Apple Silicon:** foi ele que mostrou o defeito da recuperação, na versão `7e47bf80`. Com a correção, o GitHub ainda não achou uma máquina livre. No Mac com Intel, a recuperação passou; a coincidência de tempo que causava a falha é rara, e só um teste simulado a reproduz.
+- **No GitHub, com tudo** (`8462e3f1`): Windows, Ubuntu, PostgreSQL, Mac com Intel, Mac com Apple Silicon e as análises de segurança passaram. No Apple Silicon foi na segunda tentativa: na primeira, o GitHub não tinha uma máquina livre e nenhum teste rodou.
+- **O defeito da recuperação no Mac** apareceu no Apple Silicon, na versão `7e47bf80`. A coincidência de tempo que o causa é rara, e só um teste simulado a reproduz.
 - **Desempenho:** com 3.500 computadores, as páginas continuam rápidas. *Programas instalados* levou 2,3 s na primeira abertura (1,7 s na medida anterior, sem mudança no código dela) e 2 ms na segunda.
 - **O que não foi testado:** a conversa num computador da instituição, com o antivírus, o navegador e o ícone de verdade. O Telegram foi simulado: nenhuma mensagem saiu de verdade.
 
