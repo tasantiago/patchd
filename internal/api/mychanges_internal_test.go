@@ -62,7 +62,7 @@ func TestOQueMudouNoComputador(t *testing.T) {
 	faz(jobs.TypeUninstall, "thyago", jobs.StateDone, 3*time.Hour, jobs.UninstallParams{ReplaceEntry: jobs.ReplaceEntry{Name: "Java 8 Update 401", Version: "8.0.401", Key: `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{26A24AE4-039D-4CA4-87B4-2F64180401F0}`, Method: "msi", ProductCode: "{26A24AE4-039D-4CA4-87B4-2F64180401F0}"}})
 	faz(jobs.TypeQuickFix, bia, jobs.StateDone, 4*time.Hour, jobs.QuickFixParams{Fix: jobs.QuickFixPrint})
 	faz(jobs.TypeReboot, "thyago", jobs.StateDone, 5*time.Hour, struct{}{})
-	for _, tipo := range []string{jobs.TypeCommand, jobs.TypeDiagnose, jobs.TypeQuery, jobs.TypeIsolate, jobs.TypeLocalAdmin, jobs.TypeRescan, jobs.TypeMessage} {
+	for _, tipo := range []string{jobs.TypeCommand, jobs.TypeDiagnose, jobs.TypeQuery, jobs.TypeIsolate, jobs.TypeLocalAdmin, jobs.TypeLocalAdminOn, jobs.TypeRescan, jobs.TypeMessage} {
 		faz(tipo, "thyago", jobs.StateDone, time.Hour, struct{}{})
 	}
 	faz(jobs.TypeReboot, "thyago", jobs.StateDone, 31*24*time.Hour, struct{}{})

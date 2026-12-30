@@ -309,7 +309,19 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	}
 	// A senha do administrador local (docs/admin-local.md): no Windows, fora do controlador de domínio e
 	// sem o LAPS da Microsoft, a da conta de fábrica; no Mac, a da conta de suporte que a TI escolheu.
-	if run := newLocalAdmin(boxPriv); run != nil {
+	// A conta de fábrica ligada para um atendimento é desligada no prazo mesmo que a troca da senha já não se faça aqui: por isso, o
+	// laço dele não depende do resto.
+	var rotating func(int64) (bool, error)
+	builtin := localadmin.NewSwitch(opts.DataDir, logger.Warn)
+	if builtin != nil {
+		builtin.Changed, rotating = posture.Refresh, builtin.Rotating
+		safego.Loop(ctx, logger, "administrador local ligado", builtin.Run)
+	}
+	if run := newLocalAdmin(boxPriv, rotating); run != nil {
+		if builtin != nil {
+			ag.LocalAdminOn = builtin.TurnOn
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityLocalAdminOn)
+		}
 		ag.LocalAdmin = func(ctx context.Context, id int64, p jobs.LocalAdminParams) (string, error) {
 			detail, err := run(ctx, id, p)
 			if err == nil && mac != nil {

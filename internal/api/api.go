@@ -252,6 +252,7 @@ type Store interface {
 	LocalAdminPasswords(ctx context.Context, machineID string) ([]store.LocalAdminPassword, error)
 	LocalAdminLatest(ctx context.Context) ([]store.LocalAdminPassword, error)
 	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at, rotate time.Time) error
+	AttachLocalAdminOn(ctx context.Context, id, jobID int64) error
 	LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error)
 	MacSupportPassword(ctx context.Context, account string) (store.MacSupportPassword, bool, error)
 	SetMacSupportPassword(ctx context.Context, m store.MacSupportPassword) error
@@ -952,6 +953,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/tela/{sessao}/texto", a.sameOrigin(a.adminAction(a.screenTextAction)))
 	mux.Handle("POST /painel/tela/{sessao}/rolar", a.sameOrigin(a.adminAction(a.screenScrollAction)))
 	mux.Handle("GET /painel/tela/{sessao}/senha", a.adminAction(a.screenAdminPage)) // docs/tela-remota.md
+	mux.Handle("GET /painel/tela/{sessao}/senha/conta", a.adminAction(a.screenAdminOnPage))
 	mux.Handle("POST /painel/tela/{sessao}/senha/exibir", a.sameOrigin(a.adminAction(a.screenAdminShowAction)))
 	mux.Handle("POST /painel/tela/{sessao}/senha/digitar", a.sameOrigin(a.adminAction(a.screenAdminTypeAction)))
 	mux.Handle("POST /painel/tela/{sessao}/senha/trocar", a.sameOrigin(a.adminAction(a.screenAdminRotateAction)))

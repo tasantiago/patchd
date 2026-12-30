@@ -281,6 +281,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"maquina.anotacao", "Anotação da máquina"},
 	{"admin_local.trocar", "Senha do administrador local: troca pedida"},
 	{"admin_local.revelar", "Senha do administrador local revelada"},
+	{"admin_local.ligar", "Conta do administrador local: ligar para o atendimento"},
 	{"admin_local.senha_de_hoje", "Conta de suporte dos Macs: senha de hoje guardada"},
 	{"admin_local.senha_de_hoje.apagar", "Conta de suporte dos Macs: senha de hoje apagada"},
 	{"admin_local.assumir_lote", "Conta de suporte: assumida em lote"},

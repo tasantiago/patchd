@@ -273,7 +273,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (32)
+## Admin (leitura) (33)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -307,6 +307,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/provisionamento/iso/ajustes` |
 | GET | `/painel/provisionamento/iso/arquivos.zip` |
 | GET | `/painel/scripts` |
+| GET | `/painel/tela/{sessao}/senha/conta` |
 | GET | `/painel/tela/{sessao}/senha` |
 | GET | `/painel/tela/{sessao}/video` |
 | GET | `/painel/tela/{sessao}` |

@@ -45,8 +45,10 @@ type acceptedJobs struct {
 	isolations []acceptedIsolate // isolar da rede, ou voltar (docs/isolar.md)
 	// a senha do administrador de fábrica (docs/admin-local.md)
 	localAdmins []acceptedLocalAdmin
-	tempAdmins  []acceptedTempAdmin
-	fileVaults  []acceptedFileVault // docs/filevault.md
+	// ligar a conta de fábrica durante um atendimento
+	localAdminsOn []acceptedLocalAdminOn
+	tempAdmins    []acceptedTempAdmin
+	fileVaults    []acceptedFileVault // docs/filevault.md
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -90,6 +92,11 @@ type acceptedFileVault struct {
 type acceptedLocalAdmin struct {
 	id int64
 	p  jobs.LocalAdminParams
+}
+
+type acceptedLocalAdminOn struct {
+	id int64
+	p  jobs.LocalAdminOnParams
 }
 
 type acceptedIsolate struct {
@@ -427,6 +434,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: senha do administrador local", "job_id", j.ID, "guarda", p.Guard)
 			acc.localAdmins = append(acc.localAdmins, acceptedLocalAdmin{id: j.ID, p: p})
+		case jobs.TypeLocalAdminOn:
+			p, _ := jobs.ParseLocalAdminOnParams(j.Params) // o Verify já conferiu
+			if a.LocalAdminOn == nil {
+				why := "este computador não liga a conta do administrador local"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: ligar a conta do administrador local", "job_id", j.ID, "guarda", p.Guard, "segundos", p.Seconds)
+			acc.localAdminsOn = append(acc.localAdminsOn, acceptedLocalAdminOn{id: j.ID, p: p})
 		case jobs.TypeTempAdmin:
 			p, _ := jobs.ParseTempAdminParams(j.Params) // o Verify já conferiu
 			if a.TempAdmin == nil {
@@ -1143,6 +1160,24 @@ func (a *Agent) runLocalAdmin(ctx context.Context, list []acceptedLocalAdmin) []
 			status, detail = protocol.JobResultFailed, err.Error()
 		}
 		a.Logger.Info("senha do administrador local", "job_id", j.id, "guarda", j.p.Guard, "status", status, "detail", detail)
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out
+}
+
+// runLocalAdminOn liga a conta de fábrica durante um atendimento.
+func (a *Agent) runLocalAdminOn(ctx context.Context, list []acceptedLocalAdminOn) []PendingJobResult {
+	var out []PendingJobResult
+	for _, j := range list {
+		detail, err := a.LocalAdminOn(ctx, j.id, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+		case err != nil:
+			status, detail = protocol.JobResultFailed, err.Error()
+		}
+		a.Logger.Warn("conta do administrador local", "job_id", j.id, "guarda", j.p.Guard, "status", status, "detail", detail)
 		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
 	}
 	return out

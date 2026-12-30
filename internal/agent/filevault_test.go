@@ -56,6 +56,13 @@ func TestJobsDaSegurancaDoComputador(t *testing.T) {
 			func(a *Agent, acc acceptedJobs) []PendingJobResult {
 				return a.runLocalAdmin(t.Context(), acc.localAdmins)
 			}},
+		jobs.TypeLocalAdminOn: {jobs.LocalAdminOnParams{Guard: 1, Seconds: 300},
+			func(a *Agent) {
+				a.LocalAdminOn = func(ctx context.Context, id int64, _ jobs.LocalAdminOnParams) (string, error) { return fim(ctx, id) }
+			},
+			func(a *Agent, acc acceptedJobs) []PendingJobResult {
+				return a.runLocalAdminOn(t.Context(), acc.localAdminsOn)
+			}},
 		jobs.TypeTempAdmin: {jobs.TempAdminParams{Account: "ana.souza", Minutes: 15},
 			func(a *Agent) {
 				a.TempAdmin = func(ctx context.Context, id int64, _ jobs.TempAdminParams) (string, error) { return fim(ctx, id) }

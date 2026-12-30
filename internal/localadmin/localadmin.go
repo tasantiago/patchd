@@ -4,6 +4,7 @@ package localadmin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/tasantiago/patchd/internal/adminpw"
@@ -25,6 +26,8 @@ type Runner struct {
 	Refusal func() string
 	// Set põe a senha na conta de fábrica do Windows (RID 500). off: a conta está desligada, e continua assim.
 	Set func(pw string) (account string, off bool, err error)
+	// Rotating, no Windows: a senha da guarda guard vai ser posta; a conta ligada para um atendimento é desligada antes. nil: ninguém a liga.
+	Rotating func(guard int64) (was bool, err error)
 	// SetSupport, no Mac e no Linux: põe a senha na conta de suporte, e a cria se não existir. old: as que podem estar valendo, só no Mac.
 	SetSupport func(ctx context.Context, account, pw string, old []string) (detail string, err error)
 }
@@ -69,12 +72,21 @@ func (r Runner) Run(ctx context.Context, _ int64, p jobs.LocalAdminParams) (stri
 		}
 		return r.SetSupport(ctx, p.Account, string(pw), old)
 	}
-	account, off, err := r.Set(string(pw))
+	was, offErr := false, error(nil)
+	if r.Rotating != nil {
+		was, offErr = r.Rotating(p.Guard)
+	}
+	account, off, err := r.Set(string(pw)) // trocar vale mesmo que ela não tenha desligado
 	if err != nil {
-		return "", err
+		return "", errors.Join(err, offErr)
 	}
 	detail := "senha de " + account + " trocada"
-	if off {
+	switch {
+	case offErr != nil:
+		detail += fmt.Sprintf(" (a conta ligada para o atendimento ainda não desligou; o agente tenta de novo: %s)", offErr)
+	case was:
+		detail += " (a conta ligada para o atendimento foi desligada)"
+	case off:
 		detail += " (a conta está desligada, e continua assim)"
 	}
 	return detail, nil

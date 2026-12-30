@@ -15,6 +15,7 @@ type contratoAdminLocal interface {
 	LocalAdminPasswords(ctx context.Context, machineID string) ([]LocalAdminPassword, error)
 	LocalAdminLatest(ctx context.Context) ([]LocalAdminPassword, error)
 	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at, rotate time.Time) error
+	AttachLocalAdminOn(ctx context.Context, id, jobID int64) error
 	LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error)
 	MergeMachines(ctx context.Context, source, target, reason string, e AuditEvent) error
 	RetireMachine(ctx context.Context, id, reason, by string) (bool, error)
@@ -90,6 +91,12 @@ func testarAdminLocal(t *testing.T, st contratoAdminLocal, registra func(id stri
 	}
 	if err := st.MarkLocalAdminRevealed(ctx, b, "bia", agora, agora.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
+	}
+	if err := st.AttachLocalAdminOn(ctx, b, 77); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := st.LocalAdminPasswords(ctx, "note-a"); err != nil || l[0].OnJobID != 77 || l[1].OnJobID != 0 {
+		t.Errorf("o job que ligou a conta: %+v %v", l, err)
 	}
 	naHora := func(quando, visto time.Time, quer ...string) {
 		t.Helper()

@@ -83,6 +83,8 @@ const (
 	localAdminAfterReveal = 8 * time.Hour
 	// localAdminAfterScreen: a que alguém viu, ou mandou digitar, na Tela remota.
 	localAdminAfterScreen = 5 * time.Minute
+	// localAdminOnLeast: com menos que isto até a troca, não vale a pena ligar a conta.
+	localAdminOnLeast = 15 * time.Second
 	// localAdminRetry: depois de uma falha, a troca automática espera.
 	localAdminRetry = 24 * time.Hour
 	localAdminEvery = 10 * time.Minute
@@ -208,7 +210,74 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string, chosen
 		_, _ = a.store.CancelJob(context.WithoutCancel(ctx), rec.ID, by)
 		return fail("o job não foi ligado à guarda", err)
 	}
+	a.dropLocalAdminOn(ctx, id, by)
 	return rec.ID, "", nil
+}
+
+// turnOnLocalAdmin manda ligar a conta de fábrica do Windows enquanto a senha l, que acabou de ser vista na Tela remota, vale. Quem sabe se
+// ela está desligada é o computador; é ele também que a desliga na troca da senha, ou no fim do prazo se o servidor sumir. problem: por
+// que o pedido não saiu.
+func (a *api) turnOnLocalAdmin(r *http.Request, s panel.Session, l store.LocalAdminPassword, reason string) (problem string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
+	defer cancel()
+	const failed = "a senha vale, mas o pedido de ligar a conta não saiu: tente exibir de novo"
+	fail := func(what string, err error) string {
+		a.logger.Error("administrador local: "+what, "machine_id", l.MachineID, "guarda", l.ID, "error", err, "request_id", RequestID(r.Context()))
+		return failed
+	}
+	now := a.now()
+	left := localAdminAfterScreen
+	if l.RotateAt != nil {
+		left = min(left, l.RotateAt.Sub(now))
+	}
+	if left < localAdminOnLeast { // a troca já vem
+		return ""
+	}
+	if l.OnJobID != 0 {
+		j, found, err := a.store.JobForMachine(ctx, l.MachineID, l.OnJobID)
+		if err != nil {
+			return fail("ler o pedido de ligar a conta", err)
+		}
+		if found && (!jobs.Final(j.State) || j.State == jobs.StateDone) {
+			return "" // já pedido com esta senha
+		}
+	}
+	raw, err := json.Marshal(jobs.LocalAdminOnParams{Guard: l.ID, Seconds: int(left / time.Second)})
+	if err != nil {
+		return fail("montar o pedido de ligar a conta", err)
+	}
+	if err := a.store.RecordAudit(ctx, store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: "admin_local.ligar", Target: l.MachineID,
+		Detail: fmt.Sprintf("se estiver desligada, por até %d minutos; guarda #%d; motivo: %s", int((left+time.Minute-1)/time.Minute), l.ID, reason), Remote: remoteIP(r), RequestID: RequestID(ctx)}); err != nil {
+		return fail("a conta não foi ligada: a auditoria não gravou", err)
+	}
+	rec, err := jobs.Issue(ctx, a.store, a.jobKey, jobs.Request{MachineID: l.MachineID, Type: jobs.TypeLocalAdminOn, TTL: jobs.MinTTL, By: s.Username, Params: raw}, now)
+	if err != nil {
+		return fail("pedir para ligar a conta", err)
+	}
+	if err := a.store.AttachLocalAdminOn(ctx, l.ID, rec.ID); err != nil {
+		_, _ = a.store.CancelJob(context.WithoutCancel(ctx), rec.ID, s.Username)
+		return fail("anotar o pedido de ligar a conta", err)
+	}
+	return ""
+}
+
+// dropLocalAdminOn: a senha vai ser trocada; o pedido de ligar a conta que ainda não saiu não serve mais. Se já saiu, o computador o recusa,
+// porque é da senha de antes.
+func (a *api) dropLocalAdminOn(ctx context.Context, id, by string) {
+	list, err := a.store.LocalAdminPasswords(ctx, id)
+	for _, l := range list {
+		if l.OnJobID == 0 || l.State != store.BIOSActive && l.State != store.BIOSUncertain {
+			continue
+		}
+		j, found, jerr := a.store.JobForMachine(ctx, id, l.OnJobID)
+		if jerr == nil && found && j.State == jobs.StatePending {
+			_, jerr = a.store.CancelJob(ctx, j.ID, by)
+		}
+		err = errors.Join(err, jerr)
+	}
+	if err != nil {
+		a.logger.Warn("administrador local: o pedido de ligar a conta não foi cancelado; o computador o recusa", "machine_id", id, "error", err)
+	}
 }
 
 // needsToday: a conta abre o disco deste Mac, e a senha de hoje está na guarda, à espera de alguém escolher para quais ela vai.
@@ -425,6 +494,7 @@ type keptAdmin struct {
 	why         string                   // por que o patchd não cuida da senha dele
 	account     string                   // a conta de suporte; "" é a de fábrica do Windows
 	waiting     bool                     // há uma troca em andamento
+	turnsOn     bool                     // o computador sabe ligar a conta de fábrica durante um atendimento
 	valid, last store.LocalAdminPassword // a que vale (ou a não confirmada, se nenhuma vale), e a mais nova. ID 0: nenhuma
 }
 
@@ -447,6 +517,7 @@ func (a *api) keptLocalAdmin(ctx context.Context, id string) (k keptAdmin, err e
 			return k, nil
 		}
 	}
+	k.turnsOn = slices.Contains(caps, protocol.CapabilityLocalAdmin) && slices.Contains(caps, protocol.CapabilityLocalAdminOn)
 	if err := a.settleLocalAdmin(ctx, id); err != nil {
 		return k, err
 	}

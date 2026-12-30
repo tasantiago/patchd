@@ -7,6 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/tasantiago/patchd/internal/adminpw"
+	"github.com/tasantiago/patchd/internal/jobs"
 )
 
 // userInfo1 é o USER_INFO_1.
@@ -45,6 +46,33 @@ func TestSenhaNoWindowsDeVerdade(t *testing.T) {
 	}
 	if entra(t, conta, adminpw.Generate()) {
 		t.Error("outra senha entra")
+	}
+	// Ligada para um atendimento, e desligada na troca. O Switch de verdade, na conta do teste.
+	const senhaNaoVence = 0x10000
+	e := func(u userInfo20) bool { return windows.UTF16PtrToString(u.Name) == conta }
+	opcoes := func() uint32 {
+		_, f, err := localAccount(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	antes := opcoes()
+	if r, _, _ := procNetUserSetInfo.Call(0, uintptr(unsafe.Pointer(name)), levelFlags, uintptr(unsafe.Pointer(&struct{ Flags uint32 }{antes | senhaNaoVence})), 0); r != 0 {
+		t.Fatalf("preparar a conta: %d", r)
+	}
+	if err := turnAccount(e, false); err != nil || opcoes()&ufAccountDisable == 0 || entra(t, conta, pw) {
+		t.Fatalf("desligar: %v, opções %#x", err, opcoes())
+	}
+	s := newSwitch(t.TempDir(), func(msg string, a ...any) { t.Log(append([]any{msg}, a...)...) })
+	s.refusal = func() string { return "" }
+	s.account = func() (string, bool, error) { n, f, err := localAccount(e); return n, f&ufAccountDisable != 0, err }
+	s.turn = func(on bool) error { return turnAccount(e, on) }
+	if d, err := s.TurnOn(t.Context(), 1, jobs.LocalAdminOnParams{Guard: 1, Seconds: 300}); err != nil || !entra(t, conta, pw) || opcoes()&senhaNaoVence == 0 {
+		t.Errorf("ligar: %q %v, opções %#x", d, err, opcoes())
+	}
+	if was, err := s.Rotating(2); !was || err != nil || entra(t, conta, pw) || opcoes() != antes|senhaNaoVence|ufAccountDisable {
+		t.Errorf("desligar na troca: %v %v, opções %#x", was, err, opcoes())
 	}
 }
 

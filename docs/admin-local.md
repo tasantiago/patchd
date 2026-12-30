@@ -14,7 +14,8 @@ Na página do computador, aba **Segurança › Senha do administrador local** (s
 - **Revelar:** pede o motivo (o número do chamado). Fica na auditoria e vira aviso de ação sensível. **Oito horas
   depois, a senha é trocada sozinha**: a que alguém viu não vale para sempre.
 - **Na Tela remota:** a senha fica borrada em cima da imagem, e um clique a exibe, sem pedir outro motivo. Ela é trocada
-  **5 minutos depois** ([como usar](tela-remota.md#9-a-senha-do-administrador-na-sessão)).
+  **5 minutos depois** ([como usar](tela-remota.md#9-a-senha-do-administrador-na-sessão)). No Windows, a conta de fábrica que estiver desligada
+  é [ligada só nesse tempo](tela-remota.md#a-conta-desligada-do-windows).
 
 A hora da troca fica no banco: vale também se o servidor reiniciar. Vista duas vezes, vale a hora mais cedo. Computador desligado na
 hora troca quando voltar a falar com o servidor. Se a troca falhar, o patchd tenta de novo em 5 minutos, e depois cada vez mais devagar,
@@ -146,7 +147,8 @@ ligado no computador, ela entra também por ele; o `root`, de fábrica, não.
 ## Como funciona
 
 No Windows, a conta é a de fábrica (RID 500), com o nome que tiver. Se estiver desligada, ganha a senha e **continua
-desligada**. A senha viaja num job assinado, fechada para a chave daquele computador: não aparece no banco, no
+desligada**, menos durante um atendimento pela Tela remota: aí outro job (`admin-local-ligar`) a liga, e o agente a desliga na troca da senha
+ou no fim do prazo. O prazo fica na pasta do agente (`admin-local-ligada.json`), e a desinstalação dele também a desliga. A senha viaja num job assinado, fechada para a chave daquele computador: não aparece no banco, no
 caminho nem em log nenhum. O agente só aceita senhas no formato do sorteio, então o job não serve para pôr uma
 senha escolhida por alguém. No banco (`local_admin_passwords`, migrações 0125 e 0136) fica só o envelope.
 

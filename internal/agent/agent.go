@@ -154,6 +154,8 @@ type Agent struct {
 	// LocalAdmin troca a senha do administrador de fábrica do Windows (internal/localadmin,
 	// docs/admin-local.md). nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
 	LocalAdmin func(ctx context.Context, jobID int64, p jobs.LocalAdminParams) (string, error)
+	// LocalAdminOn liga a conta de fábrica do Windows durante um atendimento (docs/admin-local.md). nil: o agente recusa.
+	LocalAdminOn func(ctx context.Context, jobID int64, p jobs.LocalAdminOnParams) (string, error)
 	// TempAdmin põe alguém no grupo de administradores por um tempo, ou o tira (internal/tempadmin,
 	// docs/admin-temporario.md). nil: o agente recusa.
 	TempAdmin func(ctx context.Context, jobID int64, p jobs.TempAdminParams) (string, error)
@@ -615,10 +617,11 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 
 	// Correções rápidas e diagnóstico do atendimento: como as perguntas, na hora (quem atende
 	// espera na tela). A correção vem antes: o diagnóstico pedido junto já mostra o efeito.
-	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 || len(accepted.localAdmins) > 0 || len(accepted.tempAdmins) > 0 ||
+	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 || len(accepted.localAdmins) > 0 || len(accepted.localAdminsOn) > 0 || len(accepted.tempAdmins) > 0 ||
 		len(accepted.fileVaults) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runMessages(ctx, accepted.messages)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runIsolations(ctx, accepted.isolations)...)
+		state.PendingJobResults = append(state.PendingJobResults, a.runLocalAdminOn(ctx, accepted.localAdminsOn)...) // antes da troca, que desliga
 		state.PendingJobResults = append(state.PendingJobResults, a.runLocalAdmin(ctx, accepted.localAdmins)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runTempAdmins(ctx, accepted.tempAdmins)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runFileVaults(ctx, accepted.fileVaults)...) // depois da senha da conta de suporte

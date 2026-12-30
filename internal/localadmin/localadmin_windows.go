@@ -39,6 +39,7 @@ const (
 	filterNormal     = 0x2
 	maxPreferred     = 0xFFFFFFFF
 	levelPassword    = 1003 // USER_INFO_1003: só a senha
+	levelFlags       = 1008 // USER_INFO_1008: só as opções da conta
 	tooShort         = 2245 // NERR_PasswordTooShort: a política de senha do computador recusou
 )
 
@@ -86,18 +87,27 @@ func str(key, name string) (string, bool) {
 
 // builtin acha a conta de fábrica pelo RID: o nome muda com o idioma, e a instituição pode tê-lo trocado.
 func builtin() (name string, off bool, err error) {
+	name, flags, err := localAccount(func(u userInfo20) bool { return u.UserID == adminRID })
+	if err == nil && name == "" {
+		err = errors.New("este computador não tem a conta de administrador de fábrica")
+	}
+	return name, flags&ufAccountDisable != 0, err
+}
+
+// localAccount: a primeira conta local que is aceita, com as opções dela. name "": nenhuma.
+func localAccount(is func(userInfo20) bool) (name string, flags uint32, err error) {
 	var buf *byte
 	var n, total uint32
 	if err := windows.NetUserEnum(nil, 20, filterNormal, &buf, maxPreferred, &n, &total, nil); err != nil {
-		return "", false, fmt.Errorf("contas locais: %w", err)
+		return "", 0, fmt.Errorf("contas locais: %w", err)
 	}
 	defer func() { _ = windows.NetApiBufferFree(buf) }()
 	for _, u := range unsafe.Slice((*userInfo20)(unsafe.Pointer(buf)), n) {
-		if u.UserID == adminRID {
-			return windows.UTF16PtrToString(u.Name), u.Flags&ufAccountDisable != 0, nil
+		if is(u) {
+			return windows.UTF16PtrToString(u.Name), u.Flags, nil
 		}
 	}
-	return "", false, errors.New("este computador não tem a conta de administrador de fábrica")
+	return "", 0, nil
 }
 
 // Set troca a senha da conta de fábrica, sem precisar da anterior.
@@ -128,4 +138,35 @@ func setPassword(account, pw string) error {
 		return errors.New("a política de senhas deste computador recusou a senha sorteada")
 	}
 	return fmt.Errorf("o Windows recusou a troca (NetUserSetInfo: erro %d)", r)
+}
+
+// NewSwitch cuida da conta de fábrica ligada para um atendimento.
+func NewSwitch(dir string, warn func(string, ...any)) *Switch {
+	s := newSwitch(dir, warn)
+	s.refusal, s.account = Refusal, builtin
+	s.turn = func(on bool) error { return turnAccount(func(u userInfo20) bool { return u.UserID == adminRID }, on) }
+	return s
+}
+
+// turnAccount liga ou desliga a conta que is aceita. As outras opções dela (a senha que não vence, por exemplo) ficam como estão.
+func turnAccount(is func(userInfo20) bool, on bool) error {
+	account, flags, err := localAccount(is)
+	if err != nil {
+		return err
+	}
+	if account == "" {
+		return errors.New("a conta não existe neste computador")
+	}
+	name, err := windows.UTF16PtrFromString(account)
+	if err != nil {
+		return err
+	}
+	info := struct{ Flags uint32 }{flags | ufAccountDisable}
+	if on {
+		info.Flags = flags &^ ufAccountDisable
+	}
+	if r, _, _ := procNetUserSetInfo.Call(0, uintptr(unsafe.Pointer(name)), levelFlags, uintptr(unsafe.Pointer(&info)), 0); r != 0 {
+		return fmt.Errorf("o Windows recusou (NetUserSetInfo: erro %d)", r)
+	}
+	return nil
 }

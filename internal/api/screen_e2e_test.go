@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -105,7 +106,7 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	agora := time.Now().UTC()
 	src.fleet = protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{{MachineID: maq.MachineID, Hostname: "pc-sala-103",
 		OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora}}}
-	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityScreen, protocol.CapabilityLocalAdmin}})
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityScreen, protocol.CapabilityLocalAdmin, protocol.CapabilityLocalAdminOn}})
 	envia(h, "POST", "/api/v1/agent/checkin", maq.Credential, corpo)
 	// A senha do administrador local, já na guarda: o quadro dela aparece na página da sessão.
 	senha := adminpw.Generate()
@@ -113,6 +114,14 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	gid, _, _ := st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: maq.MachineID, Escrow: env0, EscrowKeyID: machinebox.KeyID(guardaPub), CreatedAt: agora, CreatedBy: "thyago"})
 	if ok, err := st.SettleLocalAdmin(ctx, gid, 0, store.BIOSActive, "", agora); !ok || err != nil {
 		t.Fatal(ok, err)
+	}
+
+	// A conta de fábrica vem desligada no Windows: o agente a liga quando a senha é vista.
+	fora := posturaWin(func(p *protocol.Posture) {
+		p.Admins = []protocol.PostureAdmin{{Name: "Administrador", Builtin: true, Disabled: true}}
+	})
+	if err := st.SavePosture(ctx, store.MachinePosture{MachineID: maq.MachineID, Data: *fora}, nil); err != nil {
+		t.Fatal(err)
 	}
 
 	// O admin pede.
@@ -225,6 +234,22 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	// No navegador de verdade (opcional: PATCHD_TELA_NAVEGADOR aponta o script do Playwright).
 	if script := os.Getenv("PATCHD_TELA_NAVEGADOR"); script != "" {
 		antes := len(tela.lista())
+		// O agente que liga a conta: responde pouco depois de o pedido aparecer, para o andamento ser visto.
+		go func() {
+			for ctx.Err() == nil {
+				time.Sleep(100 * time.Millisecond)
+				l, _ := st.Jobs(ctx, maq.MachineID, 10)
+				for _, j := range l {
+					if j.Type != jobs.TypeLocalAdminOn || jobs.Final(j.State) {
+						continue
+					}
+					_, _ = st.DeliverJobs(ctx, maq.MachineID, time.Now().UTC())
+					time.Sleep(2 * time.Second)
+					res, _ := json.Marshal(protocol.JobResult{Status: protocol.JobResultOK, Detail: "conta Administrador ligada", FinishedAt: time.Now()})
+					envia(h, "POST", fmt.Sprintf("/api/v1/agent/jobs/%d/result", j.ID), maq.Credential, res)
+				}
+			}
+		}()
 		out, err := exec.CommandContext(ctx, "node", script, srv.URL+loc, sessaoAdmin, senha).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
 		if err != nil {
 			t.Fatalf("navegador: %v\n%s", err, out)

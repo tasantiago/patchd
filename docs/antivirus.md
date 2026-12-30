@@ -51,6 +51,9 @@ O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso est
 
 - **A janela da conversa** ([conversa.md](conversa.md)) é da própria Central: aparece por cima das outras e acende a borda dos monitores quando a TI chama. Usa só as funções de desenho do Windows, só existe enquanto
   há uma conversa ou um pedido de acesso, e não captura a tela, não escuta o teclado das outras janelas nem cria processo.
+- **A conta de administrador de fábrica do Windows** é ligada por até 5 minutos quando um técnico exibe a senha dela na
+  [Tela remota](tela-remota.md#a-conta-desligada-do-windows), e desligada em seguida. O agente usa a função do próprio Windows (`NetUserSetInfo`), sem abrir `net.exe` nem
+  PowerShell. O Windows registra os eventos 4722 e 4725: compare a hora com `admin_local.ligar` na auditoria do patchd.
 - **O pen drive de instalação** ([provisionamento.md](provisionamento.md)) leva dois `.cmd`, um `.vbs` e o `.msi`, às claras, e, no domínio, o arquivo que o `djoin` gravou. Eles rodam dentro do instalador
   do Windows, onde ainda não há antivírus; o `.vbs` só lê o número de série, os discos e o relógio. Quem pode estranhá-los é o antivírus do computador em que o pen
   drive é feito: se acontecer, extraia o `.zip` direto no pen drive, e avise o projeto do nome da detecção. Para entrar no

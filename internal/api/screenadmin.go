@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/tela"
@@ -35,6 +36,9 @@ type screenAdminView struct {
 	Waiting        bool
 	Account, Login string
 	Off, Unsure    bool
+	TurnsOn        bool // o computador liga a conta ao exibir, se ela estiver desligada
+	OldAgent       bool // o agente ainda não sabe ligá-la
+	OnAsked        bool // já foi pedido com esta senha: o andamento fica num quadro à parte
 	Password       string
 	Typed, Control bool
 	Rotate         string // a hora da troca marcada
@@ -64,6 +68,8 @@ func (a *api) screenAdminView(r *http.Request, info tela.Info) (v screenAdminVie
 	if v.Login = v.Account; l.Account == "" {
 		v.Login = `.\` + v.Account
 	}
+	// Sem a confirmação da troca, a que vale pode ser uma que o patchd não conhece: essa conta não é ligada.
+	v.TurnsOn, v.OldAgent, v.OnAsked = kept.turnsOn && l.State == store.BIOSActive, !kept.turnsOn, l.OnJobID != 0
 	v.Unsure = l.State == store.BIOSUncertain || kept.last.State == store.BIOSUncertain
 	if kept.last.State == store.BIOSFailed {
 		v.Failed = shortError(kept.last.Result, 200)
@@ -83,8 +89,62 @@ func (a *api) screenAdminView(r *http.Request, info tela.Info) (v screenAdminVie
 func (a *api) renderScreenAdmin(w http.ResponseWriter, r *http.Request, v screenAdminView) {
 	a.renderWith(w, r, http.StatusOK, "tela-senha", v, func(h http.Header) {
 		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'", 1)+"; frame-src 'self'")
+	})
+}
+
+type screenAdminOnView struct {
+	ID, Text string
+	Class    string
+	Refresh  int
+}
+
+// screenAdminOnPage: GET /painel/tela/{sessao}/senha/conta. O andamento de ligar a conta, à parte: a senha exibida não se cobre a cada conferida.
+func (a *api) screenAdminOnPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	v := screenAdminOnView{ID: info.ID}
+	if info.State == tela.StateActive {
+		kept, err := a.keptLocalAdmin(r.Context(), info.MachineID)
+		if err != nil {
+			a.internalError(w, r, "ler a senha do administrador local", err)
+			return
+		}
+		if l := kept.valid; kept.why == "" && !kept.waiting && l.OnJobID != 0 && l.RotateAt != nil {
+			j, found, err := a.store.JobForMachine(r.Context(), info.MachineID, l.OnJobID)
+			if err != nil {
+				a.internalError(w, r, "ler o pedido de ligar a conta", err)
+				return
+			}
+			if !found {
+				j.State = jobs.StateExpired
+			}
+			v.Text, v.Class, v.Refresh = screenAdminOnState(j, a.clock(*l.RotateAt), a.now().Before(*l.RotateAt))
+		}
+	}
+	a.renderWith(w, r, http.StatusOK, "tela-senha-conta", v, func(h http.Header) {
+		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
 	})
+}
+
+// screenAdminOnState: o que dizer do pedido de ligar a conta. until: a hora da troca; valid: ela ainda não chegou.
+func screenAdminOnState(j store.JobRow, until string, valid bool) (text, class string, refresh int) {
+	switch {
+	case !valid:
+		return "O prazo acabou: o computador desliga a conta sozinho.", "", 0
+	case j.State == jobs.StateDone && strings.HasPrefix(j.Detail, jobs.LocalAdminWasOn):
+		return "A conta já estava ligada neste computador, e continua assim.", "ok", 0
+	case j.State == jobs.StateDone:
+		return "Conta ligada: a senha já entra. O computador a desliga às " + until + ", junto com a troca.", "ok", 0
+	case !jobs.Final(j.State):
+		return "Ligando a conta no computador… Espere antes de confirmar a senha.", "", screenAdminWait
+	case j.State == jobs.StateFailed || j.State == jobs.StateRejected:
+		return "A conta não ligou: " + shortError(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(j.Detail, "o agente informou falha: "), jobs.ErrRefused.Error()+": "), "."), 160) + ".", "erro", 0
+	}
+	return "O computador não respondeu ao pedido de ligar a conta: exiba de novo.", "erro", 0
 }
 
 func screenAdminBack(id string, q url.Values) string {
@@ -110,28 +170,32 @@ func (a *api) screenAdminPage(w http.ResponseWriter, r *http.Request, s panel.Se
 	a.renderScreenAdmin(w, r, v)
 }
 
-// screenAdminReveal: o que exibir e digitar têm em comum. ok falso: a resposta já foi dada.
-func (a *api) screenAdminReveal(w http.ResponseWriter, r *http.Request, s panel.Session, info tela.Info, how string) (pw string, ok bool) {
+// screenAdminReveal: o que exibir e digitar têm em comum: registrar, marcar a troca e ligar a conta. ok falso: a resposta já foi dada. problem:
+// por que a conta não foi mandada ligar.
+func (a *api) screenAdminReveal(w http.ResponseWriter, r *http.Request, s panel.Session, info tela.Info, how string) (pw, problem string, ok bool) {
 	v, kept, err := a.screenAdminView(r, info)
 	if err != nil {
 		a.internalError(w, r, "ler a senha do administrador local", err)
-		return "", false
+		return "", "", false
 	}
 	if v.Over || v.Why != "" || v.None || v.Waiting { // o quadro diz por quê
 		http.Redirect(w, r, screenAdminBack(info.ID, nil), http.StatusSeeOther)
-		return "", false
+		return "", "", false
 	}
 	reason := fmt.Sprintf("%s (%s na Tela remota, job %d; troca em %d minutos)", info.Reason, how, info.JobID, v.Minutes)
 	pw, refusal, err := a.revealLocalAdmin(r, s, kept.valid, reason, localAdminAfterScreen)
 	if err != nil {
 		a.internalError(w, r, "revelar a senha do administrador local", err)
-		return "", false
+		return "", "", false
 	}
 	if refusal != "" {
 		http.Redirect(w, r, screenAdminBack(info.ID, url.Values{"erro": {refusal}}), http.StatusSeeOther)
-		return "", false
+		return "", "", false
 	}
-	return pw, true
+	if v.TurnsOn {
+		problem = a.turnOnLocalAdmin(r, s, kept.valid, fmt.Sprintf("%s (Tela remota, job %d)", info.Reason, info.JobID))
+	}
+	return pw, problem, true
 }
 
 // screenAdminShowAction: POST /painel/tela/{sessao}/senha/exibir. A resposta traz a senha; sozinha, ela volta a ficar coberta.
@@ -140,7 +204,7 @@ func (a *api) screenAdminShowAction(w http.ResponseWriter, r *http.Request, s pa
 	if !ok {
 		return
 	}
-	pw, ok := a.screenAdminReveal(w, r, s, info, "exibida")
+	pw, problem, ok := a.screenAdminReveal(w, r, s, info, "exibida")
 	if !ok {
 		return
 	}
@@ -149,7 +213,7 @@ func (a *api) screenAdminShowAction(w http.ResponseWriter, r *http.Request, s pa
 		a.internalError(w, r, "ler a senha do administrador local", err)
 		return
 	}
-	v.Password = pw
+	v.Password, v.Error = pw, problem
 	if hide := int(screenAdminShown / time.Second); v.Refresh == 0 || v.Refresh > hide {
 		v.Refresh = hide
 	}
@@ -167,11 +231,14 @@ func (a *api) screenAdminTypeAction(w http.ResponseWriter, r *http.Request, s pa
 		http.Error(w, "a sessão é só para ver", http.StatusForbidden)
 		return
 	}
-	pw, ok := a.screenAdminReveal(w, r, s, info, "digitada")
+	pw, problem, ok := a.screenAdminReveal(w, r, s, info, "digitada")
 	if !ok {
 		return
 	}
 	q := url.Values{"digitada": {"1"}}
+	if problem != "" {
+		q.Set("erro", problem)
+	}
 	switch err := a.screen.Text(info.ID, s.Username, pw); {
 	case errors.Is(err, tela.ErrQueueFull):
 		q = url.Values{"erro": {"a senha não foi digitada: a máquina está atrasada. Espere um pouco e tente de novo"}}
@@ -220,12 +287,21 @@ var _ = template.Must(pages.New("tela-senha").Parse(`<!doctype html>
 {{if .Error}}<p class="tela-senha-erro" role="alert">{{.Error}}.</p>{{end}}
 {{if .Waiting}}{{else if .None}}<p>{{if .Failed}}A última tentativa falhou: {{.Failed}}. {{end}}Ainda não há senha guardada. Ao criar, a senha de hoje desta conta deixa de valer: confira antes se algum serviço a usa.</p>
 {{else}}{{if .Typed}}<p class="tela-senha-ok" role="status"><b>Digitada onde está o cursor.</b> Se nada apareceu, clique no campo da senha, na imagem, e repita.</p>{{end}}
-{{if .Off}}<p class="tela-senha-erro">Esta conta está desligada no computador: a senha não entra enquanto ela não for ligada.</p>{{end}}
+{{if .OnAsked}}<iframe class="tela-senha-estado" src="/painel/tela/{{.ID}}/senha/conta" title="A conta está ligada no computador?"></iframe>
+{{else if and .Off .TurnsOn}}<p>Esta conta está desligada no computador: ao exibir ou digitar, o patchd a liga, e a desliga na troca da senha.</p>
+{{else if .Off}}<p class="tela-senha-erro">Esta conta está desligada no computador: a senha não entra enquanto ela não for ligada.{{if .OldAgent}} Atualize o agente para o patchd ligá-la.{{else if .Unsure}} Troque-a, e o patchd liga a conta.{{end}}</p>{{end}}
 {{if .Unsure}}<p class="tela-senha-erro">A última troca não foi confirmada pelo computador: se esta senha não entrar, troque-a{{if not .Rotate}} na aba Segurança do computador{{end}}.</p>{{end}}
 <p>{{if .Overdue}}A senha já foi vista e será trocada assim que o computador responder.{{else if .Rotate}}Registrado na auditoria. Esta senha será trocada às <b>{{.Rotate}}</b>.{{else}}Ao exibir ou digitar, fica registrado quem pediu, e a senha é trocada sozinha {{.Minutes}} minutos depois.{{end}}{{if .Password}} Os hífens fazem parte dela.{{end}}</p>{{end}}{{end}}</body></html>`))
 
+var _ = template.Must(pages.New("tela-senha-conta").Parse(`<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>A conta no computador</title>
+{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}` + styleLink + `</head>
+<body class="tela-senha-conta-corpo {{.Class}}"><span role="status">{{.Text}}</span></body></html>`))
+
 const screenAdminCSS = `
-.tela-senha{display:block;width:100%;height:8rem;margin:.6rem 0;border:1px solid var(--borda);border-radius:var(--raio);background:#fff}
+.tela-senha-estado{display:block;width:100%;height:1.3rem;margin:.45rem 0 0;border:0}
+.tela-senha-conta-corpo{margin:0;background:#fff;color:#4f5a6b;font-size:.85rem;line-height:1.3rem}.tela-senha-conta-corpo.ok{color:#1f6b47;font-weight:600}.tela-senha-conta-corpo.erro{color:#ae283d}
+.tela-senha{display:block;width:100%;height:9.5rem;margin:.6rem 0;border:1px solid var(--borda);border-radius:var(--raio);background:#fff}
 .tela-senha-corpo{margin:0;padding:.6rem .9rem;background:#fff;color:var(--texto);font-size:.9rem}.tela-senha-corpo p{margin:.45rem 0 0;color:#4f5a6b;font-size:.85rem}
 .tela-senha-corpo p.tela-senha-erro{color:#ae283d}.tela-senha-corpo p.tela-senha-ok{color:#1f6b47}
 .tela-senha-linha{display:flex;gap:.6rem 1rem;align-items:center;flex-wrap:wrap}.tela-senha-linha form{margin:0}
@@ -234,5 +310,5 @@ const screenAdminCSS = `
 .tela-senha-corpo button.tela-senha-coberta{position:relative;padding:.45rem .8rem;border:1px dashed #9aa7ba;border-radius:8px;background:#f1f4f9;color:#33415c;font-family:ui-monospace,Consolas,monospace;font-size:1.1rem;letter-spacing:.04em;overflow:hidden}
 .tela-senha-coberta span{filter:blur(6px);user-select:none}
 .tela-senha-coberta b{position:absolute;inset:0;display:grid;place-items:center;font:600 .85rem system-ui,sans-serif;letter-spacing:0;color:#1d2b45}
-@media (max-width:50rem){.tela-senha{height:13rem}}
+@media (max-width:50rem){.tela-senha{height:14.5rem}}
 `

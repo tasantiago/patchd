@@ -9,6 +9,10 @@ import (
 // Windows. Não anuncia o controlador de domínio, nem quem já tem o LAPS da Microsoft cuidando disso.
 const CapabilityLocalAdmin = "admin-local-v1"
 
+// CapabilityLocalAdminOn (docs/admin-local.md): o agente do Windows liga essa conta durante um atendimento, se estiver desligada, e a desliga na
+// troca da senha ou no fim do prazo.
+const CapabilityLocalAdminOn = "admin-local-ligar-v1"
+
 // CapabilityLocalAdminMac (docs/admin-local.md): o agente do macOS cria a conta de suporte que a TI escolheu e troca a senha
 // dela. Os outros recusam o job com a conta.
 const CapabilityLocalAdminMac = "admin-local-macos-v1"

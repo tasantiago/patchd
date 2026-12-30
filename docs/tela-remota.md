@@ -250,9 +250,23 @@ senha, na imagem. Num campo que não esconde o texto, quem está no computador a
 | O quadro diz | O que fazer |
 |---|---|
 | Criar uma senha só deste computador | ainda não há senha guardada. Ao criar, a de hoje daquela conta deixa de valer |
-| A conta está desligada no computador | é comum no Windows, que vem com a conta de fábrica desligada. O patchd troca a senha, mas não liga a conta |
+| A conta está desligada no computador | é o comum no Windows. Ao exibir ou digitar, o patchd a liga ([abaixo](#a-conta-desligada-do-windows)). Se pedir para atualizar o agente, é porque o daquele computador ainda não sabe |
+| Ligando a conta no computador | leva alguns segundos. Espere aparecer *Conta ligada* antes de confirmar a senha |
+| A conta não ligou | o motivo vem junto. O mais provável é uma política de grupo que a mantém desligada. *Exibir* de novo tenta outra vez |
 | A última troca não foi confirmada | pode valer a anterior: se não entrar, troque |
 | Indisponível | controlador de domínio, LAPS da Microsoft, agente antigo, ou Linux sem [conta de suporte](admin-local.md#no-linux) escolhida |
+
+### A conta desligada do Windows
+
+O Windows vem com a conta de administrador de fábrica desligada. Quando você exibe a senha, ou manda digitá-la, o patchd liga a conta naquele
+computador e a **desliga na troca da senha**, 5 minutos depois. *Trocar já* desliga na hora.
+
+- **Quem desliga é o próprio computador.** Ele grava o prazo antes de ligar: desliga mesmo sem rede, com o servidor parado ou depois de reiniciar.
+- **Conta que já estava ligada fica ligada.** O patchd só desliga a que ele ligou.
+- **Fica na auditoria** (`admin_local.ligar`), com quem pediu e o motivo da sessão. O Windows também anota: eventos 4722 (conta habilitada) e 4725
+  (desabilitada). Se o antivírus ou o SIEM de vocês avisa disso, esse aviso é esperado.
+- **O instalador que já abriu continua.** Desligar a conta não fecha o que foi aberto com ela; feche o que não for mais usar antes de sair.
+- Ver a senha na página do computador, fora da Tela remota, não liga a conta.
 
 O quadro só aparece se o servidor tiver a chave de guarda (`PATCHD_BIOS_ESCROW_KEY_FILE`) e com a sessão aceita. Só quem abriu a sessão o
 vê. Coberta, a senha não vai para o navegador: o que se vê borrado é um texto qualquer.

@@ -111,6 +111,7 @@ var kinds = map[string]kind{
 	"bios.copia.baixar":         {6, catIAM, []string{"T1555"}, false},
 	"bios.auto.parar":           {5, catConfig, nil, false},
 	"admin_local.revelar":       {6, catIAM, []string{"T1555"}, false},
+	"admin_local.ligar":         {6, catIAM, []string{"T1098"}, false},
 	"filevault.revelar":         {6, catIAM, []string{"T1555"}, false},
 	"admin_local.senha_de_hoje": {5, catIAM, nil, false},
 

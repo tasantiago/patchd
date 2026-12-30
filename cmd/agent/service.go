@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/bait"
 	"github.com/tasantiago/patchd/internal/buildinfo"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/localadmin"
 	"github.com/tasantiago/patchd/internal/logging"
 	"github.com/tasantiago/patchd/internal/platform"
 )
@@ -71,6 +72,11 @@ func runService(args []string, look config.Lookup, stdout, stderr io.Writer) int
 		}
 		_ = os.Remove(filepath.Join(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), recoveryMark))
 		undoIsolationOnRemoval(look, stdout, stderr) // sem o agente, ninguém soltaria a máquina
+		if s := localadmin.NewSwitch(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), func(string, ...any) {}); s != nil {
+			if err := s.Off(); err != nil { // nem desligaria a conta ligada para um atendimento
+				fmt.Fprintf(stderr, "patchd-agent: aviso: a conta de administrador local ligada para um atendimento não foi desligada: %v\n", err)
+			}
+		}
 		bait.RemoveAll(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), baitHomes)
 		if err := removeCentralLink(); err != nil { // a reinstalação (install) não tira o atalho
 			fmt.Fprintf(stderr, "patchd-agent: aviso: atalho da Central: %v\n", err)

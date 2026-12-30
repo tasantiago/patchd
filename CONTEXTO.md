@@ -63,7 +63,9 @@ Migração 0175. `protocol.TalkView.Nudges` é o "Chamar a atenção" do painel,
 O `scripts.yml` abre a janela num Windows de verdade e guarda as fotos (`janela-da-conversa`): **mudou o desenho, olhe as fotos**.
 
 Fase 34, a senha do administrador na Tela remota (`docs/tela-remota.md`, seção 9): `internal/api/screenadmin.go` (o quadro, uma página dentro da página, para o vídeo não parar) sobre `localadmin.go`: `keptLocalAdmin` (qual senha vale),
-`revealLocalAdmin` (auditoria, marca da troca, e só então a senha) e `localAdminRevealedPass` (troca as reveladas). Migração 0176 (`rotate_at`). Nada mudou no agente nem nos jobs.
+`revealLocalAdmin` (auditoria, marca da troca, e só então a senha) e `localAdminRevealedPass` (troca as reveladas). Migração 0176 (`rotate_at`).
+A conta de fábrica desligada: exibir ou digitar manda o job `admin-local-ligar` (capacidade `admin-local-ligar-v1`, migração 0177, `on_job_id`), e `internal/localadmin/switch.go` a liga e desliga. Só desliga a que ele ligou, e o prazo não depende do servidor.
+O andamento é um quadro dentro do quadro (`tela-senha-conta`), para a senha à mostra não se cobrir a cada conferida.
 
 `TestRoboDizOQueNaoLeu` cobra que o robô diga o que não conseguiu ler: leitura nova no `/maquina` ou no `/resumo` passa pelo `read`.
 

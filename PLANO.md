@@ -834,8 +834,9 @@ Pedido: *"é possível o chat ser igual o do teamviewer como se fosse um pop up 
 
 Pedido: *"quando a pessoa fizer o acesso remoto, aparecer um campo borrado com uma senha de administrador, quando o técnico clicar pra exibir, registra nos logs quem pediu, e a senha rotacional após 5 minutos automaticamente"*.
 
-**O que orienta.** (1) A senha é a que o patchd já guarda por computador: nenhum comando novo no agente. (2) Coberta, ela não vai para o navegador; sem o registro na auditoria, não aparece. (3) A hora da troca fica no banco e vale mesmo com o servidor reiniciado ou a sessão encerrada.
+**O que orienta.** (1) A senha é a que o patchd já guarda por computador. (2) Coberta, ela não vai para o navegador; sem o registro na auditoria, não aparece. (3) A hora da troca fica no banco e vale mesmo com o servidor reiniciado ou a sessão encerrada.
 
 - [x] SEN1 A hora da troca no banco, e a passada que troca as reveladas (de 15 em 15 segundos)
 - [x] SEN2 O quadro na página da sessão: borrada, exibir, digitar na máquina, trocar já
 - [x] SEN3 Testes (auditoria que não grava, outra pessoa, só ver, LAPS, conta desligada, navegador) e documentos
+- [x] SEN4 A conta de fábrica desligada é ligada durante o atendimento e desligada na troca da senha (escolha do mesmo dia). Aqui o agente mudou: job `admin-local-ligar`, com o prazo gravado no computador

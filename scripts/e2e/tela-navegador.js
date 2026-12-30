@@ -8,6 +8,7 @@
 // botão direito, clica em (100,50) na imagem, aperta Enter e digita "olá". A página tem que
 // continuar a mesma depois de cada envio (o servidor responde 204). Por fim, a senha do administrador:
 // coberta, sem estar no HTML; exibida com um clique; coberta de novo; e digitada na máquina.
+// Enquanto a senha está à mostra, a conta é ligada no computador (o teste faz a parte do agente).
 const { chromium } = require('playwright');
 
 (async () => {
@@ -67,6 +68,12 @@ const { chromium } = require('playwright');
     await coberta.click();
     await quadro.locator('.tela-senha-valor').waitFor();
     if (await quadro.locator('.tela-senha-valor').innerText() !== password) throw new Error('a senha exibida não é a guardada');
+    const conta = quadro.frameLocator('iframe.tela-senha-estado');
+    await conta.getByText('Ligando a conta no computador').waitFor();
+    await cabe('ligando a conta');
+    await foto('ligando');
+    await conta.getByText('Conta ligada').waitFor();
+    if (await quadro.locator('.tela-senha-valor').innerText() !== password) throw new Error('a senha sumiu enquanto a conta era ligada');
     await cabe('exibida');
     await foto('exibida');
     if (page.url() !== pageURL || await img.getAttribute('data-mesmo') !== '1' || !video) throw new Error('exibir a senha recarregou a tela da máquina');

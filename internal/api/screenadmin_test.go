@@ -353,3 +353,187 @@ func TestSenhaNaTelaOndeNaoDa(t *testing.T) {
 		t.Error("sem a chave de guarda, o quadro da senha aparece")
 	}
 }
+
+// ligar: os pedidos de ligar a conta, do mais novo para o mais antigo.
+func (s *senhaNaTela) ligar() (out []store.JobRow) {
+	l, err := s.st.Jobs(context.Background(), s.maq.MachineID, 50)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	for _, j := range l {
+		if j.Type == jobs.TypeLocalAdminOn {
+			j, _, _ = s.st.JobForMachine(context.Background(), s.maq.MachineID, j.ID)
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+func (s *senhaNaTela) conta(sessao string) string {
+	return pagina(s.h, "GET", sessao+"/senha/conta", sessaoAdmin, nil).Body.String()
+}
+
+func (s *senhaNaTela) responde(job int64, status, detalhe string) {
+	s.t.Helper()
+	s.contata()
+	mandaResultado(s.t, s.h, s.maq.Credential, job, protocol.JobResult{Status: status, Detail: detalhe, FinishedAt: time.Now()})
+}
+
+// O pedido de 30/12/2026: a conta de fábrica, desligada no Windows, é ligada quando a senha é vista na Tela remota, e só então.
+func TestContaLigadaDuranteOAtendimento(t *testing.T) {
+	s := novaSenhaNaTela(t)
+	s.caps = append(s.caps, protocol.CapabilityLocalAdminOn)
+	s.contata()
+	sessao := s.abre("controlar")
+	s.aceita(sessao)
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	pw := s.troca()
+	p := posturaWin(func(p *protocol.Posture) {
+		p.Admins = []protocol.PostureAdmin{{Name: "Administrador", Builtin: true, Disabled: true}}
+	})
+	if err := s.st.SavePosture(t.Context(), store.MachinePosture{MachineID: s.maq.MachineID, Data: *p}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Abrir o quadro, criar a senha ou revelá-la na página do computador não liga nada.
+	if b := s.quadro(sessao); !strings.Contains(b, "ao exibir ou digitar, o patchd a liga") || strings.Contains(b, "<iframe") {
+		t.Errorf("coberta: %s", b)
+	}
+	if len(s.ligar()) != 0 || strings.Contains(s.conta(sessao), "igad") {
+		t.Fatal("ligou sem ninguém pedir a senha")
+	}
+
+	r := pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil)
+	if b := r.Body.String(); !strings.Contains(b, pw) || !strings.Contains(b, `src="`+sessao+`/senha/conta"`) || !strings.Contains(r.Header().Get("Content-Security-Policy"), "frame-src 'self'") {
+		t.Fatalf("exibir: %s", b)
+	}
+	l := s.ligar()
+	if len(l) != 1 || l[0].CreatedBy != "thyago" {
+		t.Fatalf("pedidos de ligar: %+v", l)
+	}
+	var j jobs.Job
+	_ = json.Unmarshal([]byte(l[0].Payload), &j)
+	if p, err := jobs.ParseLocalAdminOnParams(j.Params); err != nil || p.Guard != s.guardadas()[0].ID || p.Seconds > 300 || p.Seconds < 290 {
+		t.Errorf("parâmetros: %+v %v", p, err)
+	}
+	ev, _ := s.st.AuditEvents(t.Context(), store.AuditFilter{Action: "admin_local.ligar"})
+	if len(ev) != 1 || ev[0].Username != "thyago" || ev[0].Target != s.maq.MachineID || !strings.Contains(ev[0].Detail, "chamado 1234") || strings.Contains(ev[0].Detail, pw) {
+		t.Errorf("auditoria: %+v", ev)
+	}
+	if b := s.conta(sessao); !strings.Contains(b, "Ligando a conta") || !strings.Contains(b, `http-equiv="refresh" content="3"`) {
+		t.Errorf("ligando: %s", b)
+	}
+	// Pedir de novo enquanto ela liga, ou já ligada, não manda outro.
+	pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil)
+	s.responde(l[0].ID, protocol.JobResultOK, "conta Administrador ligada, até a troca da senha ou por 299 segundos")
+	pagina(s.h, "POST", sessao+"/senha/digitar", sessaoAdmin, nil)
+	if n := len(s.ligar()); n != 1 {
+		t.Errorf("%d pedidos", n)
+	}
+	if b := s.conta(sessao); !strings.Contains(b, "Conta ligada") || strings.Contains(b, "refresh") || strings.Contains(b, pw) {
+		t.Errorf("ligada: %s", b)
+	}
+	// Só quem abriu a sessão vê o andamento.
+	if c := pagina(s.h, "GET", sessao+"/senha/conta", sessaoTeste, nil).Code; c != http.StatusForbidden {
+		t.Errorf("outro perfil: %d", c)
+	}
+
+	// Trocada, a senha nova ainda não ligou nada: é preciso exibi-la.
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	s.troca()
+	if b := s.conta(sessao); strings.Contains(b, "igad") || strings.Contains(s.quadro(sessao), "/senha/conta") {
+		t.Errorf("depois da troca: %s", b)
+	}
+	// A que não ligou diz por quê, e exibir de novo tenta outra vez. O pedido que ainda não saiu cai com a troca.
+	pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil)
+	s.responde(s.ligar()[0].ID, protocol.JobResultFailed, "pode haver uma política que a desliga")
+	if b := s.conta(sessao); !strings.Contains(b, "A conta não ligou: pode haver uma política que a desliga.") {
+		t.Errorf("falhou: %s", b)
+	}
+	pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil)
+	if l := s.ligar(); len(l) != 3 || l[0].State != jobs.StatePending {
+		t.Fatalf("de novo: %d", len(l))
+	}
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	if l := s.ligar(); l[0].State != jobs.StateCanceled {
+		t.Errorf("a troca deixou o pedido de ligar: %s", l[0].State)
+	}
+}
+
+func TestContaNaoLigaForaDoAtendimento(t *testing.T) {
+	s := novaSenhaNaTela(t)
+	sessao := s.abre("controlar")
+	s.aceita(sessao)
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	pw := s.troca()
+	// O agente de antes não sabe: a senha aparece do mesmo jeito.
+	if b := pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil).Body.String(); !strings.Contains(b, pw) || len(s.ligar()) != 0 {
+		t.Error("mandou ligar a um agente que não sabe, ou não exibiu")
+	}
+	// A senha vista na página do computador vale 8 horas: não liga a conta.
+	s.caps = append(s.caps, protocol.CapabilityLocalAdminOn)
+	s.contata()
+	pagina(s.h, "POST", "/painel/maquinas/"+s.maq.MachineID+"/admin-local/1/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}})
+	if len(s.ligar()) != 0 {
+		t.Error("revelar na página do computador ligou a conta")
+	}
+	// A primeira troca não confirmada: a senha que vale pode ser uma que ninguém guardou.
+	s = novaSenhaNaTela(t)
+	s.caps = append(s.caps, protocol.CapabilityLocalAdminOn)
+	sessao = s.abre("controlar")
+	s.aceita(sessao)
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	s.contata() // recebeu o job, e não respondeu
+	g := s.guardadas()[0]
+	if ok, err := s.st.SettleLocalAdmin(t.Context(), g.ID, g.JobID, store.BIOSUncertain, "não respondeu", time.Now()); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if b := pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "não foi confirmada") || !strings.Contains(b, "tela-senha-valor") || len(s.ligar()) != 0 {
+		t.Errorf("não confirmada: %d pedidos de ligar", len(s.ligar()))
+	}
+}
+
+// Sem o registro na auditoria a conta não é ligada, e o técnico fica sabendo. A senha já registrada aparece.
+func TestContaNaoLigaSemRegistro(t *testing.T) {
+	falho := &semLigar{}
+	s := novaSenhaNaTela(t)
+	falho.Memory = s.st
+	s.h = api.New(falho, slog.New(slog.DiscardHandler), append([]api.Option{api.WithSettings(parametrosFixos{api.ScreenKey: "1"})}, s.opts...)...)
+	s.caps = append(s.caps, protocol.CapabilityLocalAdminOn)
+	s.contata()
+	sessao := s.abre("controlar")
+	s.aceita(sessao)
+	pagina(s.h, "POST", sessao+"/senha/trocar", sessaoAdmin, nil)
+	pw := s.troca()
+	for nome, f := range map[string]*bool{"auditoria": &falho.trilha, "anotação do pedido": &falho.anota} {
+		*f = true
+		b := pagina(s.h, "POST", sessao+"/senha/exibir", sessaoAdmin, nil).Body.String()
+		if !strings.Contains(b, pw) || !strings.Contains(b, "o pedido de ligar a conta não saiu") {
+			t.Errorf("sem %s: %s", nome, b)
+		}
+		for _, j := range s.ligar() {
+			if j.State != jobs.StateCanceled {
+				t.Errorf("sem %s, o pedido saiu", nome)
+			}
+		}
+		*f = false
+	}
+}
+
+type semLigar struct {
+	*store.Memory
+	trilha, anota bool
+}
+
+func (f *semLigar) RecordAudit(ctx context.Context, e store.AuditEvent) error {
+	if f.trilha && e.Action == "admin_local.ligar" {
+		return errors.New("o banco caiu")
+	}
+	return f.Memory.RecordAudit(ctx, e)
+}
+
+func (f *semLigar) AttachLocalAdminOn(ctx context.Context, id, jobID int64) error {
+	if f.anota {
+		return errors.New("o banco caiu")
+	}
+	return f.Memory.AttachLocalAdminOn(ctx, id, jobID)
+}

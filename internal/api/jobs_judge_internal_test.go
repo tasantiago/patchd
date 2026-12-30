@@ -51,7 +51,7 @@ func TestTodoTipoDeJobTemJulgamento(t *testing.T) {
 	busca := &protocol.PatchScanReport{SchemaVersion: 1, ScannedAt: entregue.Add(time.Minute), Scans: []protocol.ScanResult{{Source: "apt", Missing: []protocol.MissingUpdate{}}}}
 	esperam := []string{jobs.TypeRescan, jobs.TypeUpdate, jobs.TypeReboot, jobs.TypeWinUpdate}
 	feito := []string{jobs.TypeScript, jobs.TypeMessage, jobs.TypeScreen, jobs.TypeNeighbors, jobs.TypeQuickFix, jobs.TypeCleanup, jobs.TypeShutdown, jobs.TypeCommand,
-		jobs.TypeIsolate, jobs.TypeLocalAdmin, jobs.TypeTempAdmin, jobs.TypeMacUpdate, jobs.TypeFileVault}
+		jobs.TypeIsolate, jobs.TypeLocalAdmin, jobs.TypeLocalAdminOn, jobs.TypeTempAdmin, jobs.TypeMacUpdate, jobs.TypeFileVault}
 	for _, tipo := range jobs.Types() {
 		job := jobComParametros(t, tipo, nil, entregue)
 		julga := func(rep *protocol.PatchScanReport) (string, string) {

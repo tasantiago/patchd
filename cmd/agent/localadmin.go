@@ -10,7 +10,7 @@ import (
 
 // newLocalAdmin: o executor do job admin-local (docs/admin-local.md), com a caixa deste computador.
 // nil: o agente não anuncia, e recusa.
-func newLocalAdmin(boxPriv []byte) func(context.Context, int64, jobs.LocalAdminParams) (string, error) {
+func newLocalAdmin(boxPriv []byte, rotating func(guard int64) (bool, error)) func(context.Context, int64, jobs.LocalAdminParams) (string, error) {
 	if !localadmin.Supported || boxPriv == nil || localadmin.Refusal() != "" {
 		return nil
 	}
@@ -24,5 +24,6 @@ func newLocalAdmin(boxPriv []byte) func(context.Context, int64, jobs.LocalAdminP
 		Refusal:    localadmin.Refusal,
 		Set:        localadmin.Set,
 		SetSupport: localadmin.SetSupport,
+		Rotating:   rotating,
 	}.Run
 }

@@ -236,6 +236,10 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 		// A senha do administrador local: o Windows aceitou a troca (a chamada não tem meio-termo).
 		return jobs.StateDone, res.Detail
 	}
+	if job.Type == jobs.TypeLocalAdminOn {
+		// A conta de fábrica ligada: o agente confere no Windows que ela ligou.
+		return jobs.StateDone, res.Detail
+	}
 	if job.Type == jobs.TypeFileVault {
 		// O FileVault: o agente confere no macOS. A chave vem à parte (submitDiskKey).
 		return jobs.StateDone, res.Detail
