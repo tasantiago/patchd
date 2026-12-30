@@ -180,9 +180,10 @@ func (a *api) helpPage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "ajuda", v)
 }
 
-func guideSearch(s string) string {
-	return strings.NewReplacer("á", "a", "à", "a", "ã", "a", "â", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c").Replace(strings.ToLower(s))
-}
+// plainAccents: para as buscas que não olham o acento. Montado uma vez: a dos alertas o usa em cada linha.
+var plainAccents = strings.NewReplacer("á", "a", "à", "a", "ã", "a", "â", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
+
+func guideSearch(s string) string { return plainAccents.Replace(strings.ToLower(s)) }
 
 type settingsNavItem struct {
 	Label, Href string

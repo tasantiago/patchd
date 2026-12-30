@@ -2316,33 +2316,39 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "alertas"}}{{template "topo" .}}
 <h1>Alertas de desempenho</h1>
 <div class="card"><div class="card-cab"><h2>{{if .All}}Todos{{else}}Abertos{{end}}</h2><span class="muted">{{.Open}} abertos · {{.Unacked}} sem reconhecimento</span></div>
-<nav class="abas" aria-label="filtro dos alertas"><a href="/painel/alertas"{{if and (not .All) (eq .Metric "")}} class="ativa" aria-current="page"{{end}}>Abertos</a><a href="/painel/alertas?estado=todos"{{if and .All (eq .Metric "")}} class="ativa" aria-current="page"{{end}}>Todos (90 dias)</a><a href="/painel/alertas?medida=cpu{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "cpu"}} class="ativa" aria-current="page"{{end}}>CPU</a><a href="/painel/alertas?medida=mem{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "mem"}} class="ativa" aria-current="page"{{end}}>Memória</a><a href="/painel/alertas?medida=disk{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "disk"}} class="ativa" aria-current="page"{{end}}>Disco</a></nav>
-{{if .Capped}}<p class="muted">Mostrando os {{.Capped}} mais recentes; há mais. Filtre por medida para ver os outros.</p>{{end}}
-{{if .Batch}}<form id="alertas-lote" class="lote" method="post" action="/painel/alertas/lote">{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}
+<nav class="abas" aria-label="filtro dos alertas">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+<form class="busca" method="get" action="/painel/alertas">{{if .All}}<input type="hidden" name="estado" value="todos">{{end}}{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}<input type="search" name="busca" value="{{.Q}}" maxlength="100" placeholder="Computador, prédio ou sala" aria-label="buscar nos alertas"><button type="submit">Buscar</button>{{if .Q}} <a href="{{.Back}}">Limpar</a>{{end}}</form>
+{{if .Capped}}<p class="muted">Aqui estão os {{.Capped}} mais recentes; há mais. Filtre por medida para ver os outros.</p>{{end}}
+{{if .Batch}}<form id="alertas-lote" class="lote" method="post" action="/painel/alertas/lote">{{template "alertas-volta" .List}}
 <strong>Em lote:</strong>
 <label><input type="radio" name="quais" value="marcados" checked> os marcados na tabela</label>
-<label><input type="radio" name="quais" value="todos"> todos os {{.InFilter}} abertos{{if .Metric}} desta medida{{end}}</label>
+<label><input type="radio" name="quais" value="todos"> todos os {{.InFilter}} abertos{{if .Metric}} desta medida{{end}}{{if .Q}} com “{{.Q}}”{{end}}</label>
 <input name="nota" maxlength="{{.MaxNote}}" placeholder="nota (opcional)" aria-label="nota do lote">
 <button type="submit" name="acao" value="fechar">Fechar</button> <button class="sec" type="submit" name="acao" value="reconhecer">Reconhecer</button> <button class="sec" type="submit" name="acao" value="limpar" title="só os alertas de disco">Limpar temporários</button>
 <span class="muted">Nada muda antes da conferência.</span></form>{{end}}
-{{if .Rows}}{{template "alertas-tabela" .}}{{else if .All}}<p class="vazio"><strong>Nenhum alerta nos últimos 90 dias.</strong> Os alertas nascem das medidas de processador, memória e disco que os agentes mandam.</p>
+{{if .Rows}}{{template "alertas-tabela" .}}
+{{if .Shown}}<nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>{{end}}
+{{else if .Q}}<p class="vazio"><strong>Nenhum alerta com “{{.Q}}”.</strong> A busca olha o nome do computador, o prédio e a sala. <a href="{{.Back}}">Ver todos</a></p>
+{{else if .All}}<p class="vazio"><strong>Nenhum alerta nos últimos 90 dias.</strong> Os alertas nascem das medidas de processador, memória e disco que os agentes mandam.</p>
 {{else}}<p class="vazio"><strong>Nenhum alerta aberto.</strong> Nenhuma máquina passa dos limites agora. <a href="/painel/alertas?estado=todos">Ver os últimos 90 dias</a></p>{{end}}
 <p class="muted">Abre com: {{.Policy}}. Fecha quando a medida fica dentro do limite pelo mesmo tempo. Reconhecer tira do contador do menu, sem fechar. Fechar à mão (em lote) zera a contagem da medida: se o problema continuar, um alerta novo abre depois dos minutos seguidos.</p>
 </div>
 {{template "fim"}}{{end}}
 
+{{define "alertas-volta"}}{{if .All}}<input type="hidden" name="estado" value="todos">{{end}}{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}{{if .Q}}<input type="hidden" name="busca" value="{{.Q}}">{{end}}{{if .Page}}<input type="hidden" name="pagina" value="{{.Page}}">{{end}}{{end}}
+
 {{define "alertas-tabela"}}<div class="tabela"><table>
-<thead><tr>{{if $.Batch}}<th></th>{{end}}<th>Máquina</th><th>Medida</th><th>Aberto em</th><th>Duração</th><th>Pico</th><th>Último</th><th>Estado</th>{{if $.Support}}<th></th>{{end}}</tr></thead>
-<tbody>{{range .Rows}}<tr>{{if $.Batch}}<td>{{if .Open}}<input type="checkbox" name="alerta" value="{{.ID}}" form="alertas-lote" aria-label="marcar o alerta {{.ID}}">{{end}}</td>{{end}}<td><a href="/painel/maquinas/{{.MachineID}}?aba=desempenho">{{if .Name}}{{.Name}}{{else}}<code>{{.Short}}</code>{{end}}</a></td><td>{{.Label}}</td><td>{{.Opened}}</td><td>{{.Duration}}</td><td class="num">{{.Peak}}</td><td class="num">{{.Last}}</td>
+<thead><tr>{{if $.Batch}}<th></th>{{end}}<th>Computador</th><th>Medida</th><th>Duração</th><th>Pico</th><th>Último</th><th>Estado</th>{{if $.Support}}<th></th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}<tr>{{if $.Batch}}<td>{{if .Open}}<input type="checkbox" name="alerta" value="{{.ID}}" form="alertas-lote" aria-label="marcar o alerta {{.ID}}">{{end}}</td>{{end}}<td class="nowrap"><a href="/painel/maquinas/{{.MachineID}}?aba=desempenho">{{if .Name}}{{.Name}}{{else}}<code>{{.Short}}</code>{{end}}</a>{{if .Place}}<div class="muted nota">{{.Place}}</div>{{end}}</td><td class="nowrap">{{.Label}}</td><td class="nowrap">{{.Duration}}<div class="muted nota">desde {{.Opened}}</div></td><td class="num">{{.Peak}}</td><td class="num">{{.Last}}</td>
 <td><span class="nivel-{{.Level}}">{{.State}}</span>{{if .Closed}}<br><span class="muted">{{.Closed}}</span>{{end}}{{if .Ack}}<br><span class="muted">{{.Ack}}</span>{{end}}</td>
-{{if $.Support}}<td>{{if .CanClean}}<form class="inline" method="post" action="/painel/alertas/lote"><input type="hidden" name="acao" value="limpar"><input type="hidden" name="quais" value="marcados"><input type="hidden" name="alerta" value="{{.ID}}"><button class="sec" type="submit">Limpar temporários</button></form> {{end}}{{if .CanAck}}<form class="inline" method="post" action="/painel/alertas/{{.ID}}/reconhecer"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="nota (opcional)" aria-label="nota do reconhecimento do alerta {{.ID}}"> <button class="sec" type="submit">Reconhecer</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
+{{if $.Support}}<td class="alerta-acoes">{{if .CanClean}}<form class="inline" method="post" action="/painel/alertas/lote">{{template "alertas-volta" $.List}}<input type="hidden" name="acao" value="limpar"><input type="hidden" name="quais" value="marcados"><input type="hidden" name="alerta" value="{{.ID}}"><button class="sec" type="submit">Limpar temporários</button></form> {{end}}{{if .CanAck}}<form class="inline" method="post" action="/painel/alertas/{{.ID}}/reconhecer">{{template "alertas-volta" $.List}}<button class="sec" type="submit">Reconhecer</button><details><summary>com nota</summary><input name="nota" maxlength="{{$.MaxNote}}" placeholder="nota (opcional)" aria-label="nota do reconhecimento do alerta {{.ID}}"></details></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
 
 {{define "alertas-lote"}}{{template "topo" .}}
-<p><a href="/painel/alertas{{if .Metric}}?medida={{.Metric}}{{end}}">← Alertas</a></p>
+<p><a href="{{.Back}}">← Alertas</a></p>
 <h1>Conferir: {{.ActionLabel}} {{.N}} alerta(s)</h1>
 {{if .Changed}}<p class="aviso atencao">A lista mudou desde a conferência (um alerta fechou, abriu ou foi reconhecido): confira de novo.</p>{{end}}
 <div class="card"><dl class="dados">
-<dt>Quais</dt><dd>{{if eq .Which "todos"}}todos os abertos{{else}}os marcados{{end}}{{if .MetricL}} de {{.MetricL}}{{end}}{{if eq .Action "reconhecer"}}, ainda sem reconhecimento{{end}}: {{.N}}</dd>
+<dt>Quais</dt><dd>{{if eq .Which "todos"}}todos os abertos{{else}}os marcados{{end}}{{if .MetricL}} de {{.MetricL}}{{end}}{{if .Q}} com “{{.Q}}”{{end}}{{if eq .Action "reconhecer"}}, ainda sem reconhecimento{{end}}: {{.N}}</dd>
 <dt>Nota</dt><dd>{{if .Note}}{{.Note}}{{else}}—{{end}}</dd>
 </dl>
 {{if eq .Action "fechar"}}<p class="aviso atencao">Fechar à mão tira o alerta da lista de abertos e zera a contagem da medida. Se o problema continuar, um alerta novo abre depois dos minutos seguidos: fechar não esconde problema que continua.</p>
@@ -2350,10 +2356,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "alertas-tabela" .}}
 {{if .More}}<p class="muted">e mais {{.More}} alerta(s).</p>{{end}}
 <form class="lote" method="post" action="/painel/alertas/lote">
-<input type="hidden" name="acao" value="{{.Action}}"><input type="hidden" name="quais" value="{{.Which}}">{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}
+<input type="hidden" name="acao" value="{{.Action}}"><input type="hidden" name="quais" value="{{.Which}}">{{template "alertas-volta" .List}}
 <input type="hidden" name="nota" value="{{.Note}}"><input type="hidden" name="lista" value="{{.Digest}}">
 {{range .IDs}}<input type="hidden" name="alerta" value="{{.}}">{{end}}
-<button type="submit" name="confirmar" value="1">{{.ActionLabel}} {{.N}} alerta(s)</button> <a href="/painel/alertas{{if .Metric}}?medida={{.Metric}}{{end}}">Cancelar</a>
+<button type="submit" name="confirmar" value="1">{{.ActionLabel}} {{.N}} alerta(s)</button> <a href="{{.Back}}">Cancelar</a>
 </form></div>
 {{template "fim"}}{{end}}
 
@@ -2435,12 +2441,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "alertas-limpeza"}}{{template "topo" .}}
-<p><a href="/painel/alertas{{if .Metric}}?medida={{.Metric}}{{end}}">← Alertas</a></p>
+<p><a href="{{.Back}}">← Alertas</a></p>
 <h1>Limpar temporários: {{len .Machines}} máquina(s)</h1>
 {{if .Changed}}<p class="aviso atencao">A lista de alertas mudou desde a conferência (um alerta fechou ou abriu): confira de novo.</p>{{end}}
 {{if .NoKey}}<p class="aviso atencao">O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE): a limpeza vai como job assinado.</p>{{end}}
 <form class="card limpeza" method="post" action="/painel/alertas/lote">
-<input type="hidden" name="acao" value="limpar"><input type="hidden" name="quais" value="{{.Which}}">{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}
+<input type="hidden" name="acao" value="limpar"><input type="hidden" name="quais" value="{{.Which}}">{{template "alertas-volta" .List}}
 <input type="hidden" name="lista" value="{{.Digest}}">{{range .IDs}}<input type="hidden" name="alerta" value="{{.}}">{{end}}
 <fieldset class="escolhas"><legend>O que limpar</legend>
 {{range .Items}}{{if not .Optional}}<label class="opcao"><input type="checkbox" name="item" value="{{.Value}}" {{if .Checked}}checked{{end}}><span><b>{{.Label}}</b><small>{{.Hint}}</small></span></label>{{end}}{{end}}
@@ -2451,7 +2457,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <p class="muted nota-limpeza">Sai só arquivo sem mudança há mais de 2 dias, e só das pastas acima: nada de Downloads, Documentos ou Lixeira. Arquivo em uso fica. O agente não segue links: um atalho de pasta plantado num temporário não leva a limpeza para outro lugar.</p>
 <div class="tabela"><table><thead><tr><th>Máquina</th><th>Volumes em alerta</th></tr></thead>
 <tbody>{{range .Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=desempenho">{{.Name}}</a></td><td>{{.Volumes}}</td></tr>{{end}}</tbody></table></div>
-<div class="acoes"><button type="submit" name="confirmar" value="1" {{if .NoKey}}disabled{{end}}>Limpar em {{len .Machines}} máquina(s)</button> <a href="/painel/alertas{{if .Metric}}?medida={{.Metric}}{{end}}">Cancelar</a></div>
+<div class="acoes"><button type="submit" name="confirmar" value="1" {{if .NoKey}}disabled{{end}}>Limpar em {{len .Machines}} máquina(s)</button> <a href="{{.Back}}">Cancelar</a></div>
 </form>
 {{template "fim"}}{{end}}
 

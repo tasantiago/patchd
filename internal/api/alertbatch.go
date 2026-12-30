@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -28,7 +27,9 @@ type alertBatchView struct {
 	pageBase
 	Action, ActionLabel string // fechar | reconhecer
 	Which               string // marcados | todos
-	Metric, MetricL     string
+	Metric, MetricL, Q  string
+	Back                string // de onde a pessoa veio
+	List                alertList
 	IDs                 []int64 // os marcados (no "todos", vazio: o servidor refaz a lista)
 	Rows                []perfAlertRow
 	N, More             int
@@ -40,16 +41,19 @@ type alertBatchView struct {
 }
 
 // alertBatchTargets: os alertas que o lote pega agora. Fechar: os abertos; reconhecer: os
-// abertos ainda sem reconhecimento. Na medida do filtro; no "marcados", só os marcados.
-func (a *api) alertBatchTargets(r *http.Request, action, which, metric string, marked map[int64]bool) ([]store.PerfAlert, error) {
-	list, err := a.store.PerfAlerts(r.Context(), store.PerfAlertFilter{OpenOnly: true, Metric: metric, Limit: maxAlertBatch})
+// abertos ainda sem reconhecimento. Na medida e na busca do filtro; no "marcados", só os marcados.
+func (a *api) alertBatchTargets(r *http.Request, action, which string, l alertList, places map[string]alertPlace, marked map[int64]bool) ([]store.PerfAlert, error) {
+	list, err := a.store.PerfAlerts(r.Context(), store.PerfAlertFilter{OpenOnly: true, Metric: l.Metric, Limit: maxAlertBatch})
 	if err != nil {
 		return nil, err
+	}
+	if which == "todos" {
+		list = searchAlerts(list, places, l.Q)
 	}
 	out := list[:0]
 	for _, al := range list {
 		switch {
-		case al.ClosedAt != nil, metric != "" && al.Metric != metric, action == "reconhecer" && al.AckAt != nil,
+		case al.ClosedAt != nil, l.Metric != "" && al.Metric != l.Metric, action == "reconhecer" && al.AckAt != nil,
 			action == "limpar" && al.Metric != perfeval.MetricDisk,
 			which == "marcados" && !marked[al.ID]:
 			continue
@@ -72,13 +76,8 @@ func alertIDs(list []store.PerfAlert) (ids []int64, keys []string) {
 func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	_ = r.ParseForm()
 	action, which, metric := r.PostFormValue("acao"), r.PostFormValue("quais"), r.PostFormValue("medida")
-	back := url.Values{}
-	switch metric {
-	case "", perfeval.MetricCPU, perfeval.MetricMem, perfeval.MetricDisk:
-		if metric != "" {
-			back.Set("medida", metric)
-		}
-	default:
+	l := parseAlertList(r.PostFormValue) // volta ao mesmo filtro e à mesma página
+	if l.Metric != metric {
 		http.Error(w, "medida inválida", http.StatusBadRequest)
 		return
 	}
@@ -87,8 +86,7 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	redirect := func(k, v string) {
-		back.Set(k, v)
-		http.Redirect(w, r, "/painel/alertas?"+back.Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, l.href(k, v), http.StatusSeeOther)
 	}
 	note := strings.TrimSpace(r.PostFormValue("nota"))
 	if utf8.RuneCountInString(note) > maxAckNote || strings.ContainsFunc(note, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
@@ -107,7 +105,12 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 			}
 		}
 	}
-	list, err := a.alertBatchTargets(r, action, which, metric, marked)
+	places, err := a.alertPlaces(r.Context())
+	if err != nil {
+		a.internalError(w, r, "listar máquinas", err)
+		return
+	}
+	list, err := a.alertBatchTargets(r, action, which, l, places, marked)
 	if err != nil {
 		a.internalError(w, r, "listar alertas", err)
 		return
@@ -117,7 +120,7 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	if action == "limpar" {
-		a.cleanupFromAlerts(w, r, s, list, which, metric, back)
+		a.cleanupFromAlerts(w, r, s, list, which, l, places)
 		return
 	}
 	ids, keys := alertIDs(list)
@@ -125,7 +128,7 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 	confirmed := r.PostFormValue("confirmar") == "1"
 	if !confirmed || r.PostFormValue("lista") != digest {
 		v := alertBatchView{pageBase: a.baseFor(r.Context(), s, "Conferir os alertas", "alertas"), Action: action, Which: which,
-			Metric: metric, N: len(list), Note: note, Digest: digest, Changed: confirmed}
+			Metric: metric, Back: l.href(), List: l, N: len(list), Note: note, Digest: digest, Changed: confirmed}
 		v.ActionLabel = "Fechar"
 		if action == "reconhecer" {
 			v.ActionLabel = "Reconhecer"
@@ -135,17 +138,14 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 		}
 		if which == "marcados" {
 			v.IDs = ids
-		}
-		names, err := a.machineNames(r.Context())
-		if err != nil {
-			a.internalError(w, r, "listar máquinas", err)
-			return
+		} else {
+			v.Q = l.Q
 		}
 		shown := list
 		if len(shown) > alertBatchShown {
 			shown, v.More = shown[:alertBatchShown], len(shown)-alertBatchShown
 		}
-		v.Rows = a.alertRows(shown, names, false, false)
+		v.Rows = a.alertRows(shown, places, false, false)
 		a.render(w, r, http.StatusOK, "alertas-lote", v)
 		return
 	}
@@ -162,6 +162,9 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 	scope := "os marcados"
 	if which == "todos" {
 		scope = "todos os abertos"
+		if l.Q != "" {
+			scope += " com “" + l.Q + "”"
+		}
 	}
 	if metric != "" {
 		scope += " de " + metricLabel(metric, "")

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -52,6 +53,7 @@ func (q *queryCount) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 // TestPainelComOParqueInteiro: todas as páginas do painel com um parque cheio (PATCHD_TEST_PAINEL_N computadores, 3.500 se vazio) e meses de histórico: quanto
 // cada uma leva, quantas consultas faz e o tamanho. É medida, e não conferência: só roda com PATCHD_TEST_PAINEL=<esquema>. O esquema fica no banco de teste, e a
 // segunda rodada o aproveita. PATCHD_TEST_PAINEL_SO=<texto> mede só os caminhos com aquele texto, e mostra as consultas repetidas.
+// PATCHD_TEST_PAINEL_NAVEGADOR=<script> não mede: abre o painel com esse parque num script do Node (endereço, sessão e o texto do _SO), para olhar as telas.
 //
 //	PATCHD_TEST_DATABASE_URL=... PATCHD_TEST_PAINEL=medida go test ./cmd/server -run TestPainelComOParqueInteiro -v -timeout 20m
 func TestPainelComOParqueInteiro(t *testing.T) {
@@ -111,6 +113,16 @@ func TestPainelComOParqueInteiro(t *testing.T) {
 	_, jobKey, _ := jobs.GenerateKey()
 	escrow, _ := machinebox.Generate()
 	h := api.New(pg, logger, api.WithCompliance(cs), api.WithJobKey(jobKey), api.WithBIOSEscrow(escrow), api.WithListCache(api.DefaultListCacheTTL), api.WithLiveCache(api.DefaultLiveCacheTTL))
+	if script := os.Getenv("PATCHD_TEST_PAINEL_NAVEGADOR"); script != "" {
+		srv := httptest.NewServer(h)
+		defer srv.Close()
+		if b, err := exec.Command("node", script, srv.URL, session, only).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, b)
+		} else {
+			t.Logf("%s", b)
+		}
+		return
+	}
 	type result struct {
 		path         string
 		cold, warm   time.Duration

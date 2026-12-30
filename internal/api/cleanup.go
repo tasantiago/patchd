@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +42,8 @@ type cleanupMachine struct {
 type cleanupView struct {
 	pageBase
 	Which, Metric string
+	Back          string
+	List          alertList
 	IDs           []int64
 	Digest        string
 	Items         []cleanupItemOption
@@ -52,7 +53,7 @@ type cleanupView struct {
 }
 
 // cleanupFromAlerts: a conferência (itens e máquinas) e, confirmada com a mesma lista, os jobs.
-func (a *api) cleanupFromAlerts(w http.ResponseWriter, r *http.Request, s panel.Session, list []store.PerfAlert, which, metric string, back url.Values) {
+func (a *api) cleanupFromAlerts(w http.ResponseWriter, r *http.Request, s panel.Session, list []store.PerfAlert, which string, l alertList, places map[string]alertPlace) {
 	ids, keys := alertIDs(list)
 	digest := batchDigest(keys)
 	confirmed := r.PostFormValue("confirmar") == "1"
@@ -61,11 +62,6 @@ func (a *api) cleanupFromAlerts(w http.ResponseWriter, r *http.Request, s panel.
 		chosen = jobs.CleanupDefault
 	}
 	// As máquinas, uma vez cada, com os volumes em alerta.
-	names, err := a.machineNames(r.Context())
-	if err != nil {
-		a.internalError(w, r, "listar máquinas", err)
-		return
-	}
 	vols := map[string][]string{}
 	var order []string
 	for _, al := range list {
@@ -76,7 +72,7 @@ func (a *api) cleanupFromAlerts(w http.ResponseWriter, r *http.Request, s panel.
 	}
 	p := jobs.CleanupParams{Items: chosen}
 	if !confirmed || r.PostFormValue("lista") != digest || p.Validate() != nil || a.jobKey == nil {
-		v := cleanupView{pageBase: a.baseFor(r.Context(), s, "Limpar temporários", "alertas"), Which: which, Metric: metric,
+		v := cleanupView{pageBase: a.baseFor(r.Context(), s, "Limpar temporários", "alertas"), Which: which, Metric: l.Metric, Back: l.href(), List: l,
 			Digest: digest, Changed: confirmed && r.PostFormValue("lista") != digest, NoKey: a.jobKey == nil}
 		if which == "marcados" {
 			v.IDs = ids
@@ -90,7 +86,7 @@ func (a *api) cleanupFromAlerts(w http.ResponseWriter, r *http.Request, s panel.
 		}
 		for _, id := range order {
 			slices.Sort(vols[id])
-			v.Machines = append(v.Machines, cleanupMachine{ID: id, Name: dash(names[id]), Volumes: strings.Join(slices.Compact(vols[id]), ", ")})
+			v.Machines = append(v.Machines, cleanupMachine{ID: id, Name: dash(places[id].Name), Volumes: strings.Join(slices.Compact(vols[id]), ", ")})
 		}
 		a.render(w, r, http.StatusOK, "alertas-limpeza", v)
 		return
@@ -121,6 +117,5 @@ func (a *api) cleanupFromAlerts(w http.ResponseWriter, r *http.Request, s panel.
 	}
 	a.audit(r, s, "limpeza.criar", fmt.Sprintf("%d máquina(s)", created),
 		fmt.Sprintf("itens: %s; jobs: %s", strings.Join(labels, ", "), strings.Join(jobIDs, ",")))
-	back.Set("limpezas", strconv.Itoa(created))
-	http.Redirect(w, r, "/painel/alertas?"+back.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, l.href("limpezas", strconv.Itoa(created)), http.StatusSeeOther)
 }

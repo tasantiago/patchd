@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // O painel do desempenho (docs/monitoramento.md, seção 5): a tela Alertas e a aba Desempenho
@@ -25,6 +28,7 @@ const maxAckNote = 200
 type perfAlertRow struct {
 	ID                            int64
 	MachineID, Short, Name, Label string
+	Place                         string // prédio e sala
 	Opened, Duration, Peak, Last  string
 	State, Level, Ack             string
 	Closed                        string // fechado à mão: por quem e a nota
@@ -43,7 +47,95 @@ type alertsView struct {
 	// Batch: o admin vê as caixas e o formulário do lote; InFilter: os abertos do filtro.
 	Batch    bool
 	InFilter int
-	Capped   int // há mais alertas que os mostrados: a lista mostra estes, os mais recentes
+	Capped   int // há mais alertas que os lidos: a lista é destes, os mais recentes
+	// A busca e as páginas; List: o que os formulários mandam de volta, para voltar ao mesmo lugar.
+	Q                       string
+	List                    alertList
+	Tabs                    []alertTab
+	Shown, Prev, Next, Back string
+}
+
+type alertTab struct {
+	Label, Href string
+	Active      bool
+}
+
+// alertPageRows: alertas por página.
+const alertPageRows = 50
+
+// alertList: onde a pessoa está na lista (o filtro, a busca e a página).
+type alertList struct {
+	Metric, Q, Page string
+	All             bool
+}
+
+func parseAlertList(get func(string) string) alertList {
+	l := alertList{All: get("estado") == "todos", Q: texto.Clip(strings.TrimSpace(get("busca")), 100)}
+	switch m := get("medida"); m {
+	case perfeval.MetricCPU, perfeval.MetricMem, perfeval.MetricDisk:
+		l.Metric = m
+	}
+	if n, err := strconv.Atoi(get("pagina")); err == nil && n > 1 {
+		l.Page = strconv.Itoa(n)
+	}
+	return l
+}
+
+func (l alertList) values() url.Values {
+	v := url.Values{}
+	if l.All {
+		v.Set("estado", "todos")
+	}
+	for _, x := range [][2]string{{"medida", l.Metric}, {"busca", l.Q}, {"pagina", l.Page}} {
+		if x[1] != "" {
+			v.Set(x[0], x[1])
+		}
+	}
+	return v
+}
+
+// href: o endereço da lista, com um recado a mais (chave e valor) quando a ação termina.
+func (l alertList) href(more ...string) string {
+	v := l.values()
+	for i := 0; i+1 < len(more); i += 2 {
+		v.Set(more[i], more[i+1])
+	}
+	if len(v) == 0 {
+		return "/painel/alertas"
+	}
+	return "/painel/alertas?" + v.Encode()
+}
+
+// alertPlace: o nome e o lugar do computador do alerta.
+type alertPlace struct{ Name, Place string }
+
+// alertPlaces: os do parque (os aposentados ficam com o ID curto).
+func (a *api) alertPlaces(ctx context.Context) (map[string]alertPlace, error) {
+	list, _, err := a.fleetLocations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]alertPlace, len(list))
+	for _, e := range list {
+		p := alertPlace{Name: e.Name, Place: texto.PlaceName(e.Loc.Building)}
+		if e.Loc.Room != "" {
+			p.Place = strings.TrimPrefix(p.Place+" · "+e.Loc.Room, " · ")
+		}
+		out[e.ID] = p
+	}
+	return out, nil
+}
+
+// searchAlerts: os alertas dos computadores com o texto no nome ou no lugar.
+func searchAlerts(list []store.PerfAlert, places map[string]alertPlace, q string) []store.PerfAlert {
+	if q == "" {
+		return list
+	}
+	q = guideSearch(q)
+	return slices.DeleteFunc(slices.Clone(list), func(al store.PerfAlert) bool {
+		p := places[al.MachineID]
+		return !strings.Contains(guideSearch(p.Name+"\n"+p.Place+"\n"+al.MachineID), q)
+	})
 }
 
 // metricLabel: o nome da medida na tela.
@@ -86,12 +178,12 @@ func policyText(p protocol.MonitorPolicy) string {
 		"(Configuração › Parâmetros › Monitoramento)", p.CPUPct, p.MemPct, p.DiskFreePct, p.Minutes)
 }
 
-// alertRows monta as linhas. names: o nome de cada máquina.
-func (a *api) alertRows(list []store.PerfAlert, names map[string]string, admin, support bool) []perfAlertRow {
+// alertRows monta as linhas. places: o nome e o lugar de cada máquina.
+func (a *api) alertRows(list []store.PerfAlert, places map[string]alertPlace, admin, support bool) []perfAlertRow {
 	now := a.now()
 	out := make([]perfAlertRow, 0, len(list))
 	for _, al := range list {
-		r := perfAlertRow{ID: al.ID, MachineID: al.MachineID, Short: short(al.MachineID), Name: names[al.MachineID],
+		r := perfAlertRow{ID: al.ID, MachineID: al.MachineID, Short: short(al.MachineID), Name: places[al.MachineID].Name, Place: places[al.MachineID].Place,
 			Label: metricLabel(al.Metric, al.Target), Opened: a.stamp(al.OpenedAt),
 			Peak: metricValue(al.Metric, al.Peak), Last: metricValue(al.Metric, al.Last), Open: al.ClosedAt == nil}
 		end := now
@@ -138,15 +230,11 @@ func (a *api) machineNames(ctx context.Context) (map[string]string, error) {
 	return names, nil
 }
 
-// alertsPage: GET /painel/alertas[?estado=todos][&medida=cpu].
+// alertsPage: GET /painel/alertas[?estado=todos][&medida=cpu][&busca=][&pagina=].
 func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	v := alertsView{pageBase: a.base(r, "Alertas", "alertas"), All: q.Get("estado") == "todos", MaxNote: maxAckNote,
-		Policy: policyText(a.monitorPolicy())}
-	switch m := q.Get("medida"); m {
-	case perfeval.MetricCPU, perfeval.MetricMem, perfeval.MetricDisk:
-		v.Metric = m
-	}
+	l := parseAlertList(q.Get)
+	v := alertsView{pageBase: a.base(r, "Alertas", "alertas"), All: l.All, Metric: l.Metric, Q: l.Q, MaxNote: maxAckNote, Policy: policyText(a.monitorPolicy())}
 	switch {
 	case q.Has("reconhecido"):
 		v.Flash = "Alerta reconhecido: sai do contador do menu e continua aberto até a medida voltar ao normal."
@@ -165,30 +253,61 @@ func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	// A medida vai para o banco: filtrar depois do limite escondia os alertas da medida mais
-	// antigos que os 500 mais recentes (de outras medidas).
-	const shown = 500
-	list, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: !v.All, Metric: v.Metric, Limit: shown + 1})
+	// antigos que os mais recentes (de outras medidas). Os abertos vêm todos; do histórico, os mais recentes.
+	const history = 2000
+	limit := maxAlertBatch
+	if v.All {
+		limit = history
+	}
+	list, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: !v.All, Metric: v.Metric, Limit: limit + 1})
 	if err != nil {
 		a.internalError(w, r, "listar alertas", err)
 		return
 	}
-	if len(list) > shown { // a lista não pode parecer o histórico inteiro
-		list, v.Capped = list[:shown], shown
+	if len(list) > limit { // a lista não pode parecer o histórico inteiro
+		list, v.Capped = list[:limit], limit
 	}
-	names, err := a.machineNames(ctx)
+	places, err := a.alertPlaces(ctx)
 	if err != nil {
 		a.internalError(w, r, "listar máquinas", err)
 		return
 	}
-	v.Rows = a.alertRows(list, names, v.Admin, v.Support)
-	if v.Admin {
-		open, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true, Metric: v.Metric, Limit: maxAlertBatch})
-		if err != nil {
-			a.internalError(w, r, "contar alertas", err)
-			return
+	list = searchAlerts(list, places, v.Q)
+	for _, al := range list {
+		if al.ClosedAt == nil { // os abertos vêm sempre primeiro, e por isso todos: é o "todos" do lote
+			v.InFilter++
 		}
-		v.InFilter = len(open)
-		v.Batch = v.InFilter > 0
+	}
+	v.Batch = v.Admin && v.InFilter > 0
+	page, pages := pageOf(l.Page, len(list), alertPageRows)
+	from := (page - 1) * alertPageRows
+	to := min(from+alertPageRows, len(list))
+	v.Rows = a.alertRows(list[from:to], places, v.Admin, v.Support)
+	at := func(l alertList, page int) string {
+		l.Page = ""
+		if page > 1 {
+			l.Page = strconv.Itoa(page)
+		}
+		return l.href()
+	}
+	v.List, v.Back = l, at(alertList{Metric: l.Metric, All: l.All}, 1)
+	if v.List.Page = ""; page > 1 {
+		v.List.Page = strconv.Itoa(page)
+	}
+	if pages > 1 {
+		v.Shown = fmt.Sprintf("%d a %d de %d", from+1, to, len(list))
+	}
+	if page > 1 {
+		v.Prev = at(l, page-1)
+	}
+	if page < pages {
+		v.Next = at(l, page+1)
+	}
+	for _, t := range []struct {
+		label, metric string
+		all           bool
+	}{{"Abertos", "", false}, {"Todos (90 dias)", "", true}, {"CPU", perfeval.MetricCPU, l.All}, {"Memória", perfeval.MetricMem, l.All}, {"Disco", perfeval.MetricDisk, l.All}} {
+		v.Tabs = append(v.Tabs, alertTab{Label: t.label, Href: at(alertList{Metric: t.metric, All: t.all, Q: l.Q}, 1), Active: t.metric == l.Metric && t.all == l.All})
 	}
 	if v.Open, v.Unacked, err = a.store.PerfAlertCounts(ctx); err != nil {
 		a.internalError(w, r, "contar alertas", err)
@@ -204,9 +323,10 @@ func (a *api) ackAlertAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		http.NotFound(w, r)
 		return
 	}
+	l := parseAlertList(r.PostFormValue) // volta ao mesmo filtro e à mesma página
 	note := strings.TrimSpace(r.PostFormValue("nota"))
 	if utf8.RuneCountInString(note) > maxAckNote || strings.ContainsFunc(note, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
-		http.Redirect(w, r, "/painel/alertas?erro=nota", http.StatusSeeOther)
+		http.Redirect(w, r, l.href("erro", "nota"), http.StatusSeeOther)
 		return
 	}
 	ok, err := a.store.AckPerfAlert(r.Context(), id, s.Username, note, a.now())
@@ -215,11 +335,11 @@ func (a *api) ackAlertAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		return
 	}
 	if !ok {
-		http.Redirect(w, r, "/painel/alertas?erro=reconhecer", http.StatusSeeOther)
+		http.Redirect(w, r, l.href("erro", "reconhecer"), http.StatusSeeOther)
 		return
 	}
 	a.audit(r, s, "alerta.reconhecer", strconv.FormatInt(id, 10), "nota: "+note)
-	http.Redirect(w, r, "/painel/alertas?reconhecido="+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	http.Redirect(w, r, l.href("reconhecido", strconv.FormatInt(id, 10)), http.StatusSeeOther)
 }
 
 // --- A aba Desempenho -----------------------------------------------------------------
