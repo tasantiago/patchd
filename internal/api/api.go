@@ -602,7 +602,7 @@ type api struct {
 	live         liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
 	winCache     *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items        itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
-	programs     programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	programs     keptRead[[]fleetProgram]             // os programas instalados no parque, por alguns minutos (programs.go)
 	factorKey    [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
 	ring         func()                               // adianta os avisos (baits.go); nil: sem avisos
 	provisioning provisionCache                       // as fichas que esperam um computador voltar (provisionarrive.go)
@@ -617,7 +617,7 @@ type api struct {
 	peopleSeen   peopleSeen                           // quem já contou hoje em cada computador (machinepeople.go)
 	photoSeen    sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
 	helpNew      sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
-	dups         dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
+	dups         dupLists                             // os programas duplicados, por alguns minutos (duplicates.go)
 	delivery     *delivery.Service                    // a entrega automática do que foi aprovado (delivery.go); nil: desligada
 	signers      signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
 	creds        credCache                            // a credencial de cada máquina, por um minuto (credcache.go)

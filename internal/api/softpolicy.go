@@ -345,7 +345,7 @@ func (a *api) softPreview(ctx context.Context, v *softPolicyView, q url.Values, 
 	if len(names) == 0 {
 		return nil
 	}
-	list, _, err := a.fleetPrograms(ctx)
+	list, _, _, err := a.fleetPrograms(ctx)
 	if err != nil {
 		return err
 	}

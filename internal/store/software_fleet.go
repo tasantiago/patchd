@@ -29,20 +29,25 @@ type SoftwareInstall struct {
 }
 
 // FleetSoftware lista as combinações de software do parque. Uma consulta: o jsonb do
-// inventário atual de cada máquina, aberto no banco.
+// inventário atual de cada máquina, aberto no banco. A repetição sai dentro de cada máquina,
+// e o parque só é contado: com count(DISTINCT m.id), o banco ordenava em disco todas as
+// entradas de todas as máquinas (3.500 máquinas, um milhão de linhas: 4,4 s e 70 MB de
+// arquivos temporários; assim, 1,6 s e nenhum).
 func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT i.os_family, s->>'name', coalesce(s->>'publisher', ''), coalesce(s->>'version', ''), coalesce(s->>'scope', ''),
-		       coalesce(s->>'uninstall', ''), coalesce(s->>'title', ''),
-		       CASE WHEN s->>'source' LIKE 'snap:%' OR s->>'source' LIKE 'flatpak:%' THEN s->>'source' ELSE '' END,
-		       coalesce((s->>'system_component')::boolean, false) OR coalesce((s->>'is_update')::boolean, false)
-		         OR coalesce(s->>'source', '') = 'pkgutil (recibo de instalação)',
-		       count(DISTINCT m.id)
+		SELECT i.os_family, x.name, x.publisher, x.version, x.scope, x.uninstall, x.title, x.source, x.system, count(*)
 		FROM machines m
 		JOIN inventory_reports i ON i.id = m.current_inventory_id
-		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array'
-		                                             THEN i.report->'software' ELSE '[]'::jsonb END) s
-		WHERE m.retired_at IS NULL AND coalesce(s->>'name', '') <> ''
+		CROSS JOIN LATERAL (
+			SELECT DISTINCT s->>'name' AS name, coalesce(s->>'publisher', '') AS publisher, coalesce(s->>'version', '') AS version,
+			       coalesce(s->>'scope', '') AS scope, coalesce(s->>'uninstall', '') AS uninstall, coalesce(s->>'title', '') AS title,
+			       CASE WHEN s->>'source' LIKE 'snap:%' OR s->>'source' LIKE 'flatpak:%' THEN s->>'source' ELSE '' END AS source,
+			       coalesce((s->>'system_component')::boolean, false) OR coalesce((s->>'is_update')::boolean, false)
+			         OR coalesce(s->>'source', '') = 'pkgutil (recibo de instalação)' AS system
+			FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array'
+			                               THEN i.report->'software' ELSE '[]'::jsonb END) s
+			WHERE coalesce(s->>'name', '') <> '') x
+		WHERE m.retired_at IS NULL
 		GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`)
 	if err != nil {
 		return nil, err

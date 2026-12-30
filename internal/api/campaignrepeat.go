@@ -290,7 +290,7 @@ func (a *api) campaignValues(ctx context.Context, o *deployOverview, c campaign.
 	case jobs.TypeInstall:
 		v.Set("programa_linux", c.App)
 	case jobs.TypeUninstall:
-		list, _, err := a.fleetPrograms(ctx)
+		list, _, _, err := a.fleetPrograms(ctx)
 		if err != nil {
 			return nil, nil, "", err
 		}

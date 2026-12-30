@@ -28,24 +28,22 @@ const dupCoarseKey = `lower(btrim(regexp_replace(regexp_replace(regexp_replace(r
 // SoftwareDuplicates lista as entradas (fora as do sistema) das máquinas do sistema operacional
 // que têm duas ou mais com a mesma chave larga, o mesmo fabricante e a mesma arquitetura.
 func (p *Postgres) SoftwareDuplicates(ctx context.Context, osFamily string) ([]SoftwareEntry, error) {
+	// A conta é feita dentro de cada máquina: com a do parque inteiro, o banco ordenava em disco (107 MB nos Linux de 3.500 máquinas).
 	rows, err := p.pool.Query(ctx, `
-		WITH e AS (
-			SELECT m.id, coalesce(i.hostname, '') AS host, s->>'name' AS name, coalesce(s->>'publisher', '') AS pub,
-			       coalesce(s->>'version', '') AS ver, coalesce(s->>'scope', '') AS scope, coalesce(s->>'arch', '') AS arch,
-			       coalesce(s->>'uninstall', '') AS un, coalesce(s->>'source', '') AS src, coalesce(s->>'product_code', '') AS pc,
-			       coalesce(s->>'user', '') AS usr, coalesce(s->>'install_date', '') AS idate, `+dupCoarseKey+` AS k
-			FROM machines m
-			JOIN inventory_reports i ON i.id = m.current_inventory_id
-			CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array'
-			                                             THEN i.report->'software' ELSE '[]'::jsonb END) s
-			WHERE m.retired_at IS NULL AND i.os_family = $1 AND coalesce(s->>'name', '') <> ''
+		SELECT m.id, coalesce(i.hostname, ''), x.s->>'name', coalesce(x.s->>'publisher', ''), coalesce(x.s->>'version', ''), coalesce(x.s->>'scope', ''),
+		       coalesce(x.s->>'arch', ''), coalesce(x.s->>'uninstall', ''), coalesce(x.s->>'source', ''), coalesce(x.s->>'product_code', ''),
+		       coalesce(x.s->>'user', ''), coalesce(x.s->>'install_date', '')
+		FROM machines m
+		JOIN inventory_reports i ON i.id = m.current_inventory_id
+		CROSS JOIN LATERAL (
+			SELECT s, count(*) OVER (PARTITION BY coalesce(s->>'publisher', ''), coalesce(s->>'arch', ''), `+dupCoarseKey+`) AS n
+			FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array'
+			                               THEN i.report->'software' ELSE '[]'::jsonb END) s
+			WHERE coalesce(s->>'name', '') <> ''
 			  AND NOT coalesce((s->>'system_component')::boolean, false) AND NOT coalesce((s->>'is_update')::boolean, false)
-			  AND coalesce(s->>'source', '') <> 'pkgutil (recibo de instalação)'
-		)
-		SELECT id, host, name, pub, ver, scope, arch, un, src, pc, usr, idate
-		FROM (SELECT e.*, count(*) OVER (PARTITION BY id, pub, arch, k) AS n FROM e) x
-		WHERE n >= 2
-		ORDER BY lower(host), id, name, ver`, osFamily)
+			  AND coalesce(s->>'source', '') <> 'pkgutil (recibo de instalação)') x
+		WHERE m.retired_at IS NULL AND i.os_family = $1 AND x.n >= 2
+		ORDER BY lower(coalesce(i.hostname, '')), m.id, x.s->>'name', coalesce(x.s->>'version', '')`, osFamily)
 	if err != nil {
 		return nil, err
 	}

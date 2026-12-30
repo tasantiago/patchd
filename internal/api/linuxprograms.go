@@ -62,7 +62,7 @@ func (a *api) linuxProgramsOf(r *http.Request, s panel.Session) (linuxProgramsVi
 	if v.NoRules {
 		return v, nil
 	}
-	programs, _, err := a.fleetPrograms(ctx)
+	programs, _, _, err := a.fleetPrograms(ctx)
 	if err != nil {
 		return v, err
 	}

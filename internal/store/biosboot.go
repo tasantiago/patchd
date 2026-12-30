@@ -69,10 +69,12 @@ func (p *Postgres) BootFleet(ctx context.Context, capability string) (map[string
 // BIOSSettingNames conta em quantas máquinas da frota cada configuração da BIOS aparece, pelo nome que o fabricante usa.
 func (p *Postgres) BIOSSettingNames(ctx context.Context) (map[string]int, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT e.item ->> 'name', count(DISTINCT m.id)
+		SELECT x.name, count(*)
 		FROM machines m JOIN inventory_reports i ON i.id = m.current_inventory_id
-		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.fw_detail -> 'settings') = 'array' THEN i.fw_detail -> 'settings' ELSE '[]'::jsonb END) AS e(item)
-		WHERE m.retired_at IS NULL AND e.item ->> 'name' IS NOT NULL GROUP BY 1`)
+		CROSS JOIN LATERAL (SELECT DISTINCT e.item ->> 'name' AS name -- a repetição sai dentro da máquina: count(DISTINCT m.id) ordenava o parque em disco
+			FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.fw_detail -> 'settings') = 'array' THEN i.fw_detail -> 'settings' ELSE '[]'::jsonb END) AS e(item)
+			WHERE e.item ->> 'name' IS NOT NULL) x
+		WHERE m.retired_at IS NULL GROUP BY 1`)
 	if err != nil {
 		return nil, err
 	}

@@ -32,7 +32,7 @@ import (
 // usuário aparecem, mas não saem (o agente roda como SYSTEM). Nada sai sem o admin pedir: pelas
 // marcadas, ou por todas as do programa com a contagem que ele viu.
 
-// dupTTL: quanto a lista de duplicados vale.
+// dupTTL: passado isto, a próxima visita manda fazer outra lista.
 const dupTTL = 10 * time.Minute
 
 // dupsPerPage: programas (e máquinas, na página do programa) por página.
@@ -67,10 +67,22 @@ func (p dupProgram) href() string {
 	return "/painel/inventario/duplicado?" + url.Values{"so": {p.OS}, "nome": {p.Key}, "fab": {p.Publisher}, "arq": {p.Arch}}.Encode()
 }
 
-type dupCache struct {
+// dupLists: o que a triagem do banco achou em cada sistema. A regra de cada entrada (se o patchd a remove, se a remoção já foi pedida) é de agora, e não da lista.
+type dupLists struct {
 	mu   sync.Mutex
-	at   map[string]time.Time
-	list map[string][]dupProgram
+	byOS map[string]*keptRead[[]store.SoftwareEntry]
+}
+
+func (d *dupLists) of(osID string) *keptRead[[]store.SoftwareEntry] {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.byOS == nil {
+		d.byOS = map[string]*keptRead[[]store.SoftwareEntry]{}
+	}
+	if d.byOS[osID] == nil {
+		d.byOS[osID] = &keptRead[[]store.SoftwareEntry]{}
+	}
+	return d.byOS[osID]
 }
 
 // archTag: a arquitetura escrita no nome ("(x64)", "(32-bit)"), normalizada.
@@ -246,9 +258,9 @@ func (a *api) uninstallable(ctx context.Context) (func(store.SoftwareEntry) (boo
 	}, nil
 }
 
-// computeDuplicates: a lista nova, do banco (sem a cópia guardada).
+// computeDuplicates: a lista nova, do banco. Ela toma o lugar da guardada: quem pediu a remoção volta para a página e vê a de agora.
 func (a *api) computeDuplicates(ctx context.Context, osID string) ([]dupProgram, error) {
-	entries, err := a.store.SoftwareDuplicates(ctx, osID)
+	entries, _, err := a.dups.of(osID).read(ctx, a.now, func(ctx context.Context) ([]store.SoftwareEntry, error) { return a.store.SoftwareDuplicates(ctx, osID) })
 	if err != nil {
 		return nil, err
 	}
@@ -259,31 +271,19 @@ func (a *api) computeDuplicates(ctx context.Context, osID string) ([]dupProgram,
 	return groupDuplicates(osID, entries, rule), nil
 }
 
-// fleetDuplicates: a lista guardada (dupTTL) ou uma nova.
-func (a *api) fleetDuplicates(ctx context.Context, osID string) ([]dupProgram, time.Time, error) {
-	c := &a.dups
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if at, ok := c.at[osID]; ok && a.now().Sub(at) < dupTTL && !a.now().Before(at) {
-		return c.list[osID], at, nil
-	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), complianceTimeout)
-	defer cancel()
-	l, err := a.computeDuplicates(work, osID)
+// fleetDuplicates: a lista guardada (keptRead) com a regra de agora, a hora da lista, e se há uma mais nova sendo feita.
+func (a *api) fleetDuplicates(ctx context.Context, osID string) ([]dupProgram, time.Time, bool, error) {
+	entries, at, renewing, err := a.dups.of(osID).get(ctx, a.logger, "programas duplicados", a.now, dupTTL, func(ctx context.Context) ([]store.SoftwareEntry, error) {
+		return a.store.SoftwareDuplicates(ctx, osID)
+	})
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, time.Time{}, false, err
 	}
-	if c.at == nil {
-		c.at, c.list = map[string]time.Time{}, map[string][]dupProgram{}
+	rule, err := a.dupRemovable(ctx, osID)
+	if err != nil {
+		return nil, time.Time{}, false, err
 	}
-	c.at[osID], c.list[osID] = a.now(), l
-	return l, c.at[osID], nil
-}
-
-func (a *api) dupsChanged() {
-	a.dups.mu.Lock()
-	a.dups.at, a.dups.list = nil, nil
-	a.dups.mu.Unlock()
+	return groupDuplicates(osID, entries, rule), at, renewing, nil
 }
 
 // combosText: as combinações mais comuns ("8.0.1 + 6.0.25 (120), ...").
@@ -350,7 +350,7 @@ func (a *api) dupsPage(w http.ResponseWriter, r *http.Request) {
 	for _, o := range programOS {
 		v.Tabs = append(v.Tabs, programTab{Label: o.Label, Href: link(o.ID, search, 1), Active: o.ID == osID})
 	}
-	list, at, err := a.fleetDuplicates(r.Context(), osID)
+	list, at, renewing, err := a.fleetDuplicates(r.Context(), osID)
 	if a.canceled(r, err) {
 		return
 	}
@@ -358,7 +358,7 @@ func (a *api) dupsPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar os programas duplicados", err)
 		return
 	}
-	v.At = a.stamp(at)
+	v.At = a.stampKept(at, renewing)
 	needle := strings.ToLower(search)
 	var shown []dupProgram
 	machines := map[string]bool{}
@@ -440,7 +440,7 @@ func (a *api) dupPage(w http.ResponseWriter, r *http.Request) {
 	case q.Get("erro") != "":
 		v.Error = "Nada foi pedido: " + shortError(q.Get("erro"), 200)
 	}
-	list, at, err := a.fleetDuplicates(r.Context(), osID)
+	list, at, renewing, err := a.fleetDuplicates(r.Context(), osID)
 	if a.canceled(r, err) {
 		return
 	}
@@ -448,7 +448,7 @@ func (a *api) dupPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar os programas duplicados", err)
 		return
 	}
-	v.At = a.stamp(at)
+	v.At = a.stampKept(at, renewing)
 	p, ok := findDup(list, osID, key, pub, arch)
 	if !ok {
 		v.NotFound = true
@@ -569,7 +569,6 @@ func (a *api) dupRemoveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		a.internalError(w, r, "criar os jobs de remoção", err)
 		return
 	}
-	a.dupsChanged()
 	a.audit(r, s, "programa.remover_duplicados", p.Name, fmt.Sprintf("%s · %s · %s: %d remoção(ões) pedida(s), %d de fora (%s)",
 		p.Name, dash(p.Publisher), dash(p.Arch), created, skipped, r.PostFormValue("modo")))
 	http.Redirect(w, r, fmt.Sprintf("%s&criados=%d&puladas=%d", back, created, skipped), http.StatusSeeOther)

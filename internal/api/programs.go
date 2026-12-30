@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
@@ -29,7 +28,7 @@ import (
 // atual de cada máquina e é guardada por programsTTL (uma consulta pesada: o jsonb de todo o
 // parque).
 
-// programsTTL: quanto a lista do parque vale.
+// programsTTL: passado isto, a próxima visita manda fazer outra lista.
 const programsTTL = 10 * time.Minute
 
 // programOS: os sistemas, na ordem das abas (o os_family do inventário).
@@ -54,53 +53,12 @@ type fleetProgram struct {
 // Shown: o nome para pessoas.
 func (p fleetProgram) Shown() string { return cmp.Or(p.Title, p.Name) }
 
-type programsCache struct {
-	once sync.Once
-	sem  chan struct{}
-
-	mu   sync.Mutex
-	at   time.Time
-	list []fleetProgram
-}
-
-func (c *programsCache) init() { c.once.Do(func() { c.sem = make(chan struct{}, 1) }) }
-
-func (c *programsCache) fresh(now time.Time) ([]fleetProgram, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.list != nil && now.Sub(c.at) < programsTTL && !now.Before(c.at) {
-		return c.list, true
-	}
-	return nil, false
-}
-
-// fleetPrograms: a lista guardada, ou uma nova (um cálculo por vez; quem chega no meio espera).
-func (a *api) fleetPrograms(ctx context.Context) ([]fleetProgram, time.Time, error) {
-	c := &a.programs
-	c.init()
-	if l, ok := c.fresh(a.now()); ok {
-		return l, c.at, nil
-	}
-	select {
-	case c.sem <- struct{}{}:
-	case <-ctx.Done():
-		return nil, time.Time{}, ctx.Err()
-	}
-	defer func() { <-c.sem }()
-	if l, ok := c.fresh(a.now()); ok {
-		return l, c.at, nil
-	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), complianceTimeout)
-	defer cancel()
-	rows, err := a.store.FleetSoftware(work)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	l := aggregatePrograms(rows)
-	c.mu.Lock()
-	c.list, c.at = l, a.now()
-	c.mu.Unlock()
-	return l, c.at, nil
+// fleetPrograms: a lista guardada (keptRead), a hora dela, e se há uma mais nova sendo feita.
+func (a *api) fleetPrograms(ctx context.Context) ([]fleetProgram, time.Time, bool, error) {
+	return a.programs.get(ctx, a.logger, "programas do parque", a.now, programsTTL, func(ctx context.Context) ([]fleetProgram, error) {
+		rows, err := a.store.FleetSoftware(ctx)
+		return aggregatePrograms(rows), err
+	})
 }
 
 var (
@@ -260,7 +218,7 @@ func (a *api) programsPage(w http.ResponseWriter, r *http.Request) {
 		return "/painel/inventario/programas?" + u.Encode()
 	}
 	v.SystemHref, v.ClearHref = link(osID, !system, search, 1), link(osID, system, "", 1)
-	list, at, err := a.fleetPrograms(r.Context())
+	list, at, renewing, err := a.fleetPrograms(r.Context())
 	if a.canceled(r, err) {
 		return
 	}
@@ -268,7 +226,7 @@ func (a *api) programsPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar os programas do parque", err)
 		return
 	}
-	v.At = a.stamp(at)
+	v.At = a.stampKept(at, renewing)
 	v.CSVHref = programsCSVHref(osID, search, system)
 	shown, counts, hidden := filterPrograms(list, osID, search, system)
 	v.Hidden = hidden
@@ -382,7 +340,7 @@ func (a *api) programsCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	search := texto.Clip(strings.TrimSpace(q.Get("q")), maxSearchLen)
 	system := q.Get("sistema") == "1"
-	list, at, err := a.fleetPrograms(r.Context())
+	list, at, _, err := a.fleetPrograms(r.Context())
 	if a.canceled(r, err) {
 		return
 	}
@@ -425,7 +383,7 @@ func (a *api) programsCSV(w http.ResponseWriter, r *http.Request) {
 func (a *api) programCSV(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	osID, key, pub := q.Get("so"), q.Get("nome"), q.Get("fab")
-	list, at, err := a.fleetPrograms(r.Context())
+	list, at, _, err := a.fleetPrograms(r.Context())
 	if a.canceled(r, err) {
 		return
 	}
@@ -545,7 +503,7 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 	osID, key, pub := q.Get("so"), q.Get("nome"), q.Get("fab")
 	v := programView{pageBase: a.base(r, "Programa instalado", "inventario"), OS: osID, OSLabel: programOSLabel(osID),
 		BackHref: "/painel/inventario/programas?" + url.Values{"so": {osID}}.Encode()}
-	list, at, err := a.fleetPrograms(r.Context())
+	list, at, renewing, err := a.fleetPrograms(r.Context())
 	if a.canceled(r, err) {
 		return
 	}
@@ -553,7 +511,7 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar os programas do parque", err)
 		return
 	}
-	v.At = a.stamp(at)
+	v.At = a.stampKept(at, renewing)
 	v.CanRemove = v.Admin && a.jobKey != nil && bulkRemoval(osID)
 	v.Self = "/painel/inventario/programa?" + url.Values{"so": {osID}, "nome": {key}, "fab": {pub}, "pagina": {q.Get("pagina")}}.Encode()
 	if n := q.Get("job"); q.Get("criado") != "" && n != "" {
@@ -644,7 +602,7 @@ func (a *api) removeTargetFromForm(r *http.Request, f *campaignForm) (*campaign.
 	if !bulkRemoval(f.RemoveOS) {
 		return nil, "A campanha de remoção é só no Windows e no macOS: " + noBulkRemoval + "."
 	}
-	list, _, err := a.fleetPrograms(r.Context())
+	list, _, _, err := a.fleetPrograms(r.Context())
 	if err != nil {
 		return nil, "Não foi possível ler os programas do parque: " + err.Error()
 	}

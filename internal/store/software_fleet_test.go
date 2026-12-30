@@ -44,7 +44,8 @@ func testarSoftwareParque(t *testing.T, st contratoSoftwareParque) {
 	lo := protocol.Software{Name: "LibreOffice 26.8.3.1", Version: "26.8.3.1", Publisher: "The Document Foundation", Scope: "machine", Uninstall: "msi",
 		ProductCode: "{11111111-2222-3333-4444-555555555555}", Source: `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{11111111-2222-3333-4444-555555555555}`}
 	inv("pc-a", lo, protocol.Software{Name: "KB123", Version: "1", Scope: "machine", IsUpdate: true})
-	inv("pc-b", lo)
+	twice := protocol.Software{Name: "Repetido", Version: "3", Scope: "machine"}
+	inv("pc-b", lo, twice, twice)
 	inv("mac-a", protocol.Software{Name: "Leitor", Version: "2.0", Scope: "machine", Source: "/Applications/Leitor.app"},
 		protocol.Software{Name: "com.exemplo.leitor", Version: "2.0.0.1", Scope: "machine", Source: protocol.SourceMacReceipt})
 	velha := inv("pc-c", lo)
@@ -64,6 +65,9 @@ func testarSoftwareParque(t *testing.T, st contratoSoftwareParque) {
 	}
 	if r := got["KB123"]; !r.System || r.Machines != 1 {
 		t.Errorf("atualização: %+v", r)
+	}
+	if r := got["Repetido"]; r.Machines != 1 {
+		t.Errorf("duas vezes na mesma máquina: %+v", r)
 	}
 	// O recibo do instalador do Mac não é programa: continua lá depois de ele sair.
 	if app, recibo := got["Leitor"], got["com.exemplo.leitor"]; app.System || app.Machines != 1 || !recibo.System || recibo.Machines != 1 {
