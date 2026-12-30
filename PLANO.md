@@ -749,3 +749,31 @@ Pedido: *"técnicas de recuperação de falhas, o agente parou, ou foi excluído
 - [x] REC6 No servidor: o que houve, onde, quem precisa de uma pessoa; parâmetro para desligar; aviso
 - [x] REC7 O que nada no computador resolve (o antivírus tirou o arquivo): a GPO que conserta, e o que fazer
 - [x] REC99 Caça a bugs, testes que faltam, documentos e relatório
+
+## Fase 30: desempenho e uso intuitivo (noite de 30/12/2026)
+
+Pedido: *"Evoluir o sistema e melhorar as funcionalidades e buscar o maximo de desempenho e intuitivamente"*.
+
+**O que orienta.** (1) Medir antes de mexer, com um parque do tamanho do de verdade: 3.500 computadores e meses de histórico, montados pelo `TestPainelComOParqueInteiro`. (2) Só vale a mudança que a segunda medida confirma. (3) Ninguém espera por uma conta que o servidor pode fazer atrás. (4) Nada de função nova só para ter função nova.
+
+Estados: `[ ]` pendente, `[~]` em andamento, `[x]` concluída e validada, `[!]` bloqueada, `[-]` adiada.
+
+**P0 e P1 (defeitos)**
+
+- [ ] DES8 Caça a bugs nas telas principais, com o parque inteiro
+
+**P2 (melhorias)**
+
+- [x] DES1 A medida: todas as páginas do painel, com o parque inteiro, tempo e consultas de cada uma
+- [~] DES2 Programas do parque e duplicados: a página não espera mais pela conta
+- [ ] DES3 As páginas da BIOS e o relatório do mês
+- [ ] DES4 As páginas pesadas para o navegador (etiquetas, padronização, alertas, descoberta)
+- [ ] DES5 O que roda o tempo todo: check-in, alertas, entrega automática
+
+**P3 (interface)**
+
+- [ ] DES6 As telas principais abertas no computador e no celular com o parque inteiro: o que confunde, o que corta
+
+**P4 e P5 (testes e documentos)**
+
+- [ ] DES99 Testes que faltam, `docs/saude-servidor.md` (quinta rodada) e relatório

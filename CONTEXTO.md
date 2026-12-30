@@ -1,10 +1,10 @@
 # Contexto para retomar o trabalho
 
-Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, as Fases 26 a 28 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
+Atualizado a cada tarefa. Quem retoma lê, nesta ordem: `CLAUDE.md`, este arquivo, as Fases 26 a 30 do `PLANO.md`, `RELATORIO-MANHA.md` e o `git log`.
 
 ## Objetivo
 
-Cumprir o documento *Servidor de provisionamento multiplataforma 2.0* dentro do módulo Provisionamento que já existe. Item por item: `docs/provisionamento-requisitos.md`.
+Da Fase 30 (noite de 30/12/2026): deixar o painel mais rápido e mais fácil de usar, medindo antes e depois. Das fases anteriores: cumprir o documento *Servidor de provisionamento multiplataforma 2.0* dentro do módulo Provisionamento que já existe. Item por item: `docs/provisionamento-requisitos.md`.
 
 ## Arquitetura
 
@@ -43,6 +43,9 @@ foi tocada**: não há HP, Dell nem Lenovo aqui.
 Por último, a Fase 29, o agente que volta sozinho (`docs/recuperacao.md`): `internal/recovery` (as regras, sem sistema operacional nenhum), `cmd/agent/recovery*.go` (cada sistema),
 `internal/store/recoveries.go`, `internal/api/recovery.go` e `internal/alerts/recovery.go` (o servidor), migração 0173, e a linha da GPO que conserta em `internal/descoberta/instalar.go`. O
 `TestRecuperacaoDeVerdade` para e apaga o agente de verdade: só roda com `PATCHD_TEST_CORRECOES=1`, no CI. **O antivírus da casa não foi testado.**
+
+Agora, a Fase 30, desempenho e uso intuitivo. A régua é `cmd/server/panel_scale_test.go`: com `PATCHD_TEST_PAINEL=<esquema>` e o banco de teste, monta 3.500 computadores e mede cada página
+(`PATCHD_TEST_PAINEL_SO=/painel/bios` mede só as que contêm o texto, e mostra as consultas). `internal/api/keptread.go` é a cópia que responde na hora enquanto a nova é feita.
 
 ## Decisões
 
