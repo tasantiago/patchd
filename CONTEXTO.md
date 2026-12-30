@@ -47,6 +47,9 @@ Por último, a Fase 29, o agente que volta sozinho (`docs/recuperacao.md`): `int
 Agora, a Fase 30, desempenho e uso intuitivo. A régua é `cmd/server/panel_scale_test.go`: com `PATCHD_TEST_PAINEL=<esquema>` e o banco de teste, monta 3.500 computadores e mede cada página
 (`PATCHD_TEST_PAINEL_SO=/painel/bios` mede só as que contêm o texto, e mostra as consultas). `internal/api/keptread.go` é a cópia que responde na hora enquanto a nova é feita.
 
+**Estado da Fase 30 (30/12):** todas as tarefas concluídas. A busca do topo está em `internal/api/quicksearch.go` e a lista das telas em `internal/api/screens.go` (tela nova entra nela: o `TestTodaTelaEstaNaBusca`
+cobra); a página de erro em `errorpage.go`; `foldText` (em `panel_guidance.go`) é a comparação sem acento de todas as buscas. Pushes direto no `main`, em grupos, por pedido de quem mantém o projeto; nada de release nem de implantação.
+
 ## Decisões
 
 | Decisão | Porquê |

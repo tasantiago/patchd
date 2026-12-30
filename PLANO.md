@@ -762,7 +762,10 @@ Estados: `[ ]` pendente, `[~]` em andamento, `[x]` concluída e validada, `[!]` 
 
 - [x] DES9 A trava das campanhas e a do catálogo tinham o mesmo número: a sincronização parava as campanhas
 - [x] DES10 `-catalog-interval` e outras três opções da linha de comando eram ignoradas
-- [~] DES8 Caça a bugs nas telas principais, com o parque inteiro
+- [x] DES8 Caça a bugs nas telas principais, com o parque inteiro
+- [x] DES11 Pesquisar um prédio no formulário da campanha apagava o que já estava preenchido
+- [x] DES12 Padronização: a entrega procurava o computador só entre os 500 conferidos por último, e a página tinha 36 mil pixels
+- [x] DES15 A campanha pausada, que espera uma decisão, sumia atrás das que se repetem todo dia
 
 **P2 (melhorias)**
 
@@ -774,8 +777,14 @@ Estados: `[ ]` pendente, `[~]` em andamento, `[x]` concluída e validada, `[!]` 
 
 **P3 (interface)**
 
-- [~] DES6 As telas principais abertas no computador e no celular com o parque inteiro: o que confunde, o que corta
+- [x] DES6 As telas principais abertas no computador e no celular com o parque inteiro: o que confunde, o que corta
+
+- [x] DES13 Histórico do equipamento, Apple Business e auditoria do Shield sem código interno nem data em UTC
+- [x] DES14 Endereço errado e formulário recusado abrem uma página que explica, em vez de uma linha em inglês
+- [x] DES16 A busca do topo também acha telas, e nenhuma busca do painel olha o acento
+- [x] DES18 A Central conferida no navegador: tudo certo, menos o pedido adiado que terminava com "()"
+- [x] DES17 Pacotes de scripts em português (Bundles, Run e Timeout), e zero sem cor de alerta no Ao vivo
 
 **P4 e P5 (testes e documentos)**
 
-- [ ] DES99 Testes que faltam, `docs/saude-servidor.md` (quinta rodada) e relatório
+- [x] DES99 Testes que faltam, `docs/saude-servidor.md` (quinta rodada) e relatório

@@ -58,6 +58,21 @@ segundo fator e no RHBK.
 - O lugar fica 15 minutos num cookie do navegador, e só páginas do próprio painel são aceitas: um link
   montado por alguém não leva para outro site depois do login.
 
+## A busca do topo
+
+Um campo só, em qualquer página. O que ela entende, nesta ordem:
+
+- **um computador:** nome, IP, série, tombo, quem usa ou o começo do ID. Um resultado só abre direto; vários abrem a lista;
+- **uma tela do painel:** o nome abre a tela (`senha da BIOS em lote`, `campanhas`, `duplicados`). Um pedaço do nome, ou outro jeito de chamá-la (`senha`, `wsus`, `roubado`), mostra as telas e os assuntos da ajuda acima da lista de computadores. Só aparecem as que o perfil abre;
+- **uma pessoa**, para quem atende;
+- **um código de erro:** `1603`, `0x80070005`, `erro 691`.
+
+Nenhuma busca do painel olha maiúsculas nem acentos: `joao` acha João, e `predio` acha Prédio.
+
+Para quem desenvolve: a lista das telas está em `internal/api/screens.go`. O `TestTodaTelaEstaNaBusca` reprova a tela nova que ficou de fora.
+
+Endereço que não existe, página já apagada ou formulário recusado abrem uma página que diz o que houve, com a busca e a volta (`internal/api/errorpage.go`).
+
 ## Ajuda dentro do servidor
 
 `/painel/ajuda` exige uma sessão do painel e funciona sem consultar uma wiki ou
