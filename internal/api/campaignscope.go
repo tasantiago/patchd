@@ -58,6 +58,7 @@ type scopeForm struct {
 	PilotFloors            []scopeFloorGroup
 	Q                      string // a pesquisa que filtra a lista
 	Hidden                 int    // prédios fora da pesquisa
+	Search                 bool   // com a pesquisa de prédio (o formulário de Campanhas)
 }
 
 // scopeInput: o que o navegador mandou, ainda sem conferir.

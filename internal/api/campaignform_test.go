@@ -1,6 +1,9 @@
 package api_test
 
 import (
+	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -76,5 +79,47 @@ func TestCampanhaEmHorarioFixoPeloPainel(t *testing.T) {
 	f = formCampanha("quando", "horario", "hora", "25:00", "duracao", "180")
 	if b := pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, f).Body.String(); !strings.Contains(b, "Horário fixo: a hora em HH:MM") {
 		t.Error("hora inválida")
+	}
+}
+
+// Pesquisar um prédio no meio do formulário devolve tudo o que já foi preenchido, e não mostra erro do que falta.
+func TestPesquisarPredioNaoPerdeOFormulario(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	ids := parquePorPredio(t, st)
+	sede, forum := fmt.Sprint(ids["PREDIO SEDE"]), fmt.Sprint(ids["FORUM GERAL"])
+	send := func(kv ...string) (int, string) {
+		f := url.Values{"nome": {"curl de outubro"}, "tipo": {"update"}, "fontes": {"curl"}, "quando": {"janela"}, "observacao": {"24"}, "prazo": {"24"},
+			"predio": {sede}, "repetir": {"mes"}, "repetir_mes": {"12"}, "repetir_hora": {"03:15"}, "acao": {"buscar"}}
+		for i := 0; i+1 < len(kv); i += 2 {
+			f.Set(kv[i], kv[i+1])
+		}
+		r := pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, f)
+		return r.Code, r.Body.String()
+	}
+	code, b := send("predios", "forum", "nome", "")
+	if code != http.StatusOK || strings.Contains(b, `class="aviso erro"`) {
+		t.Errorf("a pesquisa respondeu %d, ou com erro", code)
+	}
+	for _, want := range []string{`value="update" checked`, `value="curl"`, `value="janela" checked`, `name="predio" value="` + sede + `" checked`, `name="predio" value="` + forum + `"`,
+		`name="predios" value="forum"`, `value="mes" checked`, `value="03:15"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("depois da pesquisa, faltou %q", want)
+		}
+	}
+	if _, b := send("predios", "nada com este nome", "predio", ""); strings.Contains(b, `<details class="escopo-predio"`) || !strings.Contains(b, "fora da pesquisa") {
+		t.Error("a pesquisa não filtrou")
+	}
+	// Limpar a pesquisa também é pesquisa.
+	if code, b := send("predios", "", "predios_antes", "forum"); code != http.StatusOK || !strings.Contains(b, `<form class="campanha"`) {
+		t.Errorf("limpar a pesquisa: %d", code)
+	}
+	// O Enter num campo aperta o primeiro botão, que é o Pesquisar: sem pesquisa, ele confere.
+	if _, b := send("quando", "prazo", "repetir", ""); !strings.Contains(b, "Conferir a campanha") {
+		t.Error("o Enter, sem pesquisa, não levou à conferência")
+	}
+	// Com erro em outro campo, a repetição escolhida continua no formulário.
+	if code, b := send("acao", "", "observacao", "7"); code != http.StatusUnprocessableEntity || !strings.Contains(b, "Escolha a observação da lista") || !strings.Contains(b, `value="mes" checked`) || !strings.Contains(b, `value="03:15"`) {
+		t.Errorf("a repetição se perdeu no erro (%d)", code)
 	}
 }

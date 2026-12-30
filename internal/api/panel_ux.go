@@ -167,6 +167,6 @@ input[type=search],.busca-lado input{font-size:1rem}
 .escopo input[name=predio]:checked{counter-increment:predios}.escopo input[name=andar]:checked{counter-increment:andares}
 .escopo-contador::after{content:counter(predios) " prédio(s) e " counter(andares) " andar(es) marcados; o total de equipamentos aparece na conferência"}
 .piloto select{display:block;margin-top:.35rem;max-width:100%}
-.escopo-busca{margin-bottom:.8rem}.escopo-busca a{margin-left:.6rem}
+.escopo-busca{display:flex;gap:.5rem;margin:.2rem 0 .6rem}.escopo-busca input{flex:1;min-width:0}
 @media(max-width:650px){.location-fields.deploy-horas{grid-template-columns:1fr}.deploy-dados{grid-template-columns:1fr}.deploy-dados dt{margin-top:.35rem}.deploy-botoes button{width:100%}.escopo-predio>summary{align-items:flex-start}}
 `

@@ -201,6 +201,7 @@ func (a *api) campaignsPage(w http.ResponseWriter, r *http.Request) {
 func (a *api) renderCampaigns(w http.ResponseWriter, r *http.Request, status int, v campaignsView) {
 	v.Form.TZ = a.panelLocation().String()
 	v.Form.MicrosoftOn = a.microsoftAllowed()
+	v.Form.Scope.Search = true
 	v.Form.Durations = nil
 	for _, m := range windowDurations {
 		v.Form.Durations = append(v.Form.Durations, durationOption{Minutes: m, Label: durationLabel(m)})
@@ -298,7 +299,10 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 	f.Wake = r.PostFormValue("ligar") == "1"
 	f.Origin, _ = strconv.ParseInt(r.PostFormValue("origem"), 10, 64)
 	f.scopeIn = readScopeInput(r.PostForm)
-	f.Scope = scopeFormFrom(o, f.scopeIn, "")
+	f.Scope = scopeFormFrom(o, f.scopeIn, texto.Clip(strings.TrimSpace(r.PostFormValue("predios")), 100))
+	// A repetição é lida já aqui, para não se perder quando outro campo está errado; o erro dela sai por último.
+	var repeatProblem string
+	f.Repeat, f.repeat, repeatProblem = parseRepeat(r.PostForm, a.panelLocation())
 	c := campaign.Campaign{Name: f.Name, Type: f.Type, Observe: time.Duration(f.ObserveH) * time.Hour,
 		TTL: time.Duration(f.TTLH) * time.Hour, UseWindow: f.When == "janela", MicrosoftFallback: f.Microsoft, Wake: f.Wake,
 		CloseDelay: time.Duration(f.Close) * time.Minute, AutoResend: f.Resend}
@@ -378,14 +382,10 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 			return c, f, "Informe os KBs da campanha (ex.: KB5127648)."
 		}
 	}
-	var problem string
-	if f.Repeat, f.repeat, problem = parseRepeat(r.PostForm, a.panelLocation()); problem != "" {
-		return c, f, problem
-	}
 	// Nos outros tipos, o campo de fontes está escondido (Aula 16.6): o que ficou nele de
 	// antes de trocar o tipo é ignorado, como o programa e o aviso. A validação completa vem
 	// com o escopo (parseCampaignForm).
-	return c, f, ""
+	return c, f, repeatProblem
 }
 
 func containsInt(list []int, x int) bool {
@@ -423,6 +423,12 @@ type campaignConfirmView struct {
 	Stopped         int        // quantas atualizações acabaram de deixar de ir sozinhas
 }
 
+// searchingBuildings: o pedido é a pesquisa de prédio, que devolve o formulário como estava. "Pesquisar" é o primeiro botão do formulário, e por isso é ele que
+// o Enter num campo qualquer aperta: sem pesquisa nenhuma, o Enter é o Conferir.
+func searchingBuildings(form url.Values) bool {
+	return form.Get("acao") == "buscar" && strings.TrimSpace(form.Get("predios"))+form.Get("predios_antes") != ""
+}
+
 // newCampaignAction: sem "confirmar", mostra a conferência; com ele, recalcula o escopo e
 // cria (se o escopo mudou desde a conferência, mostra a conferência de novo). "parar" para a
 // entrega automática do que a campanha leva, e volta à conferência.
@@ -438,6 +444,10 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 		return
 	}
 	c, targets, f, problem := a.parseCampaignForm(r, o)
+	searching := searchingBuildings(r.PostForm)
+	if searching {
+		problem = "" // o formulário ainda está no meio
+	}
 	// Terceiros (Aula 14.8): a mesma conferência da linha de comando e de cada etapa.
 	if problem == "" && c.Type == jobs.TypeThirdParty {
 		reason, err := a.campaigner().Ready(r.Context(), c.App, c.Version)
@@ -458,7 +468,7 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 		http.Redirect(w, r, back+"#campanha", http.StatusSeeOther)
 		return
 	}
-	if problem != "" || r.PostFormValue("corrigir") == "1" {
+	if problem != "" || searching || r.PostFormValue("corrigir") == "1" {
 		v := campaignsView{pageBase: a.baseFor(r.Context(), s, "Campanhas", "campanhas"), CanNew: true}
 		v.Error = problem
 		status := http.StatusUnprocessableEntity

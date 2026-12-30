@@ -2147,8 +2147,6 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{else}}<p class="vazio"><strong>Nenhuma campanha ainda.</strong> Uma campanha leva a mesma atualização aos prédios e andares escolhidos, com piloto opcional.{{if .CanNew}} <a href="#nova">Criar a primeira</a>{{end}}</p>{{end}}</div>
 {{if .NoKey}}<p class="muted">Criar campanhas pelo painel exige a chave de jobs no servidor (PATCHD_JOB_SIGNING_KEY_FILE).</p>{{end}}
 {{if .CanNew}}<section id="nova"><h2>Nova campanha</h2>
-<form class="busca escopo-busca" method="get" action="/painel/campanhas#nova">{{if .Form.Type}}<input type="hidden" name="tipo" value="{{.Form.Type}}">{{end}}{{if .Form.Program}}<input type="hidden" name="programa" value="{{.Form.Program}}">{{end}}<input type="search" name="predios" value="{{.Form.Scope.Q}}" maxlength="100" placeholder="Pesquisar prédio no escopo" aria-label="pesquisar prédio"><button class="sec" type="submit">Pesquisar</button>
-<a href="/painel/campanhas?todos=1#nova">Selecionar todos</a> <a href="/painel/campanhas#nova">Limpar seleção</a></form>
 <form class="campanha" method="post" action="/painel/campanhas/nova">
 <div class="campo"><label for="nome">Nome</label><input id="nome" name="nome" type="text" required maxlength="100" value="{{.Form.Name}}" placeholder="ex.: curl e bluez, outubro"></div>
 <fieldset class="campo tipos"><legend>Tipo</legend>
