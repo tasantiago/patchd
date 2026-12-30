@@ -27,6 +27,10 @@ func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent,
 	if mac != nil { // docs/macos.md; um *Keeper nil dentro da interface não seria nil
 		srv.MyMac = mac
 	}
+	srv.AtScreen = func(ctx context.Context, account string) bool {
+		users, err := hoststate.LoggedUsers(ctx)
+		return err != nil || atScreen(users, account)
+	}
 	if ag.InCall != nil {
 		srv.Presenting = ag.Presenting
 	}
@@ -36,6 +40,20 @@ func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent,
 			logger.Error("autoatendimento: canal local fechado; o app do usuário não vai conseguir falar com o agente", "error", err)
 		}
 	}()
+}
+
+// atScreen: a conta não está só com sessões desconectadas. A que o sistema não lista vale: quem chamou está na Central.
+func atScreen(users []protocol.LoggedUser, account string) bool {
+	away := false
+	for _, u := range users {
+		if strings.EqualFold(u.Account, account) {
+			if u.Active {
+				return true
+			}
+			away = true
+		}
+	}
+	return !away
 }
 
 const selfServiceText = `uso: patchd-agent selfservice <comando>

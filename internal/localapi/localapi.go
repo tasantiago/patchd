@@ -58,6 +58,8 @@ const (
 	OpPresenting            = "presenting"  // a pessoa está com uma apresentação em tela cheia
 	OpHelpReply             = "help_reply"  // a resposta de quem pediu, ou "não resolveu"
 	OpMacUpdate             = "mac_update"  // a atualização do macOS que a TI encomendou (docs/macos.md)
+	OpTalkCall              = "talk_call"   // há um técnico querendo conversar com esta pessoa? (docs/conversa.md)
+	OpTalk                  = "talk"        // a conversa: ID, Action (protocol.TalkRead...) e, ao dizer, Detail
 )
 
 // O que se faz no OpMacUpdate, além de ler (Action vazia).
@@ -75,6 +77,7 @@ const (
 	CodeOff         = "desligado"    // o autoatendimento está desligado no servidor
 	CodeUnavailable = "indisponivel" // o servidor não respondeu
 	CodeServer      = "servidor"     // o servidor recusou (credencial, versão etc.)
+	CodeNoTalk      = "sem_conversa" // a conversa não existe mais, ou não é desta conta
 	CodePrinter     = "impressora"   // o agente não conseguiu adicionar a impressora; Error diz por quê
 )
 
@@ -135,6 +138,9 @@ type Response struct {
 	Network *protocol.MyNetwork `json:"network,omitempty"`
 	// MyMac: no "mac_update" (nil: não há atualização para esta pessoa).
 	MyMac *protocol.MyMac `json:"my_mac,omitempty"`
+	// TalkCall: no "talk_call" (nil: ninguém quer conversar). Talk: no "talk".
+	TalkCall *protocol.TalkCall `json:"talk_call,omitempty"`
+	Talk     *protocol.TalkView `json:"talk,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`
@@ -328,7 +334,9 @@ type Server struct {
 	// jobs de campanha esperam, com limite. nil: o agente não usa.
 	Presenting func()
 	// MyMac: a atualização do macOS para quem chamou (internal/macupdate). nil: não é um Mac.
-	MyMac     MyMac
+	MyMac MyMac
+	// AtScreen: a sessão desta conta está na tela (e não desconectada). nil: vale qualquer sessão.
+	AtScreen  func(ctx context.Context, account string) bool
 	Backend   Backend
 	Logger    *slog.Logger
 	OnCreated func()
@@ -638,6 +646,8 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 			m.Remind = s.MyMac.Remind(ctx, id.Account)
 		}
 		return Response{OK: true, Account: id.Account, MyMac: m}
+	case OpTalkCall, OpTalk:
+		return s.talk(ctx, id, req)
 	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix, OpHelpPhoto:
 		return s.help(ctx, id, u, req)
 	default:

@@ -135,6 +135,7 @@ type Agent struct {
 	Alive     func(next time.Time)
 	CheckedIn func(noRecovery bool)
 	due       atomic.Pointer[time.Time]
+	talk      atomic.Pointer[protocol.TalkCall] // a conversa que espera quem está na tela (talk.go)
 	// Query responde as perguntas ao parque (internal/sensor). nil: o agente recusa.
 	Query func(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswer
 	// Diagnose faz o diagnóstico da máquina para o atendimento (internal/diag,
@@ -518,6 +519,7 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		a.Logger.Info("relé para fora da rede", "rele", state.Relay)
 	}
 	a.perfSent(len(perf), resp.Monitor)
+	a.setTalk(resp.Talk)
 	if a.CheckedIn != nil {
 		a.CheckedIn(resp.NoRecovery)
 	}

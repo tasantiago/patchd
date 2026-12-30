@@ -146,6 +146,7 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 	go app.Watch(ctx, appFirstCheck, appCheckEvery, notices)
 	go app.WatchNotices(ctx, appFirstCheck/2, appNoticesEvery, notices)
 	go app.WatchComputer(ctx, 2*appFirstCheck, userapp.ComputerEvery, notices)
+	go app.WatchTalk(ctx, userapp.TalkEvery, userapp.OpenURL, meeting.Presenting, notices) // um técnico quer conversar (docs/conversa.md)
 	go app.WatchPresenting(ctx, time.Minute, meeting.Presenting)
 	if runtime.GOOS == "darwin" { // a atualização do macOS que a TI pediu (docs/macos.md)
 		go app.WatchMac(ctx, 2*appFirstCheck, userapp.MacEvery, notices)

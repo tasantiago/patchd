@@ -367,6 +367,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	show, canShow := newMessage()
 	ag.Message = show
 	late(protocol.CapabilityMessage, canShow)
+	if opts.UserApp { // a conversa com o técnico é uma página da Central (docs/conversa.md)
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityTalk)
+	}
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {

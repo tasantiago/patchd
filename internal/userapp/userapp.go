@@ -112,6 +112,8 @@ type App struct {
 	shieldView *protocol.ShieldView
 	shieldAt   time.Time
 
+	talk talkState // a conversa com o técnico (talk.go)
+
 	kickOnce      sync.Once
 	kick          chan struct{}
 	fast          time.Duration // FastCheck; os testes encurtam
@@ -147,8 +149,11 @@ func (a *App) base() string { return "/s/" + a.Token + "/" }
 
 // TabURL é o endereço de uma aba ("": a padrão).
 func (a *App) TabURL(tab string) string {
-	if tab == "" {
+	switch tab {
+	case "":
 		return a.URL()
+	case tabTalk: // uma página só dela
+		return a.URL() + talkPath
 	}
 	return a.URL() + "?aba=" + tab
 }
@@ -273,6 +278,14 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.guideVote(w, r)
+		case (sub == talkPath || sub == talkLinesPath) && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+			a.talkPages(w, r, sub)
+		case (sub == talkSayPath || sub == talkEndPath) && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.talkAction(w, r, sub)
 		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder" || sub == "ajuda-avaliar" || sub == "ajuda-corrigir") && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -417,6 +430,7 @@ type reqView struct {
 }
 
 type pageData struct {
+	Talking                                   string // o técnico que está conversando com a pessoa (talk.go)
 	Title, Base, Account, Error, Checked, Tab string
 	Tabs                                      []tab
 	// Aula 19.1b: o layout do painel. Tabs são as do grupo Software; Computer, a do Reinício.
@@ -595,6 +609,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	d.Flash, a.flash = a.flash, nil
+	d.Talking = a.talk.with()
 	draft := a.draft
 	a.draft = nil
 	hdraft := a.helpDraft
@@ -1069,11 +1084,14 @@ type Notice struct {
 	IT     *protocol.SelfServiceNotice // um aviso da TI (notices.go)
 	Mine   []protocol.MyItem           // o que precisa de ação neste computador (mycomputer.go)
 	Mac    string                      // o lembrete da atualização do macOS (mac.go)
+	Talk   string                      // a conversa com o técnico (talk.go)
 }
 
 // Tab é a aba que o clique no aviso abre.
 func (n Notice) Tab() string {
 	switch {
+	case n.Talk != "":
+		return tabTalk
 	case n.Mac != "":
 		return tabMac
 	case len(n.Mine) > 0:
@@ -1127,6 +1145,8 @@ func clipBalloon(s string, max int) string {
 
 func noticeRaw(n Notice) (title, text string) {
 	switch {
+	case n.Talk != "":
+		return "Mensagem da equipe de TI", n.Talk
 	case n.Mac != "":
 		return "Atualização do Mac", n.Mac
 	case len(n.Mine) > 0:
@@ -1373,6 +1393,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </header>
 <main id="conteudo" tabindex="-1" class="aba-{{.Tab}}">
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
+{{with .Talking}}<p class="aviso atencao" role="status"><b>{{.}}, da equipe de TI, está conversando com você.</b> <a href="{{$.Base}}conversa">Abrir a conversa</a></p>{{end}}
 {{if and .Mac .Error}}<p class="aviso atencao sem-ti" role="status">{{.Error}} <b>Atualizar o Mac funciona assim mesmo.</b></p>{{template "mac" .}}
 {{else if and .Offline (or .Solve .Guides)}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador{{if .HasGuides}} e ler os guias{{end}} funciona assim mesmo.</b></p>{{if .Solve}}{{template "resolver" .}}{{else}}{{template "guias" .}}{{end}}
 {{else if .Error}}<section class="erro-central"><h1>Não foi possível abrir esta página</h1><p class="aviso erro" role="alert">{{.Error}}</p>{{if .Offline}}<p class="botoes"><a class="btn" href="{{.Base}}?aba=resolver">Conferir este computador</a></p>{{end}}</section>{{else}}
@@ -1411,7 +1432,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{end}}` + softwareTmpl + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl + macTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + softwareCSS + spaceCSS + solveCSS + changesCSS + macCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
+var pageCSS = ui.LayoutCSS + css + softwareCSS + spaceCSS + solveCSS + changesCSS + macCSS + shieldCSS + ui.TalkCSS + talkCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })
