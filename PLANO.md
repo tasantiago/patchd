@@ -760,19 +760,21 @@ Estados: `[ ]` pendente, `[~]` em andamento, `[x]` concluída e validada, `[!]` 
 
 **P0 e P1 (defeitos)**
 
-- [ ] DES8 Caça a bugs nas telas principais, com o parque inteiro
+- [x] DES9 A trava das campanhas e a do catálogo tinham o mesmo número: a sincronização parava as campanhas
+- [x] DES10 `-catalog-interval` e outras três opções da linha de comando eram ignoradas
+- [~] DES8 Caça a bugs nas telas principais, com o parque inteiro
 
 **P2 (melhorias)**
 
 - [x] DES1 A medida: todas as páginas do painel, com o parque inteiro, tempo e consultas de cada uma
-- [~] DES2 Programas do parque e duplicados: a página não espera mais pela conta
+- [x] DES2 Programas do parque e duplicados: a página não espera mais pela conta
 - [ ] DES3 As páginas da BIOS e o relatório do mês
-- [ ] DES4 As páginas pesadas para o navegador (etiquetas, padronização, alertas, descoberta)
-- [ ] DES5 O que roda o tempo todo: check-in, alertas, entrega automática
+- [x] DES4 As páginas pesadas para o navegador: Alertas (páginas, busca, reconhecer num clique), Padronização (computadores colados), Sem o agente (páginas). As etiquetas ficam como estão: a página é para imprimir
+- [x] DES5 O que roda o tempo todo, medido: 1.200 a 2.300 check-ins por segundo, e 5 ms de banco em 2 minutos com o servidor parado. Nada a mudar
 
 **P3 (interface)**
 
-- [ ] DES6 As telas principais abertas no computador e no celular com o parque inteiro: o que confunde, o que corta
+- [~] DES6 As telas principais abertas no computador e no celular com o parque inteiro: o que confunde, o que corta
 
 **P4 e P5 (testes e documentos)**
 

@@ -333,6 +333,32 @@ média" de 1,00 é uma conexão ocupada o tempo todo por aquela consulta. As do 
 banco gasta o tempo: é por elas que a próxima otimização começa. O texto é o do comando, com
 `$1`, `$2` no lugar dos valores.
 
+### Quinta rodada (30/12/2026): todas as páginas, com 3.500 computadores
+
+Medido numa máquina de 4 núcleos, com 3.500 computadores e meses de histórico de mentira. Quem monta o parque e abre cada
+página é o `TestPainelComOParqueInteiro` (`cmd/server/panel_scale_test.go`).
+
+| Página | Antes | Primeira vez | Depois |
+| --- | --- | --- | --- |
+| Programas do parque | 4,5 s | 1,7 s | 3 ms |
+| Programas duplicados | 1,3 s | 0,9 s | 5 ms |
+| Parâmetros da BIOS | 0,53 s | 0,24 s | 0,24 s |
+
+- **Programas e duplicados não fazem ninguém esperar.** A página mostra a lista que já existe e diz de quando ela é. Com mais
+  de 10 minutos, a lista nova é feita atrás, por uma pessoa só, e aparece na próxima abertura. Passadas 12 horas sem ninguém
+  abrir, a página espera pela conta.
+- **A conta também ficou mais leve**: cada computador entra uma vez por programa antes de somar, e o banco não ordena mais no disco.
+- **A sincronização do catálogo parava as campanhas.** As duas usavam o mesmo número de trava no banco. Durante a sincronização
+  nenhuma etapa era liberada, e o log dizia que outro servidor estava com a trava. Cada trabalho tem a sua, e um teste confere.
+- **Páginas menores no navegador**: Alertas de 38 mil para 5 mil pixels de altura, com busca; Sem o agente em páginas de 100; a
+  Padronização recebe os computadores colados, em vez de uma lista com o parque inteiro.
+
+As outras páginas respondem em menos de 0,4 s; a mais lenta é o Controle da BIOS.
+
+O que foi medido e ficou como está: 3.500 check-ins com estado, segurança e uma hora de amostras, 32 ao mesmo tempo, levaram de
+1,5 a 2,9 s (de 1.200 a 2.300 por segundo, com 6 a 11 consultas cada; `TestCheckinComOParqueInteiro`). Um parque desse tamanho, com
+check-in de hora em hora, faz um por segundo. Sem nenhum agente falando, as rotinas do servidor usaram 5 ms do banco em 2 minutos.
+
 ## 4. A tela
 
 - O veredito e as recomendações (o porquê, com os números, e o que fazer).

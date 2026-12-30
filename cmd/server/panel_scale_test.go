@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -57,45 +59,8 @@ func (q *queryCount) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 //
 //	PATCHD_TEST_DATABASE_URL=... PATCHD_TEST_PAINEL=medida go test ./cmd/server -run TestPainelComOParqueInteiro -v -timeout 20m
 func TestPainelComOParqueInteiro(t *testing.T) {
-	schema, only := os.Getenv("PATCHD_TEST_PAINEL"), os.Getenv("PATCHD_TEST_PAINEL_SO")
-	url := os.Getenv("PATCHD_TEST_DATABASE_URL")
-	if url == "" || !regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`).MatchString(schema) {
-		t.Skip("PATCHD_TEST_PAINEL (o nome do esquema) e PATCHD_TEST_DATABASE_URL não definidos")
-	}
-	n := 3500
-	if v, err := strconv.Atoi(os.Getenv("PATCHD_TEST_PAINEL_N")); err == nil && v > 0 {
-		n = v
-	}
-	ctx := context.Background()
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	count := &queryCount{}
-	cfg.ConnConfig.RuntimeParams["search_path"], cfg.ConnConfig.RuntimeParams["jit"] = schema, "off" // o jit como em store.Connect
-	cfg.ConnConfig.Tracer, cfg.MaxConns = count, 10
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+schema); err != nil {
-		t.Fatal(err)
-	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err := store.Migrate(ctx, pool, logger); err != nil {
-		t.Fatal(err)
-	}
-	pg := store.NewPostgres(pool)
-	var have int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM machines`).Scan(&have); err != nil {
-		t.Fatal(err)
-	}
-	if have == 0 {
-		t0 := time.Now()
-		fillFleet(t, ctx, pool, pg, n)
-		t.Logf("parque de %d computadores montado em %v", n, time.Since(t0).Round(time.Second))
-	}
+	ctx, _, pg, count, logger := scaleFleet(t)
+	only := os.Getenv("PATCHD_TEST_PAINEL_SO")
 	const session = panel.SessionPrefix + "sessao-de-medida-do-painel"
 	now := time.Now().UTC()
 	_ = pg.DeletePanelSession(ctx, identity.Hash(session))
@@ -162,6 +127,139 @@ func TestPainelComOParqueInteiro(t *testing.T) {
 	slices.SortFunc(out, func(a, b result) int { return cmp.Compare(b.warm, a.warm) })
 	for _, r := range out {
 		t.Logf("%-58s %3d  1a %6d ms %4d cons.  2a %6d ms %4d cons. %6d KB", r.path, r.code, r.cold.Milliseconds(), r.coldQ, r.warm.Milliseconds(), r.warm2, r.kb)
+	}
+}
+
+// scaleFleet abre o parque de medida, e o monta na primeira vez.
+func scaleFleet(t *testing.T) (context.Context, *pgxpool.Pool, *store.Postgres, *queryCount, *slog.Logger) {
+	t.Helper()
+	schema := os.Getenv("PATCHD_TEST_PAINEL")
+	url := os.Getenv("PATCHD_TEST_DATABASE_URL")
+	if url == "" || !regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`).MatchString(schema) {
+		t.Skip("PATCHD_TEST_PAINEL (o nome do esquema) e PATCHD_TEST_DATABASE_URL não definidos")
+	}
+	n := 3500
+	if v, err := strconv.Atoi(os.Getenv("PATCHD_TEST_PAINEL_N")); err == nil && v > 0 {
+		n = v
+	}
+	ctx := context.Background()
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := &queryCount{}
+	cfg.ConnConfig.RuntimeParams["search_path"], cfg.ConnConfig.RuntimeParams["jit"] = schema, "off" // o jit como em store.Connect
+	cfg.ConnConfig.Tracer, cfg.MaxConns = count, 10
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+schema); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := store.Migrate(ctx, pool, logger); err != nil {
+		t.Fatal(err)
+	}
+	pg := store.NewPostgres(pool)
+	var have int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM machines`).Scan(&have); err != nil {
+		t.Fatal(err)
+	}
+	if have == 0 {
+		t0 := time.Now()
+		fillFleet(t, ctx, pool, pg, n)
+		t.Logf("parque de %d computadores montado em %v", n, time.Since(t0).Round(time.Second))
+	}
+	return ctx, pool, pg, count, logger
+}
+
+// TestCheckinComOParqueInteiro: cada computador do parque de medida faz um check-in com estado, segurança e 60 minutos de amostras, 32 ao mesmo tempo. Também é
+// medida: o tempo no meio e no pior 1%, e as consultas de cada check-in.
+//
+//	PATCHD_TEST_DATABASE_URL=... PATCHD_TEST_PAINEL=medida go test ./cmd/server -run TestCheckinComOParqueInteiro -v
+func TestCheckinComOParqueInteiro(t *testing.T) {
+	ctx, pool, pg, count, logger := scaleFleet(t)
+	rows, err := pool.Query(ctx, `SELECT id FROM machines ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A credencial de cada um é a mesma palavra com o ID: só o servidor de mentira a aceita.
+	secret := func(id string) string { return identity.CredentialPrefix + strings.Repeat("m", 24) + id }
+	hashes := make([][]byte, len(ids))
+	for i, id := range ids {
+		hashes[i] = identity.Hash(secret(id))
+	}
+	if _, err := pool.Exec(ctx, `UPDATE machines m SET credential_hash = x.h FROM unnest($1::text[], $2::bytea[]) x(id, h) WHERE m.id = x.id`, ids, hashes); err != nil {
+		t.Fatal(err)
+	}
+	_, jobKey, _ := jobs.GenerateKey()
+	cs := newComplianceService(pg, logger)
+	if _, err := cs.Fleet(ctx); err != nil { // como no servidor, que já avaliou o parque
+		t.Fatal(err)
+	}
+	h := api.New(pg, logger, api.WithCompliance(cs), api.WithJobKey(jobKey))
+	now, yes := time.Now().UTC().Truncate(time.Minute), true
+	body := func(i int, id string) []byte {
+		req := protocol.CheckinRequest{AgentVersion: "v0.18.100", SentAt: now, Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityStandardization, protocol.CapabilityShield,
+			protocol.CapabilityDiagnose, protocol.CapabilityQuickFix, protocol.CapabilityIsolate, protocol.CapabilityScreen, protocol.CapabilityWinCache},
+			State: &protocol.MachineState{CollectedAt: now, Interfaces: []protocol.NetInterface{{Name: "Ethernet", MAC: fmt.Sprintf("00:1b:21:00:%02x:%02x", i>>8, i&255), IPv4: []string{fmt.Sprintf("10.%d.%d.%d/23", i%20, i>>8, i&255)}, Up: true}},
+				Disks:   []protocol.Disk{{Mount: "C:", FS: "NTFS", Model: "Disco de exemplo", Bus: "NVMe", TotalBytes: 512e9, FreeBytes: 200e9}},
+				Users:   []protocol.LoggedUser{{Account: fmt.Sprintf(`EXEMPLO\pessoa.%04d`, i), DisplayName: fmt.Sprintf("Pessoa %04d", i), Session: protocol.SessionConsole, Active: true}},
+				Posture: &protocol.Posture{CollectedAt: now, AVKnown: true, AdminsKnown: true, Firewall: &protocol.PostureFirewall{Name: "Firewall", Enabled: &yes}}}}
+		for m := range 60 {
+			req.Perf = append(req.Perf, protocol.PerfSample{At: now.Add(-time.Duration(60-m) * time.Minute), CPU: float64(10 + (i+m)%30), Mem: 40, Disks: map[string]float64{"C:": 39}})
+		}
+		b, err := json.Marshal(req)
+		if err != nil {
+			t.Error(err)
+		}
+		return b
+	}
+	for _, round := range []string{"primeira volta", "segunda volta"} {
+		took, codes := make([]time.Duration, len(ids)), sync.Map{}
+		count.mu.Lock()
+		count.seen = map[string]int{}
+		count.mu.Unlock()
+		q0, start, next := count.n.Load(), time.Now(), atomic.Int64{}
+		var wg sync.WaitGroup
+		for range 32 {
+			wg.Go(func() {
+				for i := int(next.Add(1)) - 1; i < len(ids); i = int(next.Add(1)) - 1 {
+					req := httptest.NewRequest("POST", "/api/v1/agent/checkin", bytes.NewReader(body(i, ids[i])))
+					req.Header.Set("Authorization", "Bearer "+secret(ids[i]))
+					req.Header.Set("Content-Type", "application/json")
+					rec, t0 := httptest.NewRecorder(), time.Now()
+					h.ServeHTTP(rec, req)
+					took[i] = time.Since(t0)
+					codes.Store(rec.Code, rec.Body.String())
+				}
+			})
+		}
+		wg.Wait()
+		all := time.Since(start)
+		slices.Sort(took)
+		t.Logf("%s: %d check-ins em %v (%.0f por segundo); metade em até %v, 99%% em até %v; %.1f consultas cada", round, len(ids), all.Round(time.Millisecond), float64(len(ids))/all.Seconds(),
+			took[len(took)/2].Round(time.Millisecond), took[len(took)*99/100].Round(time.Millisecond), float64(count.n.Load()-q0)/float64(len(ids)))
+		codes.Range(func(code, reply any) bool {
+			if t.Logf("    resposta %v", code); code != http.StatusOK {
+				t.Errorf("    %.200s", reply)
+			}
+			return true
+		})
+		count.mu.Lock()
+		for q, times := range count.seen {
+			if times >= len(ids)/10 {
+				t.Logf("    %.1f por check-in: %.200s", float64(times)/float64(len(ids)), q)
+			}
+		}
+		count.seen = nil
+		count.mu.Unlock()
 	}
 }
 
