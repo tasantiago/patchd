@@ -715,3 +715,17 @@ func TestVersaoNovaAguardandoATI(t *testing.T) {
 		t.Error("o Chrome aparece como em dia")
 	}
 }
+
+// O pedido adiado sem detalhe não termina com "()"; com detalhe, ele aparece.
+func TestPedidoAdiadoSemDetalhe(t *testing.T) {
+	loja := lojaDeTeste(0)
+	loja.Catalog.Requests = []protocol.SelfServiceJob{
+		{ID: 1, App: "7zip", Name: "7-Zip", State: "adiado", CloseAction: "atualizar"},
+		{ID: 2, App: "vscode", Name: "Visual Studio Code", State: "adiado", Detail: "Code.exe em uso"},
+	}
+	a := appDeTeste(&canal{loja: loja})
+	b := get(a, a.base()+"?aba=pedidos").Body.String()
+	if strings.Contains(b, "()") || !strings.Contains(b, "a Central fecha o programa e instala.") || !strings.Contains(b, "Feche o programa e peça de novo. (Code.exe em uso)") {
+		t.Errorf("a frase do pedido adiado: %s", b)
+	}
+}

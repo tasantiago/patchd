@@ -573,6 +573,14 @@ func fold(s string) string {
 	}, strings.ToLower(s))
 }
 
+// inParens: o detalhe técnico depois da frase, quando há um.
+func inParens(detail string) string {
+	if detail == "" {
+		return ""
+	}
+	return " (" + detail + ")"
+}
+
 func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
@@ -678,9 +686,9 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			switch j.State {
 			case "concluido", "pendente", "entregue", "aguardando aprovação":
 			case "adiado": // o programa estava aberto: o pedido não fica na fila sozinho
-				v.Detail = "Feche o programa e peça de novo. (" + j.Detail + ")"
+				v.Detail = "Feche o programa e peça de novo." + inParens(j.Detail)
 				if j.CloseAction != "" {
-					v.Detail = "O programa estava aberto. Salve o que estiver fazendo nele e use o botão abaixo: o patchd fecha o programa e instala. (" + j.Detail + ")"
+					v.Detail = "O programa estava aberto. Salve o que estiver fazendo nele e use o botão abaixo: a Central fecha o programa e instala." + inParens(j.Detail)
 				}
 			default:
 				v.Detail = j.Detail
