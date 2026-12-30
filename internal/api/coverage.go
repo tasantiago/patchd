@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,9 +32,10 @@ import (
 // recusados já viram, e por uma lista do AD, do ITSM ou do patrimônio.
 
 const (
-	coveragePath = "/painel/inventario/sem-agente"
-	coverageBody = coverage.MaxBytes + 1<<20
-	coverageRows = 300 // as linhas de cada quadro; o CSV leva todas
+	coveragePath  = "/painel/inventario/sem-agente"
+	coverageBody  = coverage.MaxBytes + 1<<20
+	coverageRows  = 100 // as linhas de cada página de um quadro; o CSV leva todas
+	coverageFirst = 20  // e as de cada quadro na visão geral, com o caminho para o resto
 	// listLooksWrong: com menos que isso da lista no patchd, em cem, ela deve ter vindo com a coluna errada.
 	listLooksWrong = 5
 )
@@ -419,6 +421,7 @@ type coverageView struct {
 	List                                   *coverageListView
 	NoSources                              bool // nenhuma fonte e nenhuma lista: não há com que conferir
 	MaxMB                                  int
+	Shown, Prev, Next                      string // as páginas do quadro escolhido
 }
 
 type coverageListView struct {
@@ -457,6 +460,34 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 		v.Flash = name + " voltou a contar."
 	}
 	rows := a.coverageRowsOf(rep, now, v.Admin)
+	// cut: de onde até onde vão as linhas de um quadro. Sem filtro, só o começo de cada um; com ele, a página pedida.
+	cut := func(n int) (from, to int) {
+		if v.See == "" {
+			return 0, min(n, coverageFirst)
+		}
+		page, pages := pageOf(q.Get("pagina"), n, coverageRows)
+		from, to = (page-1)*coverageRows, min(page*coverageRows, n)
+		at := func(page int) string {
+			u := url.Values{"ver": {v.See}, "pagina": {strconv.Itoa(page)}}
+			if v.Q != "" {
+				u.Set("q", v.Q)
+			}
+			if v.Signal != "" {
+				u.Set("sinal", v.Signal)
+			}
+			return coveragePath + "?" + u.Encode() + "#" + v.See
+		}
+		if pages > 1 {
+			v.Shown = fmt.Sprintf("%d a %d de %d", from+1, to, n)
+		}
+		if page > 1 {
+			v.Prev = at(page - 1)
+		}
+		if page < pages {
+			v.Next = at(page + 1)
+		}
+		return from, to
+	}
 	v.Signal, v.Groups = stalledFilter(q), stalledGroups
 	v.GroupCounts = make(map[string]int)
 	for _, row := range rows[covStalled] {
@@ -496,7 +527,8 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 		recovered = filterRecoveries(recovered, v.Q)
 		v.NRecovery = len(recovered)
 		v.Found += v.NRecovery
-		v.Recovery = recovered[:min(v.NRecovery, coverageRows)]
+		from, to := cut(v.NRecovery)
+		v.Recovery = recovered[from:to]
 	}
 	for _, x := range []struct {
 		see string
@@ -510,7 +542,8 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 			v.StalledFound = len(found)
 		}
 		v.Found += len(found)
-		*x.dst = found[:min(len(found), coverageRows)]
+		from, to := cut(len(found))
+		*x.dst = found[from:to]
 	}
 	v.NoSources = !rep.HasList && len(rep.Missing) == 0 && len(rep.Stalled) == 0
 	if v.See == covExempt {
@@ -778,7 +811,7 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 {{if eq .See "parados"}}<select name="sinal" aria-label="Atividade após o último contato"><option value="">Todos os sinais ({{.NStalled}})</option>
 {{range .Groups}}<option value="{{.Key}}"{{if eq $.Signal .Key}} selected{{end}}>{{.Label}} ({{index $.GroupCounts .Key}})</option>{{end}}</select>{{end}}
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, sistema, IP ou quem viu" aria-label="buscar"><button type="submit">Buscar</button>{{if or .Q .See}} <a class="btn" href="/painel/inventario/sem-agente">Limpar</a>{{end}} <button class="sec" type="submit" formaction="/painel/inventario/sem-agente.csv">CSV</button></form>
-{{if or (eq .See "recuperacao") .Recovery}}<div class="card" id="recuperacao"><div class="card-cab"><h2>Agente que parou</h2><span class="muted">{{.NRecovery}}{{if gt .NRecovery (len .Recovery)}} · Exibindo {{len .Recovery}}. O CSV inclui todos.{{end}}</span></div>
+{{if or (eq .See "recuperacao") .Recovery}}<div class="card" id="recuperacao"><div class="card-cab"><h2>Agente que parou</h2><span class="muted">{{.NRecovery}}</span></div>
 {{if .RecoveryOff}}<p class="aviso atencao">A recuperação automática está desligada em Configuração › Parâmetros: o agente que parar fica parado.</p>{{end}}
 <p>Quando o agente é parado, desativado ou apagado, a recuperação do próprio computador o põe de volta em poucos minutos. Vêm primeiro os que ela não conseguiu e os que pararam 3 vezes ou mais em 7 dias.</p>
 <details><summary>O que fazer quando ele não volta</summary><ol>
@@ -786,14 +819,14 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <li><b>Para a toda hora.</b> Veja o motivo na linha: uma ferramenta de limpeza, ou alguém com administrador local. Se é de propósito, use <code>patchd-agent service pause 8h</code> no computador, e ele fica parado até lá.</li>
 <li><b>A versão nova não ficou de pé.</b> Ele voltou para a anterior. Não publique essa versão para mais gente.</li>
 <li><b>Não sobrou nada no computador.</b> Instale por cima, com o mesmo instalador: a identidade fica.</li></ol></details>
-{{if .Recovery}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Quando</th><th>O que houve</th><th>Como está</th><th>Em 7 dias</th></tr></thead><tbody>{{range .Recovery}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.Version}}</small></td><td class="nowrap">{{.At}}</td><td class="col-texto">{{.What}}{{with .Why}}<br><small class="muted">{{.}}</small>{{end}}</td><td><span class="job {{.Class}}">{{.State}}</span></td><td>{{if .Times}}{{.Times}} vez(es){{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .Recovery}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Quando</th><th>O que houve</th><th>Como está</th><th>Em 7 dias</th></tr></thead><tbody>{{range .Recovery}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.Version}}</small></td><td class="nowrap">{{.At}}</td><td class="col-texto">{{.What}}{{with .Why}}<br><small class="muted">{{.}}</small>{{end}}</td><td><span class="job {{.Class}}">{{.State}}</span></td><td>{{if .Times}}{{.Times}} vez(es){{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>{{if gt .NRecovery (len .Recovery)}}{{if .See}}{{template "cobertura-paginas" .}}{{else}}<p><a href="?ver=recuperacao#recuperacao">Ver todos os {{.NRecovery}} →</a></p>{{end}}{{end}}
 {{else}}<p class="muted">{{if .Q}}Nenhum com essa busca.{{else}}Nenhum agente parou nos últimos 30 dias.{{end}}</p>{{end}}</div>{{end}}
 {{if or (eq .See "sem-central") (and (eq .See "") .Central)}}<div class="card" id="sem-central"><div class="card-cab"><h2>Com o agente, e sem a Central</h2><span class="muted">{{.NCentral}}</span></div>
 <p>O agente pôs a Central no computador, e o arquivo sumiu. Só um administrador ou o antivírus conseguem apagá-lo. Se foram muitos de uma vez, logo depois de uma versão nova, é quase certo que seja um <b>alarme falso</b>: não publique para mais gente.</p>
 <ol><li>Na console do antivírus, veja o nome da detecção e o SHA-256 do arquivo que ele segurou.</li><li>Compare com o do <code>patchd-app.exe</code> publicado (no fim do <code>deploy/agente.sh</code>, ou em <code>dist/SHA256SUMS</code>). Se for diferente, não é o nosso: isole o computador, na aba Segurança dele, e trate como incidente.</li><li>Se for igual, a exceção é da equipe de segurança. Feita, o agente põe a Central de volta sozinho, em até um dia; para já, abra o instalador por cima.</li></ol>
-{{if .Central}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Agente</th><th>O que houve</th><th>O agente falou</th></tr></thead><tbody>{{range .Central}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a></td><td>{{.System}}</td><td class="col-texto">{{range .Signs}}{{.}}{{end}}</td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>
+{{if .Central}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Agente</th><th>O que houve</th><th>O agente falou</th></tr></thead><tbody>{{range .Central}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a></td><td>{{.System}}</td><td class="col-texto">{{range .Signs}}{{.}}{{end}}</td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>{{if gt .NCentral (len .Central)}}{{if .See}}{{template "cobertura-paginas" .}}{{else}}<p><a href="?ver=sem-central#sem-central">Ver todos os {{.NCentral}} →</a></p>{{end}}{{end}}
 {{else}}<p class="muted">Nenhum{{if .Q}} com essa busca{{end}}.</p>{{end}}</div>{{end}}
-{{if or (eq .See "parados") (and (eq .See "") .Stalled)}}<div class="card" id="parados"><div class="card-cab"><h2>Agente sem contato</h2><span class="muted">{{.StalledFound}} de {{.NStalled}}{{if gt .StalledFound (len .Stalled)}} · Exibindo {{len .Stalled}}. O CSV inclui todos os resultados.{{end}}</span></div>
+{{if or (eq .See "parados") (and (eq .See "") .Stalled)}}<div class="card" id="parados"><div class="card-cab"><h2>Agente sem contato</h2><span class="muted">{{.StalledFound}} de {{.NStalled}}</span></div>
 <p>O agente não responde há pelo menos 24 h. Outra fonte registrou atividade depois do último contato. O serviço pode estar em execução.</p>
 {{if not .See}}<p><a class="btn" href="?ver=parados#filtros">Filtrar por sinal e exportar</a></p>{{end}}
 {{if .Stalled}}<details><summary>Como recuperar a comunicação</summary>
@@ -802,12 +835,12 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <li>Se o serviço estiver ativo, confira a URL, a porta e o acesso ao servidor ou relé. Se o serviço ou o arquivo estiver ausente, confira a quarentena e use o instalador oficial sem apagar a identidade do computador.</li>
 <li>Confirme um novo contato no inventário. Enquanto o agente estiver sem comunicação, ele não recebe tarefas do PatchD.</li></ol></details>
 <div class="tabela"><table><thead><tr><th>Computador</th><th>Último contato</th><th>Atividade posterior</th><th>O que verificar</th></tr></thead>
-<tbody>{{range .Stalled}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.System}}</small></td><td class="nowrap">{{.Seen}}</td><td><b>{{.Group.Label}}</b>{{range .Signs}}<br>{{.}}{{end}}</td><td>{{.Group.Advice}}{{if .Link}} <a href="{{.Link}}">{{.LinkText}}</a>{{end}}</td></tr>{{end}}</tbody></table></div>
+<tbody>{{range .Stalled}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.System}}</small></td><td class="nowrap">{{.Seen}}</td><td><b>{{.Group.Label}}</b>{{range .Signs}}<br>{{.}}{{end}}</td><td>{{.Group.Advice}}{{if .Link}} <a href="{{.Link}}">{{.LinkText}}</a>{{end}}</td></tr>{{end}}</tbody></table></div>{{if gt .StalledFound (len .Stalled)}}{{if .See}}{{template "cobertura-paginas" .}}{{else}}<p><a href="?ver=parados#parados">Ver todos os {{.NStalled}} →</a></p>{{end}}{{end}}
 {{else}}<p class="muted">Nenhum computador com esses filtros.</p>{{end}}</div>{{end}}
-{{if or (eq .See "faltam") (and (eq .See "") .Missing)}}<div class="card" id="faltam"><div class="card-cab"><h2>Sem o agente</h2><span class="muted">{{.NMissing}}{{if gt .Found (len .Missing)}}{{if eq .See "faltam"}}, os {{len .Missing}} primeiros; o CSV leva todos{{end}}{{end}} · <a href="?ver=dispensados">{{.NExempt}} dispensado{{if ne .NExempt 1}}s{{end}}</a></span></div>
+{{if or (eq .See "faltam") (and (eq .See "") .Missing)}}<div class="card" id="faltam"><div class="card-cab"><h2>Sem o agente</h2><span class="muted">{{.NMissing}} · <a href="?ver=dispensados">{{.NExempt}} dispensado{{if ne .NExempt 1}}s{{end}}</a></span></div>
 {{if .Missing}}<p class="muted">Para instalar em muitos: a <a href="/painel/configuracao?aba=agente">GPO com o instalador</a> alcança os que ligarem na rede. Num só, dois cliques no arquivo.</p>
 <div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>IP</th><th>Quem o viu</th><th></th></tr></thead>
-<tbody>{{range .Missing}}<tr><td><b>{{.Name}}</b></td><td>{{.System}}</td><td><code>{{.IP}}</code></td><td>{{range $i, $s := .Signs}}{{if $i}}<br>{{end}}{{$s}}{{end}}</td><td class="nowrap">{{if .Link}}<a class="btn" href="{{.Link}}">{{.LinkText}}</a>{{end}}{{if .Exempt}} <form class="inline" method="post" action="/painel/inventario/sem-agente/dispensar"><input type="hidden" name="nome" value="{{.Exempt}}"><button class="sec" type="submit" title="Não precisa do agente: sai da conta">Dispensar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
+<tbody>{{range .Missing}}<tr><td><b>{{.Name}}</b></td><td>{{.System}}</td><td><code>{{.IP}}</code></td><td>{{range $i, $s := .Signs}}{{if $i}}<br>{{end}}{{$s}}{{end}}</td><td class="nowrap">{{if .Link}}<a class="btn" href="{{.Link}}">{{.LinkText}}</a>{{end}}{{if .Exempt}} <form class="inline" method="post" action="/painel/inventario/sem-agente/dispensar"><input type="hidden" name="nome" value="{{.Exempt}}"><button class="sec" type="submit" title="Não precisa do agente: sai da conta">Dispensar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{if gt .NMissing (len .Missing)}}{{if .See}}{{template "cobertura-paginas" .}}{{else}}<p><a href="?ver=faltam#faltam">Ver todos os {{.NMissing}} →</a></p>{{end}}{{end}}
 {{else}}<p class="muted">Nenhum{{if .Q}} com essa busca{{end}}.</p>{{end}}</div>{{end}}
 {{if eq .See "dispensados"}}<div class="card" id="dispensados"><div class="card-cab"><h2>Dispensados do agente</h2><span class="muted">{{.NExempt}} computador{{if ne .NExempt 1}}es{{end}}</span></div>
 <p class="muted">Quem não precisa do patchd, como um servidor cuidado por outra ferramenta. Não contam na cobertura.</p>
@@ -815,15 +848,17 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <label>Nome, ou o começo com * <input name="nome" maxlength="64" required placeholder="SRV-*"></label> <label>Motivo <input name="motivo" maxlength="{{.MaxReason}}" placeholder="Ex.: servidores, cuidados pela infraestrutura"></label> <button type="submit">Dispensar</button></form>{{end}}
 {{if .Exemptions}}<div class="tabela"><table><thead><tr><th>Nome</th><th>Computadores</th><th>Motivo</th><th>Quem</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
 <tbody>{{range .Exemptions}}<tr><td><code>{{.Name}}</code></td><td class="num">{{.N}}</td><td class="col-texto">{{.Reason}}</td><td>{{.By}}<br><small class="muted">{{.At}}</small></td>{{if $.Admin}}<td><form class="inline" method="post" action="/painel/inventario/sem-agente/contar"><input type="hidden" name="nome" value="{{.Name}}"><button class="sec" type="submit">Voltar a contar</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Ninguém.</p>{{end}}
-{{if .Exempted}}<h3>Os computadores</h3><div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>IP</th><th>Quem o viu</th><th>Dispensado por</th></tr></thead><tbody>{{range .Exempted}}<tr><td><b>{{.Name}}</b></td><td>{{.System}}</td><td><code>{{.IP}}</code></td><td>{{range $i, $s := .Signs}}{{if $i}}<br>{{end}}{{$s}}{{end}}</td><td><code>{{.Exempt}}</code></td></tr>{{end}}</tbody></table></div>{{end}}</div>{{end}}
+{{if .Exempted}}<h3>Os computadores</h3><div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>IP</th><th>Quem o viu</th><th>Dispensado por</th></tr></thead><tbody>{{range .Exempted}}<tr><td><b>{{.Name}}</b></td><td>{{.System}}</td><td><code>{{.IP}}</code></td><td>{{range $i, $s := .Signs}}{{if $i}}<br>{{end}}{{$s}}{{end}}</td><td><code>{{.Exempt}}</code></td></tr>{{end}}</tbody></table></div>{{template "cobertura-paginas" .}}{{end}}</div>{{end}}
 {{if and (eq .See "") (not .Missing) .NExempt}}<p class="muted"><a href="?ver=dispensados">{{.NExempt}} dispensado{{if ne .NExempt 1}}s{{end}} do agente</a></p>{{end}}
 {{if eq .See "silencio"}}<div class="card" id="silencio"><div class="card-cab"><h2>Em silêncio</h2><span class="muted">{{.NQuiet}}</span></div>
-<p class="muted">Têm o agente, não falam há mais de 7 dias, e nenhuma outra fonte os viu ligados: desligados, guardados, fora da rede sem o relé, ou já fora de uso. Os que não voltam podem ser aposentados.</p>{{template "cobertura-maquinas" .Quiet}}</div>{{end}}
+<p class="muted">Têm o agente, não falam há mais de 7 dias, e nenhuma outra fonte os viu ligados: desligados, guardados, fora da rede sem o relé, ou já fora de uso. Os que não voltam podem ser aposentados.</p>{{template "cobertura-maquinas" .Quiet}}{{template "cobertura-paginas" .}}</div>{{end}}
 {{if eq .See "fora-de-uso"}}<div class="card" id="fora-de-uso"><div class="card-cab"><h2>Na lista, e parecem fora de uso</h2><span class="muted">{{.NUnused}}</span></div>
 <p class="muted">Sem o agente, e a lista diz que ninguém entra neles há mais de 90 dias. Não contam na cobertura. No AD, são contas a limpar.</p>
-{{if .Unused}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>Último uso, pela lista</th></tr></thead><tbody>{{range .Unused}}<tr><td><b>{{.Name}}</b></td><td>{{.System}}</td><td>{{.Used}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Nenhum.</p>{{end}}</div>{{end}}
+{{if .Unused}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>Último uso, pela lista</th></tr></thead><tbody>{{range .Unused}}<tr><td><b>{{.Name}}</b></td><td>{{.System}}</td><td>{{.Used}}</td></tr>{{end}}</tbody></table></div>{{template "cobertura-paginas" .}}{{else}}<p class="muted">Nenhum.</p>{{end}}</div>{{end}}
 {{if eq .See "fora-da-lista"}}<div class="card" id="fora-da-lista"><div class="card-cab"><h2>Com o agente, e fora da lista</h2><span class="muted">{{.NExtra}}</span></div>
-<p class="muted">Computador novo, fora do domínio, com outro nome, ou que não devia estar aqui.</p>{{template "cobertura-maquinas" .Extra}}</div>{{end}}
+<p class="muted">Computador novo, fora do domínio, com outro nome, ou que não devia estar aqui.</p>{{template "cobertura-maquinas" .Extra}}{{template "cobertura-paginas" .}}</div>{{end}}
 {{template "fim"}}`))
 
 var _ = template.Must(pages.New("cobertura-maquinas").Parse(`{{if .}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Sistema</th><th>IP</th><th>O agente falou</th></tr></thead><tbody>{{range .}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a></td><td>{{.System}}</td><td><code>{{.IP}}</code></td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Nenhum.</p>{{end}}`))
+
+var _ = template.Must(pages.New("cobertura-paginas").Parse(`{{if .Shown}}<nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>{{end}}`))

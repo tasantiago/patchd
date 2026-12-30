@@ -710,6 +710,9 @@ func printEval(ev machineEval, verbose bool, now time.Time, out io.Writer) {
 	}
 	if ev.Note != "" {
 		fmt.Fprintf(out, "Sem avaliação: %s\n", ev.Note)
+		if strings.Contains(ev.Note, "não está no catálogo do MSRC") {
+			fmt.Fprintln(out, "  Se for da mesma linha de atualizações de outra versão, avalie com -como VERSÃO (ex.: -como 25H2)")
+		}
 		return
 	}
 	if ev.Windows != nil {

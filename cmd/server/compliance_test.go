@@ -222,7 +222,7 @@ func TestEvaluateMachine(t *testing.T) {
 
 	for prefixo, nota := range map[string]string{
 		"bbbb": "Fedora 41 não está no catálogo do Bodhi",
-		"287d": "Windows 11 26H2 (amd64) não está no catálogo do MSRC; versões no catálogo: 24H2, 25H2. Se for uma versão nova da mesma linha de atualizações, avalie com -como VERSÃO",
+		"287d": "Windows 11 26H2 (amd64) não está no catálogo do MSRC; versões no catálogo: 24H2, 25H2. Se for uma versão nova, ela passa a ser avaliada quando a Microsoft a puser no catálogo\n  Se for da mesma linha de atualizações de outra versão, avalie com -como VERSÃO",
 		"cccc": "ainda não enviou inventário",
 	} {
 		ev, err := evaluateMachine(ctx, banco, prefixo, evalOptions{})

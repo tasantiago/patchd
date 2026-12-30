@@ -135,10 +135,10 @@ func WindowsProductFor(info protocol.OSInfo, assume string, products []MSRCProdu
 	if len(versions) > 0 {
 		note += fmt.Sprintf("; versões no catálogo: %s", strings.Join(versions, ", "))
 	} else {
-		note += "; o catálogo do MSRC não tem produtos dessa família (sincronizado?)"
+		note += "; o catálogo do MSRC ainda não tem produtos dessa família"
 	}
 	if !t.Assumed {
-		note += ". Se for uma versão nova da mesma linha de atualizações, avalie com -como VERSÃO"
+		note += ". Se for uma versão nova, ela passa a ser avaliada quando a Microsoft a puser no catálogo"
 	}
 	return WindowsTarget{}, note, false
 }

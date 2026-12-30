@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/coverage"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/integrations/visionone"
 	"github.com/tasantiago/patchd/internal/panel"
@@ -464,4 +466,24 @@ func TestCoberturaPorSinal(t *testing.T) {
 			t.Error("somente o administrador deve receber o atalho de registros recusados")
 		}
 	})
+}
+
+// Um quadro cheio tem páginas, e a visão geral mostra o começo e leva ao resto. Antes, os quadros paravam nas 300 linhas, e o "Em silêncio" nem dizia que havia mais.
+func TestSemOAgenteTemPaginas(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	list := store.CoverageList{By: "ana.souza", At: time.Now()}
+	for i := range 205 {
+		list.Items = append(list.Items, coverage.Item{Name: fmt.Sprintf("LISTA-%03d", i)})
+	}
+	if err := st.SaveCoverageList(context.Background(), list); err != nil {
+		t.Fatal(err)
+	}
+	b := pagina(h, "GET", semAgente, sessaoTeste, nil).Body.String()
+	if n := strings.Count(b, "<b>LISTA-"); n != 20 || !strings.Contains(b, `<a href="?ver=faltam#faltam">Ver todos os 205 →</a>`) {
+		t.Errorf("a visão geral mostra %d linhas, ou não leva às outras", n)
+	}
+	b = pagina(h, "GET", semAgente+"?ver=faltam&q=lista&pagina=3", sessaoTeste, nil).Body.String()
+	if n := strings.Count(b, "<b>LISTA-"); n != 5 || !strings.Contains(b, "201 a 205 de 205") || !strings.Contains(b, `?pagina=2&amp;q=lista&amp;ver=faltam#faltam">‹ anterior`) || strings.Contains(b, "próxima ›") {
+		t.Errorf("a última página tem %d linhas, ou perdeu a busca", n)
+	}
 }
