@@ -61,6 +61,21 @@ jobs:
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: bash .github/workflows/mac-root.sh
+      # A conversa inteira na área de trabalho deste Windows: com o monitor que ele tem e com três simulados. As fotos (só nomes fictícios) ficam 5 dias.
+      - name: A janela da conversa neste Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/fotos/um" "$RUNNER_TEMP/fotos/tres"
+          PATCHD_TEST_FOTOS="$RUNNER_TEMP/fotos/um" go test -v -count=1 -run '^TestJanelaDeVerdade$' ./internal/chatwin
+          PATCHD_TEST_TELAS=111 PATCHD_TEST_FOTOS="$RUNNER_TEMP/fotos/tres" go test -v -count=1 -run '^TestJanelaDeVerdade$' ./internal/chatwin
+      - if: runner.os == 'Windows' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: janela-da-conversa
+          path: ${{ runner.temp }}/fotos/
+          retention-days: 5
+          if-no-files-found: ignore
       - name: Ligar o WinRM com HTTPS neste Windows
         if: runner.os == 'Windows'
         shell: powershell

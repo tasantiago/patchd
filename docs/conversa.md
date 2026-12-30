@@ -12,9 +12,9 @@ não há fila, e o ITSM continua sendo a porta de entrada.
 
 1. Na página do computador, **Conversar com a pessoa**: o técnico escreve a primeira mensagem (o que
    precisa, com o número do chamado se houver) e abre a conversa.
-2. O servidor chama o computador pelo canal em tempo real. Em segundos, a página da conversa abre para
-   quem está na tela, com um aviso no ícone da Central, o usuário do técnico e o lembrete de que **a TI
-   nunca pede senha**.
+2. O servidor chama o computador pelo canal em tempo real. Em segundos, a conversa aparece para quem está na
+   tela, com o usuário do técnico e o lembrete de que **a TI nunca pede senha**: no Windows, numa **janela perto do
+   relógio**; no Mac e no Linux, na página da Central, com um aviso no ícone.
 3. Os dois escrevem. As mensagens novas aparecem sozinhas, sem recarregar a página.
 4. O técnico termina dizendo como acabou: **Resolvido sem acessar**, ou segue para a
    [Tela remota](tela-remota.md), pedida na própria conversa: quem pediu, o motivo, por quanto tempo e se é só para ver
@@ -24,17 +24,46 @@ não há fila, e o ITSM continua sendo a porta de entrada.
 **Computadores › Inventário e programas › Acesso remoto** mostra as conversas abertas agora e, nos últimos 30 dias, quantas se
 resolveram sem acessar, quantas seguiram para o acesso e quantas ficaram sem resposta.
 
+## A janela perto do relógio (Windows)
+
+Aparece por cima das outras, no canto do monitor em que a pessoa está trabalhando, e **não tira o teclado** de quem está
+digitando. Tem as mensagens, três respostas prontas até a pessoa escrever ("Pode falar", "Só um minuto", "Pode me
+ligar?"), o campo de escrever (Enter envia, Shift+Enter pula linha) e **Encerrar a conversa**, que pede um segundo
+clique. Dá para arrastar pelo cabeçalho. Minimizada, vira uma **bolinha** com as iniciais do técnico, e a mensagem nova
+fica marcada nela.
+
+**Para quem tem mais de um monitor**, enquanto a pessoa não percebe:
+
+- cada um dos **outros** monitores mostra um cartão no canto, com o nome do técnico, o começo da mensagem e **Responder
+  aqui**, que traz a conversa para aquele monitor;
+- a **borda de todos os monitores** acende devagar, em laranja, por uns 4 segundos;
+- toca o som de mensagem do próprio Windows (o que a pessoa escolheu, ou nenhum) e o botão da barra de tarefas pisca.
+
+Clicar, escrever ou parar o mouse em cima da janela já conta como percebido, e tudo isso some. Sem sinal, a chamada se
+repete aos 25 segundos, 1 minuto depois e 2 minutos depois; depois disso, só os cartões ficam. Quem saiu da mesa é chamado
+quando volta a usar o computador. Já na conversa, a mensagem nova só toca. Com uma apresentação em tela cheia, nada
+aparece por cima dela.
+
+O pedido para ver a tela (ou para rodar comandos), **com conversa ou sem ela**, também acende a borda e põe os cartões,
+que dizem para responder **Sim ou Não na pergunta do Windows**: ela aparece num monitor só, e tem 1 minuto. A resposta
+continua sendo só nela.
+
+Se a janela não puder abrir, a conversa abre no navegador, como no Mac e no Linux.
+
 ## O que o painel diz enquanto isso
 
 | Situação | O que quer dizer |
 |---|---|
 | Chamando | o computador ainda não mostrou a conversa |
-| Na tela de EXEMPLO\ana.souza | a página abriu para essa conta |
-| Apresentando em tela cheia | há uma apresentação: chegou um aviso, e a página abre quando ela terminar |
-| Respondeu | a pessoa escreveu |
-| Sem ninguém | o computador está desligado, ou ninguém está com a sessão aberta |
+| Na tela de EXEMPLO\ana.souza | a conversa apareceu para essa conta |
+| Viu a conversa | a pessoa mexeu na janela, e ainda não respondeu (só no Windows) |
+| Conversando | a pessoa escreveu |
+| Apresentação em tela cheia | há uma apresentação: a conversa aparece quando ela terminar |
+| Não está com a conversa à mostra | a pessoa minimizou a janela, ou fechou a página; a mensagem nova chama de novo |
+| Ainda não apareceu para ninguém | o computador está desligado, ou ninguém está com a sessão aberta |
 
-A pessoa que fecha a página recebe um aviso no ícone a cada mensagem nova, e o painel diz que a página não está aberta.
+**Chamar a atenção** repete a chamada inteira na hora (borda, cartões, som, e a janela treme se já estava à mostra); no Mac
+e no Linux, a página abre de novo. Só quem está na conversa tem o botão, uma vez a cada 15 segundos, e a trilha guarda.
 
 Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depende da Central.
 
@@ -63,6 +92,9 @@ Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depe
   não sai do computador: só com uma conversa aberta o agente fala com o servidor.
 - Não há job, e a assinatura dos jobs não muda: a conversa é texto mostrado numa página, e não algo que o
   agente executa.
+- A janela é da própria Central (`internal/chatwin`), feita só com o que o Windows oferece a qualquer programa: não há
+  programa novo, biblioteca de fora, navegador embutido nem nada instalado. Ela não captura a tela nem lê o teclado das
+  outras janelas.
 - O agente anuncia `conversa-v1`. No anterior, o painel oferece o recado na tela.
 
 ## O que já existia, e por que não bastava
