@@ -74,6 +74,8 @@ const (
 	// talkHold: quanto o servidor segura a lista de mensagens sem novidade; e de quanto em quanto confere.
 	talkHold  = 20 * time.Second
 	talkCheck = time.Second
+	// talkRestart: com o servidor reiniciando, em quantos segundos a lista de mensagens volta a perguntar.
+	talkRestart = 15
 	// talkSlow: sem a página aberta depois disto, a chamada não chegou a ninguém.
 	talkSlow = time.Minute
 	// talkAway: a página aberta pergunta a cada poucos segundos; sem perguntar há mais que isto, foi fechada.
@@ -251,6 +253,7 @@ type talkLinesView struct {
 	Status, Class string
 	Rows          []talkLineRow
 	Next          string // a marca do que esta página mostra; vazia: acabou, não se renova mais
+	Wait          int    // em quantos segundos a página se renova
 }
 
 // panelTalk lê a conversa do caminho.
@@ -267,8 +270,27 @@ func (a *api) panelTalk(w http.ResponseWriter, r *http.Request) (t store.Talk, l
 	}
 	if !ok {
 		http.NotFound(w, r)
+		return t, nil, false
 	}
-	return t, lines, ok
+	if err := a.accessedNow(r.Context(), &t); err != nil {
+		a.internalError(w, r, "anotar o acesso na conversa", err)
+		return t, nil, false
+	}
+	return t, lines, true
+}
+
+// accessedNow: com a tela aberta agora, a conversa já seguiu para o acesso, sem esperar o fim dele.
+func (a *api) accessedNow(ctx context.Context, t *store.Talk) error {
+	if a.screen == nil || t.AccessAt != nil {
+		return nil
+	}
+	for _, i := range a.screen.Open() {
+		if i.Talk == t.ID && !i.Started.IsZero() {
+			t.AccessAt = &i.Started
+			return a.store.TalkAccessed(ctx, t.ID, i.Started)
+		}
+	}
+	return nil
 }
 
 // talkPage: GET /painel/conversas/{id}.
@@ -311,7 +333,7 @@ func (a *api) renderFraming(w http.ResponseWriter, r *http.Request, name string,
 }
 
 func (a *api) talkLines(t store.Talk, lines []protocol.TalkLine) talkLinesView {
-	v := talkLinesView{ID: t.ID}
+	v := talkLinesView{ID: t.ID, Wait: 1}
 	v.Status, v.Class = a.talkStatus(t)
 	last := int64(0)
 	for _, l := range lines {
@@ -343,7 +365,13 @@ func (a *api) talkLinesPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 			return
 		}
 		v := a.talkLines(t, lines)
-		if v.Next == "" || v.Next != seen || !time.Now().Before(until) {
+		stopping := false
+		select {
+		case <-a.stopping():
+			stopping, v.Wait = true, talkRestart
+		default:
+		}
+		if v.Next == "" || v.Next != seen || stopping || !time.Now().Before(until) {
 			a.renderWith(w, r, http.StatusOK, "conversa-mensagens", v, func(h http.Header) {
 				h.Set("X-Frame-Options", "SAMEORIGIN")
 				h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
@@ -353,6 +381,7 @@ func (a *api) talkLinesPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		select {
 		case <-r.Context().Done():
 			return
+		case <-a.stopping():
 		case <-time.After(talkCheck):
 		}
 	}
@@ -498,6 +527,6 @@ var _ = template.Must(pages.New("conversa").Parse(`{{template "topo" .}}
 
 var _ = template.Must(pages.New("conversa-mensagens").Parse(`<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mensagens da conversa</title>
-{{if .Next}}<meta http-equiv="refresh" content="1;url=/painel/conversas/{{.ID}}/mensagens?visto={{.Next}}">{{end}}` + styleLink + `</head>
+{{if .Next}}<meta http-equiv="refresh" content="{{.Wait}};url=/painel/conversas/{{.ID}}/mensagens?visto={{.Next}}">{{end}}` + styleLink + `</head>
 <body class="papo-corpo"><p class="papo-estado{{if .Class}} {{.Class}}{{end}}" role="status">{{.Status}}</p>
 <div class="papo-rolo"><ul class="papo" aria-live="polite">{{range .Rows}}<li{{if .Class}} class="{{.Class}}"{{end}}>{{.Text}}<small>{{if .Who}}{{.Who}} · {{end}}{{.When}}</small></li>{{end}}</ul></div></body></html>`))

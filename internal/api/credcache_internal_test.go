@@ -40,6 +40,11 @@ func TestCacheDaCredencial(t *testing.T) {
 
 // O canal em tempo real segura o pedido de propósito: fica fora do tempo de resposta.
 func TestCanalForaDoTempoDeResposta(t *testing.T) {
+	for _, r := range []string{"POST " + protocol.ScreenPath + "{sessao}", "GET /painel/tela/{sessao}/video", "GET /painel/conversas/{id}/mensagens"} {
+		if !transferRoute(r) {
+			t.Error("conta como tempo de resposta: " + r)
+		}
+	}
 	if !transferRoute("POST "+protocol.ChannelPath) || transferRoute("POST /api/v1/agent/checkin") {
 		t.Error("rotas fora do tempo de resposta")
 	}

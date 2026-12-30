@@ -460,9 +460,13 @@ func hourCharts(hours []srvhealth.Hour, from, to time.Time, loc *time.Location) 
 // transferRoutes: as rotas cujo tempo não é o do servidor trabalhando, e que ficam fora do
 // tempo de resposta da aba Saúde (contam só no volume): os arquivos grandes (o tempo é o da
 // rede de quem baixa) e o canal em tempo real, que segura cada pedido até 45 s de propósito
-// (internal/canal) e, sozinho, punha o p95 perto de um minuto.
+// (internal/canal) e, sozinho, punha o p95 perto de um minuto. Também as mensagens da conversa e a
+// Tela remota, que esperam por novidade.
 var transferRoutes = map[string]bool{
 	"POST " + protocol.ChannelPath:                    true,
+	"POST " + protocol.ScreenPath + "{sessao}":        true,
+	"GET /painel/tela/{sessao}/video":                 true,
+	"GET /painel/conversas/{id}/mensagens":            true,
 	"GET " + protocol.WinCachePath + "/{key}":         true,
 	"GET " + protocol.OfflineCatalogPath + "{sha256}": true,
 	"GET " + protocol.PackagesPath + "{file}":         true,

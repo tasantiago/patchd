@@ -93,6 +93,8 @@ func (a *api) talkAgent(w http.ResponseWriter, r *http.Request, id string) {
 		writeError(w, http.StatusNotFound, "no_talk", "não há esta conversa para você neste computador")
 		return
 	}
+	var before store.Talk // a conversa com a mensagem recém-guardada, para o caso de a leitura do fim falhar
+	var said []protocol.TalkLine
 	switch q.Action {
 	case protocol.TalkSay:
 		t, lines, ok, err := a.readTalk(ctx, q.ID)
@@ -105,9 +107,17 @@ func (a *api) talkAgent(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 		// A encerrada devolve a conversa como está: a página mostra que acabou.
-		if _, err := a.store.SayTalk(ctx, q.ID, protocol.TalkLine{At: now, From: protocol.TalkPerson, By: q.Account, Text: q.Text}); err != nil {
+		line := protocol.TalkLine{At: now, From: protocol.TalkPerson, By: q.Account, Text: q.Text}
+		saved, err := a.store.SayTalk(ctx, q.ID, line)
+		if err != nil {
 			a.internalError(w, r, "guardar a mensagem da conversa", err)
 			return
+		}
+		if saved {
+			if len(lines) > 0 {
+				line.ID = lines[len(lines)-1].ID + 1
+			}
+			before, said = t, append(lines, line)
 		}
 	case protocol.TalkEnd:
 		closed, err := a.store.CloseTalk(ctx, q.ID, q.Account, store.TalkByPerson, now)
@@ -120,6 +130,10 @@ func (a *api) talkAgent(w http.ResponseWriter, r *http.Request, id string) {
 		}
 	}
 	t, lines, ok, err := a.readTalk(ctx, q.ID)
+	if err != nil && said != nil { // um erro aqui faria a pessoa mandar de novo a mensagem que já chegou
+		a.logger.Warn("conversa: a mensagem foi guardada, e a leitura falhou", "conversa", q.ID, "error", err)
+		t, lines, ok, err = before, said, true, nil
+	}
 	if err != nil {
 		a.internalError(w, r, "ler a conversa", err)
 		return

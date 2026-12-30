@@ -815,4 +815,4 @@ Pedido: *"criar um chat onde o técnico antes de acessar remotamente o equipamen
 - [x] CHAT2 Painel: "Conversar com a pessoa" na página do computador e ao lado da Tela remota; quem está logado, se há alguém, e se a mensagem chegou
 - [x] CHAT3 No computador: a janela da conversa, com o nome de quem fala; responder e encerrar
 - [x] CHAT4 Da conversa para o acesso: "Resolvido sem acessar", ou pedir o acesso com o motivo escrito, que a pessoa lê ao autorizar
-- [ ] CHAT99 Caça a bugs, testes que faltam, documentos e relatório
+- [x] CHAT99 Caça a bugs, testes que faltam, documentos e relatório

@@ -288,6 +288,13 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		a.internalError(w, r, "montar o pedido da tela", err)
 		return
 	}
+	if asked { // antes do job: a pessoa lê o motivo quando a pergunta chega
+		what := "ver a sua tela, sem mexer nela"
+		if mode == jobs.ScreenControl {
+			what = "ver a sua tela e usar o seu mouse e o seu teclado"
+		}
+		a.noteTalk(r.Context(), talk.ID, fmt.Sprintf("%s pediu para %s, por até %d minutos. Motivo: %s. O computador vai perguntar, e você decide.", s.Username, what, minutes, strings.TrimRight(reason, ".")))
+	}
 	rec, err := jobs.Issue(r.Context(), a.store, a.jobKey, jobs.Request{MachineID: id, Type: jobs.TypeScreen, TTL: jobs.ScreenTTL,
 		By: s.Username, Params: raw}, now)
 	switch {
@@ -301,13 +308,6 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	a.screen.SetJob(info.ID, rec.ID)
-	if asked {
-		what := "ver a sua tela, sem mexer nela"
-		if mode == jobs.ScreenControl {
-			what = "ver a sua tela e usar o seu mouse e o seu teclado"
-		}
-		a.noteTalk(r.Context(), talk.ID, fmt.Sprintf("%s pediu para %s, por até %d minutos. Motivo: %s. O computador vai perguntar, e você decide.", s.Username, what, minutes, strings.TrimRight(reason, ".")))
-	}
 	a.logger.Warn("tela remota: sessão aberta", "machine_id", id, "username", s.Username, "modo", mode, "minutos", minutes, "job", rec.ID,
 		"request_id", ev.RequestID)
 	http.Redirect(w, r, "/painel/tela/"+info.ID, http.StatusSeeOther)
@@ -455,13 +455,18 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 	var seq uint64
 	var last []byte
 	checked := time.Now()
+	view, stop := context.WithCancel(r.Context())
+	defer stop()
+	if a.bg != nil {
+		defer context.AfterFunc(a.bg, stop)()
+	}
 	for {
 		_ = rc.SetWriteDeadline(time.Now().Add(time.Minute))
-		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		ctx, cancel := context.WithTimeout(view, 25*time.Second)
 		frame, q, open, err := a.screen.Frame(ctx, info.ID, s.Username, seq)
 		cancel()
 		switch {
-		case r.Context().Err() != nil || errors.Is(err, tela.ErrNotFound):
+		case view.Err() != nil || errors.Is(err, tela.ErrNotFound):
 			return
 		case frame != nil && q > seq:
 			if _, err := w.Write(frame); err != nil {

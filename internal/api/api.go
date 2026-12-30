@@ -1308,3 +1308,11 @@ func movedTo(path string) http.HandlerFunc {
 func WithBackground(ctx context.Context) Option {
 	return func(a *api) { a.bg = ctx }
 }
+
+// stopping fecha quando o servidor vai encerrar: quem segura um pedido à espera de novidade solta, e o encerramento não espera os 10 s dele. nil: sem prazo.
+func (a *api) stopping() <-chan struct{} {
+	if a.bg == nil {
+		return nil
+	}
+	return a.bg.Done()
+}

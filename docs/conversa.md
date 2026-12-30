@@ -77,5 +77,6 @@ Se ninguém ler, o [recado na tela](mensagem.md) continua ao lado: ele não depe
 
 De ponta a ponta, com o painel, o servidor, o agente, o canal local e a Central de verdade, e as duas páginas no
 Chromium: a mensagem chega ao outro lado em cerca de 1 segundo, e o que a pessoa estava digitando não se perde.
-Foram trocados por peças de teste só o ícone, a abertura do navegador e a identificação da conta. Num computador da instituição, com o ícone e o
+Cada página e cada ação, dos dois lados, também foi repetida com cada consulta do banco falhando: a mensagem que deu erro
+não ficou gravada, e a que ficou não dá erro. Foram trocados por peças de teste só o ícone, a abertura do navegador e a identificação da conta. Num computador da instituição, com o ícone e o
 navegador de cada um, ainda não.

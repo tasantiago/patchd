@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -207,6 +208,20 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		pc["fabricante"], pc["modelo"] = longo[:60], longo[:100]
 		pc["discos"].([]map[string]any)[0]["modelo"] = longo[:100]
 		paginas = append(paginas, navegador{t, h}.codigo(sessaoAdmin, ligaISO(t, h, pc).Codigo))
+	}
+	// Uma conversa encerrada e uma aberta, com textos sem espaço. As mensagens da aberta ficam dentro da página dela: a lista espera por novidade.
+	for i, texto := range []string{longo, "Bom dia"} {
+		id, ok, err := st.OpenTalk(ctx, store.Talk{MachineID: maq.MachineID, OpenedBy: "thyago", OpenedAt: agora}, texto)
+		if err != nil || !ok {
+			t.Fatal("conversa: ", ok, err)
+		}
+		_, _ = st.MeetTalk(ctx, id, maq.MachineID, `EXEMPLO\`+longo[:60], longo[:80], true, false, agora)
+		_, _ = st.SayTalk(ctx, id, protocol.TalkLine{At: agora, From: protocol.TalkPerson, By: longo[:60], Text: longo})
+		_, _ = st.SayTalk(ctx, id, protocol.TalkLine{At: agora, From: protocol.TalkNote, Text: longo})
+		if i == 0 {
+			_, _ = st.CloseTalk(ctx, id, longo[:60], store.TalkSolved, agora)
+		}
+		paginas = append(paginas, fmt.Sprintf("/painel/conversas/%d", id))
 	}
 	// A senha da BIOS para digitar: a ficha que a oferece vem antes, na lista; aqui, a página da senha e a ficha que já a tem.
 	paginas = append(paginas, "POST /painel/provisionamento/3/bios-senha", "/painel/provisionamento/3")
