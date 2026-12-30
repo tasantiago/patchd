@@ -1282,6 +1282,10 @@ func (a *api) checkClock(r *http.Request, id string, collectedAt time.Time) {
 
 // internalError registra a causa e responde 500 sem expor detalhes internos ao cliente.
 func (a *api) internalError(w http.ResponseWriter, r *http.Request, op string, err error) {
+	if isPanel(r) && machineGone(err) { // não é falha: a página estava aberta desde antes de o computador sair do parque
+		http.Error(w, "este computador foi aposentado ou não existe mais no patchd: nada foi pedido", http.StatusConflict)
+		return
+	}
 	a.logger.Error("falha interna", "op", op, "error", err, "request_id", RequestID(r.Context()))
 	if isPanel(r) {
 		panelError(w, RequestID(r.Context()))

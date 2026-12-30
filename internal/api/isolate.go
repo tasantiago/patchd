@@ -99,6 +99,9 @@ func (a *api) isolationOf(ctx context.Context, id string) (*store.Isolation, err
 	return &l[0], nil
 }
 
+// isolationUntold: o isolamento foi pedido, e o recado não.
+const isolationUntold = "O recado na tela não pôde ser enviado: avise quem está usando por outro meio."
+
 // canIsolate: o agente da máquina isola.
 func (a *api) canIsolate(ctx context.Context, id string) (bool, error) {
 	if a.jobKey == nil {
@@ -108,48 +111,50 @@ func (a *api) canIsolate(ctx context.Context, id string) (bool, error) {
 	return slices.Contains(caps, protocol.CapabilityIsolate), err
 }
 
-// requestIsolation pede o isolamento (ou o prorroga). refusal: por que nada foi pedido.
-func (a *api) requestIsolation(ctx context.Context, id string, hours int, reason, by string, notice bool) (rec jobs.Record, refusal string, err error) {
+// requestIsolation pede o isolamento (ou o prorroga). told: o recado na tela também foi pedido. refusal: por que nada foi pedido.
+func (a *api) requestIsolation(ctx context.Context, id string, hours int, reason, by string, notice bool) (rec jobs.Record, told bool, refusal string, err error) {
 	ok, err := a.canIsolate(ctx, id)
 	reason = protocol.CleanText(reason)
 	switch {
 	case err != nil:
-		return rec, "", err
+		return rec, false, "", err
 	case a.jobKey == nil:
-		return rec, "o servidor está sem a chave de jobs", nil
+		return rec, false, "o servidor está sem a chave de jobs", nil
 	case !ok:
-		return rec, "o agente deste computador não isola a rede: atualize o agente (no Linux, instale também o nftables)", nil
+		return rec, false, "o agente deste computador não isola a rede: atualize o agente (no Linux, instale também o nftables)", nil
 	case !slices.ContainsFunc(isolationHours, func(h isolationTerm) bool { return h.Hours == hours }):
-		return rec, "prazo inválido", nil
+		return rec, false, "prazo inválido", nil
 	}
 	if err := protocol.CheckSuggestionText(reason, minIsolationReason, store.MaxIsolationReason, true); err != nil {
-		return rec, "o motivo: " + err.Error(), nil
+		return rec, false, "o motivo: " + err.Error(), nil
 	}
 	now := a.now()
 	until := now.Add(time.Duration(hours) * time.Hour).UTC().Truncate(time.Second)
 	raw, err := json.Marshal(jobs.IsolateParams{Until: until})
 	if err != nil {
-		return rec, "", err
+		return rec, false, "", err
 	}
 	// O pedido vale até o fim do prazo: o computador desligado é isolado assim que ligar.
 	rec, err = jobs.Issue(ctx, a.store, a.jobKey, jobs.Request{MachineID: id, Type: jobs.TypeIsolate, TTL: until.Sub(now), By: by, Params: raw}, now)
 	if errors.Is(err, jobs.ErrMachineUnavailable) {
-		return rec, "a máquina foi aposentada ou não existe mais", nil
+		return rec, false, "a máquina foi aposentada ou não existe mais", nil
 	}
 	if err != nil {
-		return rec, "", err
+		return rec, false, "", err
 	}
 	if _, _, err := a.store.SaveIsolation(ctx, store.Isolation{MachineID: id, Reason: reason, RequestedAt: now, RequestedBy: by, JobID: rec.ID, Until: until}); err != nil {
 		// Sem o registro, a TI não veria o computador isolado: o pedido volta atrás.
 		_, _ = a.store.CancelJob(context.WithoutCancel(ctx), rec.ID, "isolamento: o registro não gravou")
-		return rec, "", err
+		return rec, false, "", err
 	}
 	if notice {
 		if _, why, err := a.requestMessage(ctx, id, by, isolationNotice); err != nil || why != "" {
 			a.logger.Warn("isolamento da rede: o recado na tela não foi pedido", "machine_id", id, "motivo", why, "error", err)
+		} else {
+			told = true
 		}
 	}
-	return rec, "", nil
+	return rec, told, "", nil
 }
 
 // requestRelease pede a volta à rede. canceled: a máquina ainda não tinha recebido o pedido de
@@ -260,7 +265,8 @@ func (a *api) isolateAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 	}
 	hours, _ := strconv.Atoi(r.PostFormValue("horas"))
 	reason := r.PostFormValue("motivo")
-	rec, refusal, err := a.requestIsolation(r.Context(), id, hours, reason, s.Username, r.PostFormValue("avisar") != "")
+	notice := r.PostFormValue("avisar") != ""
+	rec, told, refusal, err := a.requestIsolation(r.Context(), id, hours, reason, s.Username, notice)
 	if err != nil {
 		a.internalError(w, r, "isolar o computador da rede", err)
 		return
@@ -272,6 +278,9 @@ func (a *api) isolateAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 	}
 	a.logger.Warn("isolamento da rede pedido pelo painel", "job_id", rec.ID, "machine_id", id, "horas", hours, "username", s.Username, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "maquina.isolar", id, isolationAudit(rec.ID, hours, reason))
+	if notice && !told {
+		back += "&isolar-recado=nao"
+	}
 	http.Redirect(w, r, back+"#isolar", http.StatusSeeOther)
 }
 
@@ -315,6 +324,7 @@ type isolationView struct {
 	Reason  string
 	Release bool // cabe pedir a volta
 	Error   string
+	Untold  string // o recado na tela não foi pedido
 	Hours   []isolationTerm
 	Default int
 	MinR    int
@@ -404,6 +414,7 @@ func (a *api) isolatedNow(ctx context.Context, names map[string]string) ([]isola
 func init() {
 	template.Must(pages.New("isolar").Parse(`{{define "isolar"}}{{if or .Current .Can .Past .Error (and .Admin .Lack)}}<div class="card" id="isolar"><div class="card-cab"><h2>Isolar da rede</h2><span class="muted">para a suspeita de invasão: ele para de se espalhar, e a TI continua no controle</span></div>
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi pedido: {{.Error}}.</p>{{end}}
+{{if .Untold}}<p class="aviso atencao" role="status">{{.Untold}}</p>{{end}}
 {{if .Current}}<p class="aviso {{.Class}}" role="status">🚧 {{.Current}}</p>{{if .Reason}}<p class="muted">Motivo: {{.Reason}}</p>{{end}}{{end}}
 {{if .Admin}}{{template "peca-linux" .Lack}}{{if .Release}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/isolar/voltar"><button type="submit">Devolver à rede</button></form>{{end}}
 {{if .Can}}{{if .Release}}<details><summary>Mudar o prazo</summary>{{else}}<p class="muted">Corta internet, pastas da rede, e-mail e acesso remoto, de dentro para fora e de fora para dentro. Continuam o patchd (terminal, diagnóstico, perguntas) e o DNS. Volta sozinho no fim do prazo. Se, ao isolar, ele deixar de alcançar este servidor, tudo se desfaz na hora.</p>{{end}}
@@ -462,7 +473,7 @@ func (a *api) tgIsolationExecute(ctx context.Context, l store.TelegramLink, act 
 		}
 		return fmt.Sprintf("Volta à rede pedida por %s: job %d. %s", l.Username, rec.ID, a.tgWatchJob(ctx, l, act.A, rec.ID, "Aviso aqui quando ele responder."))
 	}
-	rec, refusal, err := a.requestIsolation(ctx, act.A, defaultIsolationHours, act.Note, l.Username, true)
+	rec, told, refusal, err := a.requestIsolation(ctx, act.A, defaultIsolationHours, act.Note, l.Username, true)
 	switch {
 	case err != nil:
 		a.logger.Error("Telegram: isolar da rede", "error", err, "machine_id", act.A)
@@ -472,6 +483,10 @@ func (a *api) tgIsolationExecute(ctx context.Context, l store.TelegramLink, act 
 	}
 	a.logger.Warn("isolamento da rede pedido pelo Telegram", "job_id", rec.ID, "machine_id", act.A, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "maquina.isolar", act.A, isolationAudit(rec.ID, defaultIsolationHours, act.Note)+" · "+tgViaTelegram)
-	return fmt.Sprintf("Isolamento por 24 horas pedido por %s: job %d. Quem está usando recebe um recado na tela. %s", l.Username, rec.ID,
+	screen := "Quem está usando recebe um recado na tela."
+	if !told {
+		screen = isolationUntold
+	}
+	return fmt.Sprintf("Isolamento por 24 horas pedido por %s: job %d. %s %s", l.Username, rec.ID, screen,
 		a.tgWatchJob(ctx, l, act.A, rec.ID, "Aviso aqui quando ele responder."))
 }

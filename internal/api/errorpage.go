@@ -1,12 +1,17 @@
 package api
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/tasantiago/patchd/internal/jobs"
 )
+
+func machineGone(err error) bool { return errors.Is(err, jobs.ErrMachineUnavailable) }
 
 // withErrorPages troca a resposta curta do http.Error e do http.NotFound (uma linha preta numa página branca, e em inglês quando é a do próprio Go) por uma página do
 // painel, com o motivo, a busca e o caminho de volta. Vale só para quem pediu HTML numa tela do painel: a API, os downloads, as imagens e os scripts recebem o de antes.

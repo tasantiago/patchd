@@ -193,3 +193,41 @@ func TestIsolarNoRobo(t *testing.T) {
 		t.Errorf("%s", s)
 	}
 }
+
+// O computador isola, mas não mostra recado (Linux sem o zenity): quem pediu fica sabendo que precisa avisar a pessoa por outro meio.
+func TestIsolarSemORecadoNaTela(t *testing.T) {
+	const untold = "O recado na tela não pôde ser enviado"
+	mudo := func(h http.Handler, cred string) {
+		t.Helper()
+		b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityIsolate}, State: estadoFora("fulano")})
+		if w := envia(h, "POST", "/api/v1/agent/checkin", cred, b); w.Code != http.StatusOK {
+			t.Fatalf("check-in: %d %s", w.Code, w.Body)
+		}
+	}
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	mudo(h, credencialDe(t, st, maqWin))
+	ehWindows(t, st, maqWin)
+	for _, avisar := range []bool{true, false} {
+		f := url.Values{"horas": {"24"}, "motivo": {"abriu o anexo do golpe"}}
+		if avisar {
+			f.Set("avisar", "1")
+		}
+		loc := pagina(h, "POST", "/painel/maquinas/"+maqWin+"/isolar", sessaoAdmin, f).Header().Get("Location")
+		b := pagina(h, "GET", strings.TrimSuffix(loc, "#isolar"), sessaoAdmin, nil).Body.String()
+		if strings.Contains(b, untold) != avisar || !strings.Contains(b, "Isolamento da rede pedido") {
+			t.Errorf("avisar %v: %s", avisar, loc)
+		}
+	}
+
+	r := novoRobo(t)
+	mudo(r.h, credencialDe(t, r.st, maqWin))
+	ehWindows(t, r.st, maqWin)
+	b := tgBotao(r.diz(t, "/maquina 92fc3b93"), "Isolar da rede")
+	r.toca(t, b)
+	r.toca(t, "c:"+strings.TrimPrefix(b, "a:"))
+	r.diz(t, "antivírus acusou agora")
+	if s := tgTexto(r.diz(t, codigoAgora(r.segredo, 0))); !strings.Contains(s, "Isolamento por 24 horas pedido") || !strings.Contains(s, untold) || strings.Contains(s, "recebe um recado") {
+		t.Errorf("robô: %s", s)
+	}
+}

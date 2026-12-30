@@ -610,6 +610,9 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		if e := r.URL.Query().Get("isolar-erro"); e != "" {
 			v.Security.Isolation.Error = shortError(e, 250)
 		}
+		if r.URL.Query().Get("isolar-recado") == "nao" {
+			v.Security.Isolation.Untold = isolationUntold
+		}
 		if v.Security.Refresh {
 			v.Refresh = diagnosisRefresh
 		}

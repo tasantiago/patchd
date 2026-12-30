@@ -9,7 +9,8 @@ para de se espalhar e de falar para fora, e a TI continua podendo olhar e agir d
 Na página do computador, aba **Segurança › Isolar da rede** (só o admin): o motivo, por quanto tempo
 (4 horas, 24 horas ou 3 dias) e se quem está usando recebe um recado na tela. Desmarque o recado se quem
 usa for parte da suspeita. No robô, `/maquina nome` › **🚧 Isolar da rede**, com o motivo e o código do
-autenticador: 24 horas, sempre com o recado.
+autenticador: 24 horas, sempre com o recado. Se o recado não puder ser enviado (no Linux, sem o
+`zenity`), a página e o robô dizem: avise a pessoa por outro meio.
 
 O computador desligado é isolado assim que ligar, se ainda estiver no prazo.
 

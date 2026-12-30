@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -135,5 +136,16 @@ func TestReiniciarNaTelaDaBIOS(t *testing.T) {
 	}
 	if l := pede(certo("bios")); l != "erro=reinicio-aberto&job=1" {
 		t.Errorf("dois ao mesmo tempo: %s", l)
+	}
+
+	// A página estava aberta, e o computador saiu do parque: quem pede lê o motivo, e não "erro interno".
+	if _, err := st.FinishJob(ctx, 1, jobs.StateDone, "", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RetireMachine(ctx, id, "teste", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if r := pagina(h, "POST", maq+"/bios/parar", sessaoAdmin, certo("bios")); r.Code != http.StatusConflict || !strings.Contains(r.Body.String(), "foi aposentado ou não existe mais no patchd: nada foi pedido") {
+		t.Errorf("aposentado: %d %s", r.Code, r.Body)
 	}
 }
