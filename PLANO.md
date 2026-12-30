@@ -768,7 +768,7 @@ Estados: `[ ]` pendente, `[~]` em andamento, `[x]` concluída e validada, `[!]` 
 
 - [x] DES1 A medida: todas as páginas do painel, com o parque inteiro, tempo e consultas de cada uma
 - [x] DES2 Programas do parque e duplicados: a página não espera mais pela conta
-- [ ] DES3 As páginas da BIOS e o relatório do mês
+- [x] DES3 As páginas da BIOS, o relatório do mês e as outras que leem o parque: a lista guardada por 15 s vale para toda página aberta (mês de 396 para 218 ms, um computador de 39 para 10)
 - [x] DES4 As páginas pesadas para o navegador: Alertas (páginas, busca, reconhecer num clique), Padronização (computadores colados), Sem o agente (páginas). As etiquetas ficam como estão: a página é para imprimir
 - [x] DES5 O que roda o tempo todo, medido: 1.200 a 2.300 check-ins por segundo, e 5 ms de banco em 2 minutos com o servidor parado. Nada a mudar
 

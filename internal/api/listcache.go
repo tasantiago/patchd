@@ -13,9 +13,9 @@ import (
 // que a lê de novo; quem pagina ou troca o filtro lê outra vez a cada clique. Com o banco
 // ocupado, cada leitura custa. Guardada, as telas seguintes saem da memória.
 //
-// Só as telas de leitura usam (a lista, o CSV e a busca). O que decide algo (as localizações,
-// a mescla, os lotes) lê do banco. Qualquer formulário do painel zera
-// a cópia: quem acabou de aposentar ou mover uma máquina vê o resultado na volta.
+// Só as telas usam: abrir uma página (GET) nada decide. O formulário, a campanha, o robô e o
+// lote leem do banco (fleetRows). Qualquer formulário do painel zera a cópia: quem acabou de
+// aposentar ou mover uma máquina vê o resultado na volta.
 
 // DefaultListCacheTTL: o atraso máximo de um check-in novo aparecer na lista.
 const DefaultListCacheTTL = 15 * time.Second
@@ -55,6 +55,17 @@ func (a *api) inventoryList(ctx context.Context) ([]store.InventoryRow, error) {
 	}
 	c.rows, c.at = rows, a.now()
 	return rows, nil
+}
+
+// screenRead marca, no contexto, o pedido que só mostra uma tela (panelPage).
+type screenRead struct{}
+
+// fleetRows: a cópia, para quem só mostra uma tela; o banco, para quem decide algo.
+func (a *api) fleetRows(ctx context.Context) ([]store.InventoryRow, error) {
+	if on, _ := ctx.Value(screenRead{}).(bool); on {
+		return a.inventoryList(ctx)
+	}
+	return a.store.InventoryList(ctx)
 }
 
 // listChanged zera a cópia (depois de um formulário do painel).

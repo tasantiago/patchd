@@ -61,7 +61,7 @@ func floorRanges(names map[store.FloorKey]string) map[string][]ipRule {
 
 // fleetEquip: as máquinas da frota com IPs e o bem do patrimônio (a lista do Inventário).
 func (a *api) fleetEquip(ctx context.Context) ([]equip, error) {
-	rows, err := a.store.InventoryList(ctx)
+	rows, err := a.fleetRows(ctx)
 	if err != nil {
 		return nil, err
 	}

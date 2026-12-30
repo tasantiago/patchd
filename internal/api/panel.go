@@ -236,7 +236,11 @@ func (a *api) panelPage(next http.HandlerFunc) http.Handler {
 			a.toLogin(w, r)
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, s)))
+		ctx := context.WithValue(r.Context(), sessionKey{}, s)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			ctx = context.WithValue(ctx, screenRead{}, true)
+		}
+		next(w, r.WithContext(ctx))
 	})
 }
 

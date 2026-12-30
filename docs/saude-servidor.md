@@ -343,11 +343,17 @@ página é o `TestPainelComOParqueInteiro` (`cmd/server/panel_scale_test.go`).
 | Programas do parque | 4,5 s | 1,7 s | 3 ms |
 | Programas duplicados | 1,3 s | 0,9 s | 5 ms |
 | Parâmetros da BIOS | 0,53 s | 0,24 s | 0,24 s |
+| Relatório do mês | 0,40 s | 0,40 s | 0,22 s |
+| Plano de renovação | 0,19 s | 0,19 s | 0,10 s |
+| Resumo de um computador | 39 ms | 39 ms | 10 ms |
+| Prédios e implantação | 41 ms | 41 ms | 8 ms |
 
 - **Programas e duplicados não fazem ninguém esperar.** A página mostra a lista que já existe e diz de quando ela é. Com mais
   de 10 minutos, a lista nova é feita atrás, por uma pessoa só, e aparece na próxima abertura. Passadas 12 horas sem ninguém
   abrir, a página espera pela conta.
 - **A conta também ficou mais leve**: cada computador entra uma vez por programa antes de somar, e o banco não ordena mais no disco.
+- **A lista do Inventário guardada por 15 s vale agora para todas as páginas**, e não só para três. Abrir uma página só mostra; o
+  formulário, a campanha, o robô e os lotes seguem lendo do banco, e qualquer formulário do painel zera a cópia.
 - **A sincronização do catálogo parava as campanhas.** As duas usavam o mesmo número de trava no banco. Durante a sincronização
   nenhuma etapa era liberada, e o log dizia que outro servidor estava com a trava. Cada trabalho tem a sua, e um teste confere.
 - **Páginas menores no navegador**: Alertas de 38 mil para 5 mil pixels de altura, com busca; Sem o agente em páginas de 100; a
