@@ -212,11 +212,8 @@ func (a *api) screenShown(ctx context.Context, b pageBase) func(screen) bool {
 	}
 }
 
-// maxScreensShown: quantas telas a busca do inventário sugere, e quantos assuntos da ajuda.
-const (
-	maxScreensShown = 6
-	maxGuidesShown  = 3
-)
+// maxLinksShown: quantos atalhos o quadro mostra, com pelo menos um lugar para a ajuda: no celular, eles vêm antes da lista.
+const maxLinksShown = 6
 
 // screenLinks: o quadro "Telas" acima dos computadores achados.
 type screenLinks struct {
@@ -227,10 +224,10 @@ type screenLinks struct {
 
 func (a *api) screenLinksFor(ctx context.Context, b pageBase, q string) *screenLinks {
 	hits, _ := screenHits(q, a.screenShown(ctx, b))
-	l := &screenLinks{Q: q, Screens: hits[:min(len(hits), maxScreensShown)]}
+	l := &screenLinks{Q: q, Screens: hits[:min(len(hits), maxLinksShown-1)]}
 	if len(screenWords(q)) > 0 {
 		for _, g := range panelGuides {
-			if a.guideShown(b, g) && guideMatches(g.Title+" "+g.Keywords, screenWords(q)) && len(l.Guides) < maxGuidesShown {
+			if a.guideShown(b, g) && guideMatches(g.Title+" "+g.Keywords, screenWords(q)) && len(l.Screens)+len(l.Guides) < maxLinksShown {
 				l.Guides = append(l.Guides, g)
 			}
 		}

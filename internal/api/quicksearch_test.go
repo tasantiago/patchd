@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"compress/gzip"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -177,7 +178,28 @@ func TestBuscaAchaTelas(t *testing.T) {
 	if b := pagina(h, "GET", "/painel/inventario?q=rotacao", sessaoTeste, nil).Body.String(); strings.Contains(b, "/painel/bios/rotacao") {
 		t.Error("o quadro oferece a tela que só o administrador abre")
 	}
+	_, card, _ := strings.Cut(b, `class="card telas-achadas"`)
+	card, _, _ = strings.Cut(card, "</nav>")
+	if n := strings.Count(card, "<li>"); n != 6 {
+		t.Errorf("o quadro tem %d atalhos, quer 6 (no celular, vêm antes da lista)", n)
+	}
 	if b := pagina(h, "GET", "/painel/inventario?q=pc-007", sessaoAdmin, nil).Body.String(); strings.Contains(b, "Telas do painel com") {
 		t.Error("o quadro aparece sem nenhuma tela")
+	}
+}
+
+// As buscas das listas não olham o acento, de nenhum dos dois lados.
+func TestBuscaSemAcento(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	semeiaEquipamentos(t, st, 3)
+	rep := protocol.InventoryReport{SchemaVersion: 1, Hash: "acento", CollectedAt: time.Now().UTC(), OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: "pc-acento"},
+		Hardware: &protocol.Hardware{Manufacturer: "Exemplo", Model: "Estação Básica", ChassisType: "3"}}
+	if _, err := st.SaveInventory(context.Background(), "acento-0000", rep); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"estacao basica", "ESTAÇÃO", "Estacão"} {
+		if b := pagina(h, "GET", "/painel/inventario?q="+url.QueryEscape(q), sessaoTeste, nil).Body.String(); !strings.Contains(b, "/painel/maquinas/acento-0000") || strings.Contains(b, "/painel/maquinas/e001-0000") {
+			t.Errorf("a busca %q não achou só a Estação Básica", q)
+		}
 	}
 }
