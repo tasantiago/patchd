@@ -816,3 +816,16 @@ Pedido: *"criar um chat onde o técnico antes de acessar remotamente o equipamen
 - [x] CHAT3 No computador: a janela da conversa, com o nome de quem fala; responder e encerrar
 - [x] CHAT4 Da conversa para o acesso: "Resolvido sem acessar", ou pedir o acesso com o motivo escrito, que a pessoa lê ao autorizar
 - [x] CHAT99 Caça a bugs, testes que faltam, documentos e relatório
+
+## Fase 33: a janela da conversa, para quem trabalha com três monitores (30/12/2026)
+
+Pedido: *"é possível o chat ser igual o do teamviewer como se fosse um pop up próximo ao relógio"*, *"o mais completo possível, prezando pela beleza e algum jeito de chamar a atenção do usuário, pois como eles trabalham com 3 monitores, pode ser que não veja o chat"*.
+
+**O que orienta.** (1) A janela é da própria Central, sem programa novo, sem biblioteca de fora e só com o que o Windows oferece a qualquer programa: nada que lembre malware. (2) Ela não rouba o teclado de quem está digitando. (3) Chamar a atenção em **todos** os monitores, e parar assim que a pessoa perceber. (4) Conversar continua não dando acesso. (5) Se a janela não abrir, fica a página de hoje; Mac e Linux seguem com ela.
+
+- [x] JAN1 As peças que não dependem do Windows: desenho, lugar em cada monitor e a regra de quando chamar a atenção, com testes
+- [x] JAN2 A janela perto do relógio: mensagens, resposta, respostas prontas, minimizar, encerrar, claro e escuro, tela com zoom
+- [x] JAN3 Chamar a atenção nos três monitores: cartão em cada um, moldura, som e lembrete
+- [ ] JAN4 Do lado do técnico: saber se a pessoa percebeu, e o botão "Chamar a atenção"
+- [ ] JAN5 O pedido para ver a tela também chama a atenção, com conversa ou sem ela
+- [ ] JAN99 Windows de verdade (com fotos da janela), caça a bugs, documentos e relatório
