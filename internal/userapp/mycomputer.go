@@ -212,7 +212,7 @@ var mineTmpl = `{{define "computador"}}{{with .Mine}}{{with .Changes}}<section c
 {{if .More}}<p class="nota">E mais {{.More}}, mais antigas.</p>{{end}}<p class="nota">O horário indica quando o computador informou a mudança. Atualizações automáticas e ações feitas fora do PatchD podem aparecer sem responsável.</p>
 {{else}}<p class="aviso sucesso" role="status">Nada mudou neste computador {{if .Since}}desde {{.Since}}, até onde o registro alcança{{else}}nos últimos 30 dias{{end}}.</p>{{end}}</section>
 {{else}}<section class="meu-computador">
-  <h1>Meu computador</h1>
+  <div class="central-titulo"><span aria-hidden="true">{{template "icone" "computador"}}</span><h1>Meu computador</h1></div>
   <p class="aviso {{.Class}}" role="status">` + ui.IcFrota + `<strong>{{.Head}}</strong></p>
   {{if .Todo}}
   <ul class="lista">{{range .Todo}}

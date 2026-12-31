@@ -301,7 +301,7 @@ func (a *App) helpFix(w http.ResponseWriter, r *http.Request) {
 }
 
 const helpTmpl = `{{define "ajuda"}}{{with .Help}}<div class="atendimento">
-<h1>Atendimento da TI</h1>
+<div class="central-titulo"><span aria-hidden="true">{{template "icone" "ajuda"}}</span><h1>Atendimento da TI</h1></div>
 {{if .Note}}<p class="aviso andamento help-aviso">{{.Note}}</p>{{end}}
 {{if or .Open .Past .Fixes}}<nav class="atalhos-ti" aria-label="Atendimento da TI">
 {{if not .Full}}<a href="#pedir">Novo pedido</a>{{end}}

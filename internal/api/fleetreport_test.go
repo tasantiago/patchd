@@ -77,7 +77,7 @@ func TestResumoEPlanilhas(t *testing.T) {
 		}
 
 		admin := pagina(h, "GET", "/painel/resumo", sessaoAdmin, nil).Body.String()
-		if f := faltando(admin, "Resumo e planilhas</h1>", `href="/painel/resumo/tudo/xlsx"`, `href="/painel/resumo/sem-contato/xlsx"`, `href="/painel/resumo/sem-contato-rede/csv"`, "Visto na rede", "Com registro recusado", "nada a baixar"); len(f) > 0 {
+		if f := faltando(admin, "Resumo e planilhas</h1>", `href="#resumo-alertas"`, `id="resumo-contato"`, `href="/painel/patch?aba=fontes"`, `href="/painel/resumo/tudo/xlsx"`, `href="/painel/resumo/sem-contato/xlsx"`, `href="/painel/resumo/sem-contato-rede/csv"`, "Visto na rede", "Com registro recusado", "nada a baixar"); len(f) > 0 {
 			t.Errorf("faltou %q", f)
 		}
 		if b := pagina(h, "GET", "/painel/resumo", sessaoTeste, nil).Body.String(); strings.Contains(b, "registro recusado") || !strings.Contains(b, "Agente sem contato") {

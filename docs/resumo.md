@@ -5,7 +5,7 @@ computadores que ela conta. O `/resumo` e o relatório da semana no canal trazem
 
 ## Como usar
 
-1. Ache a linha, por exemplo *Agente sem contato* ou *Visto na rede*. Embaixo do nome vão os tipos: desktop, notebook, virtual, servidor.
+1. Use os atalhos no topo para ir a **Computadores**, **Atualizações**, **Agente sem contato** ou **Alertas**. Clique no nome do indicador para investigar no painel.
 2. Clique em **Excel** ou **CSV**. O arquivo tem uma linha para cada um que o número conta.
 3. **Baixar tudo em Excel** traz uma aba por assunto, com os números na primeira. **Só os números** traz as contagens, com a data e a hora.
 

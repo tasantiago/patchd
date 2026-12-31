@@ -206,11 +206,11 @@ func (a *App) printerFailed(p protocol.SelfServicePrinter, err error, back func(
 	back(flash{"atencao", msg + " O pedido para a TI já está escrito abaixo: confira e envie."}, tabHelp+"#pedir")
 }
 
-const printersTmpl = `{{define "impressoras"}}{{with .Printers}}<section><h1>Impressoras</h1>
+const printersTmpl = `{{define "impressoras"}}{{with .Printers}}<section><div class="central-titulo"><span aria-hidden="true">{{template "icone" "impressoras"}}</span><h1>Impressoras</h1></div>
 {{if .Error}}<p class="aviso atencao" role="status">Não foi possível ler as impressoras agora. Tente de novo em alguns minutos.</p>
 {{else}}<p class="nota">Adicione a que for usar: ela passa a aparecer quando você manda imprimir. {{if .ForAll}}Vale para todos que usam este computador.{{else}}Só na sua conta.{{end}}</p>
 {{if gt .Total 8}}<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="impressoras"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Ex.: colorida, 3º andar" aria-label="Buscar impressora"><button type="submit">Buscar</button>{{if .Search}} <a href="{{.Clear}}">ver todas</a>{{end}}</form>{{end}}
-{{range $i, $g := .Groups}}{{if .Label}}<h2>{{.Label}}</h2>{{end}}<ul class="lista">{{range .List}}<li><div><strong>{{.Name}}</strong>{{if .Place}}<span class="ver">{{.Place}}</span>{{end}}{{if .Note}}<span class="det">{{.Note}}</span>{{end}}</div>
+{{range $i, $g := .Groups}}{{if .Label}}<h2>{{.Label}}</h2>{{end}}<ul class="lista central-impressoras">{{range .List}}<li><span class="central-glyph" aria-hidden="true">{{template "icone" "impressoras"}}</span><div><strong>{{.Name}}</strong>{{if .Place}}<span class="ver">{{.Place}}</span>{{end}}{{if .Note}}<span class="det">{{.Note}}</span>{{end}}</div>
 {{if .Default}}<span class="selo sucesso">sua padrão</span>{{else}}<form method="post" action="{{$.Base}}impressora"><input type="hidden" name="id" value="{{.ID}}">{{if .Has}}<span class="selo neutro">adicionada</span> <button class="sec" type="submit" name="acao" value="padrao" aria-label="Usar {{.Name}} como padrão">Usar como padrão</button>{{else}}<button type="submit" name="acao" value="adicionar" aria-label="Adicionar {{.Name}}">Adicionar</button>{{end}}</form>{{end}}</li>{{end}}</ul>
 {{else}}<p class="vazio">Nada com “{{.Search}}”. <a href="{{.Clear}}">Ver todas</a></p>{{end}}
 <p class="nota">Adicionar pode levar um minuto na primeira vez.</p>{{end}}</section>{{end}}{{end}}`

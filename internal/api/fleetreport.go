@@ -20,6 +20,7 @@ import (
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
+	"github.com/tasantiago/patchd/internal/ui"
 )
 
 // O resumo do parque em tela e em planilha (docs/resumo.md): os números do /resumo do Telegram e, atrás de cada um, a lista de computadores para baixar.
@@ -46,8 +47,8 @@ type summaryList struct {
 func (l summaryList) Count() string { return thousands(l.N) }
 
 type summaryGroup struct {
-	Title, Note string
-	Lists       []summaryList
+	Key, Title, Note string
+	Lists            []summaryList
 }
 
 // summaryBase são as colunas que toda lista de computadores tem; as do assunto entram logo depois do tipo.
@@ -106,7 +107,7 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 		}
 		return err == nil
 	}
-	machines := summaryGroup{Title: "Computadores"}
+	machines := summaryGroup{Key: "parque", Title: "Computadores"}
 	var all, online [][]any
 	for _, e := range fleet {
 		all = append(all, row(e.ID, ""))
@@ -120,7 +121,7 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 
 	if a.compliance != nil {
 		if f, err := a.compliance.Fleet(ctx); read("a situação das atualizações", err) {
-			g := summaryGroup{Title: "Atualizações"}
+			g := summaryGroup{Key: "atualizacoes", Title: "Atualizações"}
 			if f.Evaluating > 0 || f.Refreshing > 0 {
 				g.Note = "Avaliação em andamento: os números ainda podem mudar."
 			}
@@ -162,7 +163,7 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 		stalled[""], stalled[g.Key] = append(stalled[""], r), append(stalled[g.Key], r)
 	}
 	signHead := []string{"Indício", "Visto depois em", "Quem viu", "O que conferir"}
-	g := summaryGroup{Title: "Agente sem contato", Note: "Sem resposta há 24 h ou mais. Outra fonte viu o computador depois."}
+	g := summaryGroup{Key: "contato", Title: "Agente sem contato", Note: "Sem resposta há 24 h ou mais. Outra fonte viu o computador depois."}
 	path := coveragePath + "?ver=" + covStalled
 	g.Lists = append(g.Lists, list("sem-contato", "Agente sem contato", "todos os indícios", path+"#filtros", "v-laranja", signHead, stalled[""]))
 	for _, s := range stalledGroups {
@@ -172,7 +173,7 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 	}
 	groups = append(groups, g)
 
-	g = summaryGroup{Title: "Alertas"}
+	g = summaryGroup{Key: "alertas", Title: "Alertas"}
 	add := func(l summaryList) { g.Lists = append(g.Lists, l) }
 	fp, err := a.fleetPosture(ctx)
 	if err != nil {
@@ -266,7 +267,7 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 		}
 		rows = append(rows, row(f.MachineID, f.Hostname, text, local(f.ScannedAt), local(ok)))
 	}
-	add(list("erro-na-busca", "Com erro na busca de patches", "", "/painel/patch?aba=geral", "v-laranja", []string{"Erro", "Última busca", "Última que deu certo"}, rows))
+	add(list("erro-na-busca", "Falha na busca de atualizações", "", patchSourcesHref, "v-laranja", []string{"Erro", "Última busca", "Última que deu certo"}, rows))
 
 	rows = nil
 	recs, _, _ := a.recoveryRows(cov.Recovery, now)
@@ -275,7 +276,7 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 			rows = append(rows, row(x.ID, x.Name, x.What, x.Why, x.State, x.Times))
 		}
 	}
-	add(list("agente-parou", "Com o agente que para e precisa de alguém", "", coveragePath+"?ver="+covRecovery+"#recuperacao", "v-laranja", []string{"O que houve", "Por quê", "Situação", "Vezes em 7 dias"}, rows))
+	add(list("agente-parou", "Agente precisa de intervenção", "", coveragePath+"?ver="+covRecovery+"#recuperacao", "v-laranja", []string{"O que houve", "Por quê", "Situação", "Vezes em 7 dias"}, rows))
 
 	rows = nil
 	for _, c := range cov.Central {
@@ -439,14 +440,36 @@ func (a *api) fleetReportFile(w http.ResponseWriter, r *http.Request) {
 
 func init() {
 	template.Must(pages.New("resumo").Parse(`{{template "topo" .}}
-<h1>Resumo e planilhas</h1>
-<p class="muted">Os números do <code>/resumo</code> do Telegram, em {{.At}}. Cada linha baixa a lista de computadores que ela conta, com tipo, modelo, prédio, sala, IP, usuário e último contato.</p>
-{{with .Unread}}<p class="aviso erro" role="status">Não deu para ler agora: {{.}}. O resto vale.</p>{{end}}
-<p class="acoes">{{if not .Unread}}<a class="btn pv-principal" href="/painel/resumo/tudo/xlsx">Baixar tudo em Excel</a> <a class="btn" href="/painel/resumo/numeros/xlsx">Só os números, Excel</a> <a class="btn" href="/painel/resumo/numeros/csv">Só os números, CSV</a> {{end}}<a class="btn" href="/painel/mes">Relatório do mês</a></p>
-<div class="resumo">{{range .Groups}}<div class="card"><h2>{{.Title}}</h2>{{with .Note}}<p class="muted">{{.}}</p>{{end}}
-<div class="tabela"><table><thead><tr><th class="num">Quantos</th><th>O quê</th><th>Baixar</th></tr></thead><tbody>
-{{range .Lists}}<tr><td class="num"><b class="{{cor .Class .N}}">{{.Count}}</b></td><td><a href="{{.Href}}">{{.Label}}</a>{{if or .Sub .Kinds}}<br><small class="muted">{{.Sub}}{{if and .Sub .Kinds}}. {{end}}{{.Kinds}}</small>{{end}}</td>
-<td class="nowrap">{{if .N}}<a class="btn" href="/painel/resumo/{{.Key}}/xlsx" aria-label="{{.Label}}, em Excel">Excel</a> <a class="btn" href="/painel/resumo/{{.Key}}/csv" aria-label="{{.Label}}, em CSV">CSV</a>{{else}}<span class="muted">nada a baixar</span>{{end}}</td></tr>
-{{end}}</tbody></table></div></div>{{end}}</div>
-{{template "fim" .}}`))
+<header class="ux-hero rel-topo">
+<div><span class="ux-eyebrow">Visão geral · {{.At}}</span><h1>Resumo e planilhas</h1>
+<p>Os mesmos indicadores do <code>/resumo</code> do Telegram. Selecione um assunto para investigar ou baixe a lista em Excel ou CSV.</p></div>
+{{if not .Unread}}<a class="btn" href="/painel/resumo/tudo/xlsx">` + icPlanilha + ` Baixar tudo em Excel</a>{{end}}
+</header>
+{{with .Unread}}<p class="aviso erro" role="status"><strong>Resumo parcial.</strong> Não deu para ler agora: {{.}}. As demais listas continuam disponíveis.</p>{{end}}
+<div class="rel-barra">
+<nav aria-label="Assuntos do resumo">{{range .Groups}}<a href="#resumo-{{.Key}}">{{.Title}}</a>{{end}}</nav>
+<a href="/painel/mes">Relatório do mês ›</a>
+</div>
+<div class="rel-colunas">
+<div>{{range .Groups}}{{if ne .Key "alertas"}}{{template "resumo-grupo" .}}{{end}}{{end}}
+{{if not .Unread}}<div class="rel-totais"><strong>Só os números</strong><span class="rel-formatos">
+<a href="/painel/resumo/numeros/xlsx" aria-label="Só os números, em Excel">Excel</a>
+<a href="/painel/resumo/numeros/csv" aria-label="Só os números, em CSV">CSV</a></span></div>{{end}}
+</div>
+<div>{{range .Groups}}{{if eq .Key "alertas"}}{{template "resumo-grupo" .}}{{end}}{{end}}</div>
+</div>
+{{template "fim" .}}
+{{define "resumo-grupo"}}
+<section class="rel-grupo" id="resumo-{{.Key}}">
+<h2><span class="painel-simbolo">{{if eq .Key "parque"}}` + ui.IcFrota + `{{else if eq .Key "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq .Key "contato"}}` + ui.IcAoVivo + `{{else}}` + ui.IcAlertas + `{{end}}</span>{{.Title}}</h2>
+{{with .Note}}<p class="muted">{{.}}</p>{{end}}
+<ul>{{range .Lists}}<li>
+<a class="rel-item" href="{{.Href}}"><b class="{{cor .Class .N}}">{{.Count}}</b>
+<span>{{.Label}}{{if or .Sub .Kinds}}<small class="muted">{{.Sub}}{{if and .Sub .Kinds}} · {{end}}{{.Kinds}}</small>{{end}}</span></a>
+{{if .N}}<span class="rel-formatos">
+<a href="/painel/resumo/{{.Key}}/xlsx" aria-label="{{.Label}}, em Excel">Excel</a>
+<a href="/painel/resumo/{{.Key}}/csv" aria-label="{{.Label}}, em CSV">CSV</a>
+</span>{{else}}<small class="muted rel-zero">nada a baixar</small>{{end}}
+</li>{{end}}</ul>
+</section>{{end}}`))
 }

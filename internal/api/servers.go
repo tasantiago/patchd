@@ -130,14 +130,14 @@ func (a *api) serversPage(w http.ResponseWriter, r *http.Request) {
 
 func init() {
 	template.Must(pages.New("servidores").Parse(`{{template "topo" .}}
-<h1>Servidores e VMs</h1>
-<p class="muted">Os computadores que prestam serviço: as máquinas virtuais, os servidores físicos e quem roda um sistema de servidor.</p>
+<header class="painel-titulo"><span class="painel-simbolo">` + icServidores + `</span><div><h1>Servidores e VMs</h1>
+<p>Servidores físicos, máquinas virtuais e computadores com sistema operacional de servidor.</p></div></header>
 {{if .Total}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Class .N}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
-<div class="card" id="lista"><div class="card-cab"><h2>Lista <span class="muted">({{len .Rows}})</span></h2>{{if .Admin}}<a class="btn" href="/painel/excecoes#bios">Pôr um servidor físico fora da BIOS</a>{{end}}</div>
+<div class="card" id="lista"><div class="card-cab"><h2>Equipamentos <span class="muted">({{len .Rows}})</span></h2>{{if .Admin}}<a class="btn" href="/painel/excecoes#bios">Gerenciar exceções da BIOS</a>{{end}}</div>
 <form class="busca" method="get" action="/painel/servidores" role="search">{{if .Kind}}<input type="hidden" name="tipo" value="{{.Kind}}">{{end}}<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Nome, IP, sistema, hospedeiro" aria-label="buscar na lista"><button type="submit">Buscar</button>{{if .Filter}} <a href="/painel/servidores">Limpar</a>{{end}}</form>
-{{if .Rows}}<div class="tabela"><table><thead><tr><th>Computador</th><th>O que é</th><th>Sistema</th><th>IP</th><th>Agente</th><th>Contato</th><th>BIOS</th></tr></thead><tbody>
+{{if .Rows}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Tipo</th><th>Sistema</th><th>IP</th><th>Agente</th><th>Contato</th><th>BIOS</th></tr></thead><tbody>
 {{range .Rows}}<tr><td class="nowrap"><a href="/painel/maquinas/{{.ID}}"><b>{{.Name}}</b></a>{{if .Local}}<br><small class="muted">{{.Local}}</small>{{end}}</td><td>{{.Kind}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td>{{.OS}}</td><td class="nowrap">{{.IP}}</td><td>{{.Agent}}</td><td class="nowrap">{{if .Online}}<span class="estado em_dia">online</span>{{else}}<span class="estado sem_dado_recente">offline</span>{{end}}<br><small class="muted">{{.Seen}}</small></td><td class="col-texto">{{.BIOS}}{{if .BIOSNote}}<br><small class="muted">{{.BIOSNote}}</small>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="vazio"><strong>Nenhum aqui.</strong> <a href="/painel/servidores">Ver todos</a></p>{{end}}</div>
+{{else}}<p class="vazio"><strong>Nenhum equipamento para este filtro.</strong> <a href="/painel/servidores">Ver todos</a></p>{{end}}</div>
 {{else}}<p class="vazio"><strong>Nenhum servidor no parque.</strong> Uma máquina virtual ou um servidor com o agente aparece aqui no primeiro inventário.</p>{{end}}
 {{template "fim" .}}`))
 }

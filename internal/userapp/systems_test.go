@@ -41,6 +41,10 @@ func TestSistemasNaCentral(t *testing.T) {
 		t.Error("repetido na aba Sistemas")
 	}
 	loja.Catalog.Systems = loja.Catalog.Systems[2:]
+	if pg := ver(); !strings.Contains(pg, "Um sistema está lento.") || !strings.Contains(pg, "Um sistema está sem informação recente.") || strings.Contains(pg, "Nenhum sistema fora do ar agora.") {
+		t.Error("a faixa de status deve informar lentidão e leituras ausentes")
+	}
+	loja.Catalog.Systems = loja.Catalog.Systems[1:2]
 	if pg := ver(); !strings.Contains(pg, "Nenhum sistema fora do ar agora.") || strings.Contains(pg, `title="há sistema fora do ar"`) {
 		t.Error("tudo no ar")
 	}

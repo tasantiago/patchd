@@ -88,3 +88,11 @@ func TestEtiquetasEnderecoEPaginas(t *testing.T) {
 		t.Error("a última página")
 	}
 }
+
+func TestEtiquetasComEnderecoLongo(t *testing.T) {
+	h, _, _ := ambientePaginas(t, api.WithPublicURL("https://"+strings.Repeat("predio-teste.", 16)+"exemplo.local"))
+	r := pagina(h, "GET", "/painel/etiquetas", sessaoAdmin, nil)
+	if b := r.Body.String(); r.Code != 200 || !strings.Contains(b, "não cabe no QR Code") || strings.Contains(b, `class="etiquetas"`) || !strings.Contains(b, `href="/painel/inventario">Voltar`) {
+		t.Errorf("etiquetas com endereço longo: HTTP %d, faltou orientação ou saiu uma folha parcial", r.Code)
+	}
+}

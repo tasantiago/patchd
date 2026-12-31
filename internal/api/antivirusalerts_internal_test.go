@@ -139,7 +139,8 @@ func TestAlertasDoAntivirusNoPainel(t *testing.T) {
 	passa(0, 0)
 
 	b := req("GET", antivirusURL, panel.RoleSupport, nil).Body.String()
-	tem(b, "2 abertos · 2 sem reconhecimento", ">PC-0</a>", "Não instalado", ">PC-1</a>", "Instalado, mas parado", "o inventário tem Trend Micro Apex One Security Agent", "SvcExemploA, SvcExemploB",
+	tem(b, `href="/painel/alertas/antivirus?tipo=ausente"><span class="kpi-rot">Não instalado</span><span class="kpi-val v-vermelho">1</span>`,
+		`href="/painel/alertas/antivirus?tipo=parado"><span class="kpi-rot">Instalado, mas parado</span><span class="kpi-val v-laranja">1</span>`, "2 abertos · 2 sem reconhecimento", ">PC-0</a>", "Não instalado", ">PC-1</a>", "Instalado, mas parado", "o inventário tem Trend Micro Apex One Security Agent", "SvcExemploA, SvcExemploB",
 		"Com todos rodando</dt><dd>1<", "Sem leitura há 48 h</dt><dd>2 ", "1 com Linux", "Com exceção no Shield</dt><dd>1<", "Antivírus (2)", `form="antivirus-lote"`, "/painel/resumo/sem-antivirus/xlsx")
 	for _, nao := range []string{">PC-2<", ">PC-3<", ">PC-4<", ">PC-5<", ">PC-6<", "Quase todos"} {
 		if strings.Contains(b, nao) {

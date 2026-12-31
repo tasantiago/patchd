@@ -13,12 +13,14 @@ A camada panelUXCSS preserva a navegação, ações e estados semânticos existe
 
 ## Navegação por tarefa
 
-Na lateral, **Navegação** reúne Início, Computadores, Ao vivo, Alertas, Sistemas e
-Relatório do mês. **Atendimento** agrupa a busca de pessoas, os pedidos de ajuda
-ou avisos, os pedidos de software, os códigos de erro e a ajuda. **Gerenciar**
-reúne descoberta, proteção, atualizações e automação. As opções dependem do perfil
-e das integrações habilitadas. O administrador encontra **Configuração** no rodapé
-do menu. Os favoritos e links antigos continuam válidos.
+A lateral organiza as telas por assunto. Em **Visão geral** ficam Início, Ao vivo,
+Alertas, Sistemas, Resumo e planilhas e Relatório do mês. **Parque** reúne
+Computadores, Proteção e Descoberta de rede. **Atendimento** reúne pessoas,
+pedidos, códigos de erro e ajuda. Em **Gerenciar** ficam as atualizações,
+campanhas, execuções, prédios, provisionamento e padronização.
+
+As opções dependem do perfil e das integrações habilitadas. O administrador
+encontra **Configuração** no rodapé do menu.
 
 Em telas largas, use o botão de menu para recolher a lateral. Passe o ponteiro
 sobre os ícones ou use Tab para voltar a ler os nomes. No celular, o mesmo botão
@@ -30,7 +32,9 @@ quando disponível.
 
 | Entrada | O que encontrar |
 | --- | --- |
-| Computadores | Todos os sistemas reúne Situação do parque e Inventário e programas. Por sistema oferece Windows, Macs e Linux. Manutenção reúne lentidão, visita ao prédio, renovação, BIOS e aposentadas. Macs e Linux aparecem quando detectados no parque. |
+| Computadores | Todos os sistemas reúne Situação do parque, Inventário e programas e Servidores e VMs. Por sistema oferece Windows, Macs e Linux. Manutenção reúne lentidão, visita ao prédio, renovação, BIOS, exceções e aposentadas. Macs e Linux aparecem quando detectados no parque. |
+| Resumo e planilhas | Indicadores por assunto e listas para baixar em Excel ou CSV. |
+| Alertas | Desempenho e antivírus. A aba Antivírus separa ausência de instalação, serviço parado e falta de leitura. |
 | Ao vivo | O parque agora: mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos), gráficos da última hora e das últimas 24 h, a grade **Por prédio** (online e em dia de cada prédio do patrimônio, os piores primeiro), os alertas abertos agora, os jobs que acabaram de terminar e, para o admin, a saúde do servidor; **Personalizar** esconde os blocos que a conta não quer ver. A página se recarrega sozinha a cada 15, 30 ou 60 segundos, ou fica pausada; o **modo TV** (`/painel/ao-vivo?tv=1`) tira o menu, para uma tela da equipe. |
 | Atualizações | Visão geral, sistema operacional, programas de terceiros e falhas na busca. Os contadores no menu abrem as respectivas listas. |
 | Campanhas | Distribuição de tarefas, piloto, destinos e horários. |

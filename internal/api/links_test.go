@@ -120,10 +120,13 @@ func TestLinksEBotoesDoPerfil(t *testing.T) {
 				x := fila[0]
 				fila = fila[1:]
 				visao := "geral"
-				if u, err := url.Parse(x); err == nil && u.Query().Get("so") == "windows" {
+				if u, err := url.Parse(x); err == nil {
 					switch u.Path {
 					case "/painel/inventario", "/painel/inventario.csv", "/painel/etiquetas":
-						visao = "windows"
+						visao = "inventário"
+						if u.Query().Get("so") == "windows" {
+							visao = "windows"
+						}
 					}
 				}
 				visitadas[visao]++

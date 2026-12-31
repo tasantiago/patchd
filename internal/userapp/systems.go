@@ -20,8 +20,8 @@ type systemItem struct{ Name, Detail, Label, Class string }
 
 // systemsPage. Down: quantos caíram de surpresa; Maint: quantos estão parados, em manutenção programada.
 type systemsPage struct {
-	List        []systemItem
-	Down, Maint int
+	List                       []systemItem
+	Down, Maint, Slow, Unknown int
 }
 
 func (a *App) systemsPage(d *pageData, list []protocol.SelfServiceSystem) {
@@ -37,6 +37,10 @@ func (a *App) systemsPage(d *pageData, list []protocol.SelfServiceSystem) {
 			p.Maint++
 		} else if s.State == protocol.SystemDown {
 			p.Down++
+		} else if s.State == protocol.SystemSlow {
+			p.Slow++
+		} else if s.State != protocol.SystemUp {
+			p.Unknown++
 		}
 	}
 	d.Support = append(d.Support, tab{ID: tabSystems, Label: "Sistemas", Alert: p.Down > 0})
@@ -109,7 +113,7 @@ func (a *App) systemItems(list []protocol.SelfServiceSystem) (out []systemItem) 
 	return out
 }
 
-const systemsTmpl = `{{define "sistemas"}}{{with .Systems}}<section><h1>Os sistemas estão no ar?</h1>
-<p class="aviso {{if or .Down .Maint}}atencao{{else}}sucesso{{end}}" role="status">{{if eq .Down 1}}Um sistema está fora do ar. A equipe de TI já sabe: não precisa ligar.{{else if .Down}}{{.Down}} sistemas estão fora do ar. A equipe de TI já sabe: não precisa ligar.{{else if eq .Maint 1}}Um sistema está em manutenção programada: veja abaixo até quando.{{else if .Maint}}{{.Maint}} sistemas estão em manutenção programada: veja abaixo até quando.{{else}}Nenhum sistema fora do ar agora.{{end}}</p>
-<ul class="sistemas-ti">{{range .List}}<li><strong>{{.Name}}</strong><span class="selo {{.Class}}">{{.Label}}</span>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</li>{{end}}</ul>
+const systemsTmpl = `{{define "sistemas"}}{{with .Systems}}<section><div class="central-titulo"><span aria-hidden="true">{{template "icone" "sistemas"}}</span><h1>Os sistemas estão no ar?</h1></div>
+<p class="aviso {{if or .Down .Maint .Slow .Unknown}}atencao{{else}}sucesso{{end}}" role="status">{{if eq .Down 1}}Um sistema está fora do ar. A equipe de TI já sabe: não precisa ligar.{{else if .Down}}{{.Down}} sistemas estão fora do ar. A equipe de TI já sabe: não precisa ligar.{{else if eq .Maint 1}}Um sistema está em manutenção programada: veja abaixo até quando.{{else if .Maint}}{{.Maint}} sistemas estão em manutenção programada: veja abaixo até quando.{{else if or .Slow .Unknown}}Confira os sistemas abaixo.{{else}}Nenhum sistema fora do ar agora.{{end}}{{if .Slow}} {{if eq .Slow 1}}Um sistema está lento.{{else}}{{.Slow}} sistemas estão lentos.{{end}}{{end}}{{if .Unknown}} {{if eq .Unknown 1}}Um sistema está sem informação recente.{{else}}{{.Unknown}} sistemas estão sem informação recente.{{end}}{{end}}</p>
+<ul class="sistemas-ti">{{range .List}}<li class="sistema-{{.Class}}"><strong>{{.Name}}</strong><span class="selo {{.Class}}">{{.Label}}</span>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</li>{{end}}</ul>
 <p class="nota">Conferido pelo servidor da TI a cada minuto. Se está no ar aqui e não abre para você, o problema pode estar neste computador ou na rede daqui.</p></section>{{end}}{{end}}`

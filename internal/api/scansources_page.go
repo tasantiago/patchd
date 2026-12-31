@@ -97,7 +97,7 @@ func (a *api) patchSourcesPage(w http.ResponseWriter, r *http.Request) {
 }
 
 var _ = template.Must(pages.New("patch-fontes").Parse(`{{template "topo" .}}
-<h1>Patch <span class="muted">› Falhas na busca</span></h1>
+<h1>Atualizações <span class="muted">› Falhas na busca</span></h1>
 {{template "patch-abas" "fontes"}}
 <ul class="kpis" aria-label="Computadores com falhas por tipo de fonte">
 <li><a class="kpi{{if not .Aux}} ativo{{end}}" href="/painel/patch?aba=fontes"{{if not .Aux}} aria-current="true"{{end}}><span class="kpi-rot">Fontes principais</span><span class="kpi-val {{cor "v-vermelho" .Badges.Sources}}">{{.Badges.Sources}}</span><span class="kpi-sub">Computadores contados no menu Atualizações</span></a></li>

@@ -145,5 +145,25 @@ ul.lista>li>div{flex:1 1 10rem}
 button,a.btn,a.btn-ir,nav.cats a,form.busca-loja input[type=search]{min-height:2.75rem}
 section.sugerir input,section.sugerir textarea,section.sugerir select,form.busca-loja input[type=search]{font-size:1rem}
 }
+.central-titulo{display:flex;align-items:center;gap:.8rem;margin:0 0 1.1rem}
+.cab>.central-titulo,.central-titulo h1{margin:0}
+.central-titulo>span,.central-glyph{display:grid;place-items:center;color:var(--azul);background:#e8f1ff;border-radius:13px;width:2.85rem;height:2.85rem;flex:none}
+.central-titulo .ic,.central-glyph .ic{height:1.5rem;width:1.5rem}
+.central-titulo h1{min-width:0}
+ul.central-impressoras>li>div{flex:1 1 12rem}
+.central-impressoras .central-glyph{border:1px solid var(--borda);background:var(--fundo);color:var(--muted)}
+ul.sistemas-ti{align-items:stretch;margin:1.25rem 0}
+ul.sistemas-ti li{position:relative;align-content:flex-start;padding:1rem 1.05rem 1rem 1.3rem;gap:.65rem}
+ul.sistemas-ti li::before{content:"";position:absolute;inset:.95rem auto .95rem .5rem;width:3px;background:var(--muted);border-radius:3px}
+ul.sistemas-ti .sistema-erro::before{background:#c4384a}
+ul.sistemas-ti .sistema-atencao::before{background:#c47a11}
+ul.sistemas-ti .sistema-sucesso::before{background:#18815c}
+ul.sistemas-ti strong{flex:1 1 8rem;min-width:0}
+ul.sistemas-ti .det{line-height:1.5}
+@media(max-width:510px){
+ul.central-impressoras>li>div{flex-basis:65%}
+ul.central-impressoras>li>form{width:100%;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+ul.central-impressoras>li>form>button{flex:1}
+}
 @media(prefers-reduced-motion:no-preference){a,button,form.horas label{transition:background-color .15s,border-color .15s,box-shadow .15s}}
 `
