@@ -73,6 +73,15 @@ func activeUserSession() (uint32, error) {
 	return 0, ErrNoUser
 }
 
+// UserOnScreen: a conta da sessão que a Tela remota mostraria agora, como DOMÍNIO\usuário.
+func UserOnScreen() (string, error) {
+	sid, err := activeUserSession()
+	if err != nil {
+		return "", err
+	}
+	return sessionUser(sid), nil
+}
+
 // AskOnScreen mostra a pergunta na tela de quem está logado (por cima de tudo, "Não" como
 // padrão) e espera a resposta por até 1 minuto. Sem resposta: não.
 func AskOnScreen(ctx context.Context, p jobs.ScreenParams) (bool, error) {

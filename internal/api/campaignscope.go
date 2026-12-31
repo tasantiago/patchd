@@ -541,7 +541,7 @@ func windowProblem(o *deployOverview, ts []campaign.Target) string {
 		return ""
 	}
 	slices.Sort(missing)
-	return fmt.Sprintf("Prédio(s) sem janela de manutenção ativa: %s. Configure em Automação › Prédios e implantação, ou escolha \"em horário fixo\" ou \"com prazo\".", texto.Clip(strings.Join(missing, ", "), 1500))
+	return fmt.Sprintf("Prédio(s) sem janela de manutenção ativa: %s. Configure em Gerenciar › Prédios e horários, ou escolha \"em horário fixo\" ou \"com prazo\".", texto.Clip(strings.Join(missing, ", "), 1500))
 }
 
 // ScopeSpec é o escopo de uma campanha pedida pela linha de comando (patchd-server campaign
@@ -623,7 +623,7 @@ type BuildingSummary struct {
 	WindowOn                       bool
 }
 
-// Buildings devolve os prédios como a página Prédios e implantação mostra.
+// Buildings devolve os prédios como a página Prédios e horários mostra.
 func Buildings(ctx context.Context, st Store, logger *slog.Logger) ([]BuildingSummary, int, error) {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)

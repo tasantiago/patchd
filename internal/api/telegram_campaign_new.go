@@ -1008,7 +1008,7 @@ func (a *api) tgDraftScreen(ctx context.Context, d *tgDraft) (h telegram.HTML, k
 			case without > 0:
 				h += "\n" + tgHint("Com equipamentos sem localização, não dá para usar a janela de cada prédio.")
 			case len(missing) > 0:
-				h += "\n" + tgHint("Para usar a janela de cada prédio, falta cadastrá-la em: "+joinMore(missing, 5)+" (Automação › Prédios e implantação, no painel).")
+				h += "\n" + tgHint("Para usar a janela de cada prédio, falta cadastrá-la em: "+joinMore(missing, 5)+" (Gerenciar › Prédios e horários, no painel).")
 			default:
 				one(b("🏢 Na janela de cada prédio", "quando", "janela"))
 			}

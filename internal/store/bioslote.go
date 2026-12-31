@@ -26,6 +26,8 @@ type BIOSFleetRow struct {
 	Legacy              bool   // o Registro tem o marcador do .bat com a senha em uso (seção 11)
 	CopyOK              bool   // o agente guarda a cópia de emergência
 	Passwords           []BIOSPassword
+	Manufacturer, Model string
+	Exempt              string // o motivo de estar fora do controle da BIOS (docs/excecoes.md); vazio: não está
 }
 
 // BIOSFleet lista as máquinas da frota (sem as aposentadas) para a senha da BIOS em lote, na
@@ -35,9 +37,10 @@ func (p *Postgres) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 		SELECT m.id, coalesce(i.hostname, ''), coalesce(i.fw_interface, ''), i.fw_admin_password,
 		       (i.fw_detail ->> 'sure_admin')::boolean,
 		       coalesce(m.state ->> 'box_key', ''), coalesce((m.state ->> 'bios_legacy')::boolean, false),
-		       coalesce((m.state ->> 'bios_copy')::boolean, false)
+		       coalesce((m.state ->> 'bios_copy')::boolean, false), coalesce(i.hw_manufacturer, ''), coalesce(i.hw_model, ''), coalesce(x.reason, '')
 		FROM machines m
 		LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id
+		LEFT JOIN machine_exceptions x ON x.machine_id = m.id AND x.kind = 'bios' AND x.ended_at IS NULL
 		WHERE m.retired_at IS NULL`)
 	if err != nil {
 		return nil, err
@@ -47,7 +50,7 @@ func (p *Postgres) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 	at := map[string]int{}
 	for rows.Next() {
 		var r BIOSFleetRow
-		if err := rows.Scan(&r.MachineID, &r.Hostname, &r.Interface, &r.AdminPassword, &r.SureAdmin, &r.BoxKey, &r.Legacy, &r.CopyOK); err != nil {
+		if err := rows.Scan(&r.MachineID, &r.Hostname, &r.Interface, &r.AdminPassword, &r.SureAdmin, &r.BoxKey, &r.Legacy, &r.CopyOK, &r.Manufacturer, &r.Model, &r.Exempt); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -97,6 +100,9 @@ func (m *Memory) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 		r := BIOSFleetRow{MachineID: id}
 		if inv := mm.inventory; inv != nil {
 			r.Hostname = inv.OS.Hostname
+			if inv.Hardware != nil {
+				r.Manufacturer, r.Model = inv.Hardware.Manufacturer, inv.Hardware.Model
+			}
 			if inv.Hardware != nil && inv.Hardware.Firmware != nil {
 				fw := inv.Hardware.Firmware
 				r.Interface, r.AdminPassword, r.SureAdmin = fw.Interface, fw.AdminPassword, fw.SureAdmin
@@ -104,6 +110,11 @@ func (m *Memory) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 		}
 		if s := mm.state; s != nil {
 			r.BoxKey, r.Legacy, r.CopyOK = s.BoxKey, s.BIOSLegacy, s.BIOSCopy
+		}
+		for _, x := range m.exceptions {
+			if x.MachineID == id && x.Kind == ExceptionBIOS && x.EndedAt == nil {
+				r.Exempt = x.Reason
+			}
 		}
 		for i := len(m.biosPasswords) - 1; i >= 0; i-- {
 			if b := m.biosPasswords[i]; b.MachineID == id {

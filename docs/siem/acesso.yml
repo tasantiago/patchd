@@ -96,3 +96,15 @@ detection:
   condition: sel
 level: medium
 tags: [attack.persistence, attack.t1136, attack.t1098]
+---
+title: Computador do patchd passa a abrir a tela sem perguntar
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a09
+status: stable
+description: Um administrador deu a exceção das TVs e dos painéis. Confira se ninguém trabalha naquele computador.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: tela.sem_pergunta.autorizar}
+  condition: sel
+level: medium
+tags: [attack.command-and-control, attack.t1219]
+falsepositives: [TV ou painel novo]

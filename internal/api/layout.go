@@ -28,6 +28,7 @@ import (
 // página não custar três consultas a mais.
 
 var (
+	icPlanilha   = ui.Icon(`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/>`)
 	icServidores = ui.Icon(`<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h1M7 17h1"/>`)
 	icGuia       = ui.Icon(`<path d="M12 6C9 4 6 4 2 4.5v14C6 18 9 18 12 20c3-2 6-2 10-1.5v-14C18 4 15 4 12 6zm0 0v14"/>`)
 	icFecharMenu = ui.Icon(`<path d="m6 6 12 12M6 18 18 6"/>`)
@@ -52,6 +53,14 @@ type navCounts struct {
 	Down       systemsOut // sistemas da instituição fora do ar agora (systems.go)
 	Macs       int        // quantos Macs há: sem nenhum, a página deles não aparece no menu (macs.go)
 	Linux      int        // idem, os computadores com Linux (linuxfleet.go)
+}
+
+func (n navCounts) SourcesText() string {
+	return counted(n.Sources, "máquina com a fonte de busca falhando", "máquinas com a fonte de busca falhando")
+}
+
+func (n navCounts) ThirdPartyText() string {
+	return counted(n.ThirdParty, "programa com versão nova para baixar ou aguardando aprovação", "programas com versão nova para baixar ou aguardando aprovação")
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
@@ -148,6 +157,11 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 	}
 	if _, unacked, err := a.store.PerfAlertCounts(ctx); err == nil {
 		n.Alerts = unacked
+	} else {
+		errs = append(errs, err)
+	}
+	if _, unacked, err := a.store.AntivirusCounts(ctx); err == nil {
+		n.Alerts += unacked
 	} else {
 		errs = append(errs, err)
 	}
@@ -334,14 +348,24 @@ func logoFlash(q url.Values, v *pageBase) {
 	}
 }
 
-// Section: o grupo do menu da página, para a trilha da barra superior. As páginas do
-// primeiro grupo ("Início", "Parque"...) não têm grupo a mostrar: o nome delas basta.
+// Section: o grupo do menu da página, para a trilha da barra superior. As de "Visão geral" não têm grupo a mostrar: o nome delas basta.
 func (b pageBase) Section() string {
 	switch b.Nav {
 	case "patch":
 		return "Atualizações"
-	case "campanhas", "jobs", "aneis", "autoatendimento", "padronizacao", "scripts":
-		return "Automação"
+	case "frota", "inventario", "servidores", "excecoes", "aposentadas", "lentidao", "visita", "renovacao", "bios", "macs", "linux":
+		return "Computadores"
+	case "shield", "visionone", "seguranca", "desaparecidos", "pen-drives":
+		return "Proteção"
+	case "pessoas", "atendimento", "comunicacao", "autoatendimento", "erros":
+		return "Atendimento"
+	case "scripts":
+		return "Ferramentas avançadas"
+	case "campanhas", "jobs", "aneis", "padronizacao", "provisionamento", "apple":
+		if b.Sub == "perguntas" {
+			return "Ferramentas avançadas"
+		}
+		return "Gerenciar"
 	case "configuracao":
 		return "Administração"
 	}
@@ -358,12 +382,15 @@ var navHome = map[string]struct {
 	crumb
 	roots []string
 }{
-	"frota":           {crumb{"Parque", "/painel/parque"}, nil},
+	"frota":           {crumb{"Situação do parque", "/painel/parque"}, nil},
 	"inventario":      {crumb{"Inventário", "/painel/inventario"}, []string{"Equipamentos"}},
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
 	"visita":          {crumb{"Visita ao prédio", "/painel/visita"}, nil},
+	"resumo":          {crumb{"Resumo e planilhas", "/painel/resumo"}, nil},
 	"mes":             {crumb{"Relatório do mês", "/painel/mes"}, nil},
 	"renovacao":       {crumb{"Renovação", "/painel/renovacao"}, nil},
+	"servidores":      {crumb{"Servidores e VMs", "/painel/servidores"}, nil},
+	"excecoes":        {crumb{"Exceções", "/painel/excecoes"}, nil},
 	"bios":            {crumb{"Controle da BIOS", "/painel/bios"}, nil},
 	"macs":            {crumb{"Macs", "/painel/macs"}, nil},
 	"linux":           {crumb{"Linux", "/painel/linux"}, nil},
@@ -378,11 +405,11 @@ var navHome = map[string]struct {
 	"patch":           {crumb{"Atualizações", "/painel/patch?aba=geral"}, []string{"Patch", "Patch · Terceiros"}},
 	"campanhas":       {crumb{"Campanhas", "/painel/campanhas"}, []string{"Perguntas ao parque"}},
 	"jobs":            {crumb{"Execuções", "/painel/jobs"}, nil},
-	"aneis":           {crumb{"Prédios e implantação", "/painel/implantacao"}, []string{"Prédios e implantação"}},
+	"aneis":           {crumb{"Prédios e horários", "/painel/implantacao"}, []string{"Prédios e horários"}},
 	"autoatendimento": {crumb{"Pedidos de software", "/painel/autoatendimento"}, []string{"Autoatendimento"}},
 	"provisionamento": {crumb{"Provisionamento", "/painel/provisionamento"}, nil},
 	"padronizacao":    {crumb{"Padronização", "/painel/padronizacao"}, nil},
-	"scripts":         {crumb{"Scripts", "/painel/scripts"}, nil},
+	"scripts":         {crumb{"Pacotes de scripts", "/painel/scripts"}, nil},
 	"descoberta":      {crumb{"Descoberta", "/painel/descoberta"}, []string{"Descoberta de rede"}},
 	"configuracao":    {crumb{"Configuração", "/painel/configuracao"}, nil},
 	"erros":           {crumb{"Códigos de erro", "/painel/erros"}, []string{"O que quer dizer este erro?"}},
@@ -390,7 +417,7 @@ var navHome = map[string]struct {
 
 // Parent: o degrau de volta, nas telas de dentro. Vazio na página de entrada do menu.
 func (b pageBase) Parent() *crumb {
-	// As perguntas ao parque moram sob Automação, na aba delas: a volta é para a lista de perguntas.
+	// As perguntas ao parque moram nas Ferramentas avançadas: a volta é para a lista de perguntas.
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		if b.Title == "Perguntas ao parque" {
 			return nil

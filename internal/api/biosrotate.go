@@ -142,6 +142,9 @@ func biosAutoHold(p lotePlan, escrowID string, seen, now time.Time, open bool) s
 // biosAttempts: o que as trocas automáticas já deram, para o freio.
 func biosAttempts(plans []lotePlan, model func(lotePlan) string) (out []biosauto.Attempt) {
 	for _, p := range plans {
+		if p.Situation == loteExempt { // o que falhou numa máquina virtual não diz nada do modelo
+			continue
+		}
 		for _, b := range p.row.Passwords {
 			if b.CreatedBy != biosAutoBy {
 				continue

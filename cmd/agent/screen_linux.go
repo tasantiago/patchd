@@ -21,7 +21,8 @@ func newScreenRunner(ctx context.Context, logger *slog.Logger, client *agent.Cli
 		return nil, nil
 	}
 	return &telaremota.Runner{
-		Ask: telaremota.AskOnScreen,
+		Ask:  telaremota.AskOnScreen,
+		User: telaremota.UserOnScreen,
 		Open: func(_ context.Context, p jobs.ScreenParams) (telaremota.Source, error) {
 			return telaremota.OpenHelper(exe, telaremota.HelperArgs(p), p.Until)
 		},

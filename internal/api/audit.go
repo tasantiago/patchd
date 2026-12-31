@@ -177,7 +177,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"terminal.abrir", "Terminal: sessão aberta (com o motivo)"},
 	{"terminal.comando", "Terminal: comando enviado"},
 	{"terminal.fechar", "Terminal: sessão fechada"},
-	{"exportar.csv", "Exportação CSV"},
+	{"exportar.csv", "Exportação CSV"}, {"exportar.xlsx", "Exportação Excel"},
 	{"acesso.negado", "Acesso negado (perfil)"},
 	// Aula 18.1: a linha de comando (patchd-server no terminal) e a retenção da trilha.
 	{"cli.job.keygen", "Chave de jobs gerada (terminal)"},
@@ -231,6 +231,11 @@ var auditActions = []struct{ Key, Label string }{
 	{"maquina.acesso_remoto_senha", "Senha temporária do RustDesk gerada (removido)"},
 	{"maquina.acesso_remoto_encerrar", "Senha temporária do RustDesk encerrada (removido)"},
 	{"tela.abrir", "Tela remota pedida"},
+	{"tela.abrir_sem_pergunta", "Tela remota pedida, sem perguntar (exceção)"},
+	{"tela.sem_pergunta.autorizar", "Exceção: a tela deste computador abre sem perguntar"},
+	{"tela.sem_pergunta.encerrar", "Exceção da Tela remota encerrada"},
+	{"bios.excecao.criar", "Computador posto fora do controle da BIOS"},
+	{"bios.excecao.encerrar", "Computador de volta ao controle da BIOS"},
 	{"tela.encerrar", "Tela remota encerrada"},
 	{"tela.supervisao_encerrar", "Tela remota de outro admin encerrada (supervisão)"},
 	{"vizinhos.varrer", "Varredura da rede de uma máquina (vizinhos)"},
@@ -238,6 +243,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"auditoria.conferir", "Integridade da auditoria conferida"},
 	// As que ficaram sem rótulo (a trilha mostrava a chave crua); o teste das ações confere.
 	{"alerta.reconhecer", "Alerta reconhecido"},
+	{"alerta.antivirus.reconhecer", "Alerta de computador sem antivírus reconhecido"},
 	{"bios.config.job", "Configurações da BIOS: alteração pedida"},
 	{"bios.boot.lote", "Disco primeiro na inicialização, em lote"},
 	{"bios.parametro.lote", "Um parâmetro da BIOS mudado em lote"},

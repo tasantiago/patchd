@@ -176,7 +176,7 @@ type fleetSummary struct {
 	Compliant              bool // a avaliação existe
 	SecBad, SecWarn        int
 	SecKnown               bool
-	PerfOpen               int
+	PerfOpen, NoAntivirus  int
 	Sources                int
 	Refused                int // não conseguem se registrar (refused.go)
 	Stalled, Agentless     int // sem contato com sinal posterior, e sem o agente (coverage.go)
@@ -234,6 +234,9 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		}
 	}
 	if s.PerfOpen, _, err = a.store.PerfAlertCounts(ctx); err != nil {
+		return s, err
+	}
+	if s.NoAntivirus, _, err = a.store.AntivirusCounts(ctx); err != nil {
 		return s, err
 	}
 	fails, err := a.store.SourceFailures(ctx, "")
@@ -386,6 +389,7 @@ func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
 		h += telegram.Fmt("\n\n%s <b>%s</b>\n%s", icon, title, systemNames(s.Down))
 	}
 	alert("🛡", s.SecBad, link("/painel/seguranca", "com risco grave"))
+	alert("🦠", s.NoAntivirus, link(antivirusURL, "sem antivírus"))
 	alert("🚨", s.Missing, telegram.Plain(plural(s.Missing, "computador desaparecido", "computadores desaparecidos")))
 	alert("⛔", s.Forbidden, "com programa não autorizado")
 	alert("📈", s.PerfOpen, telegram.Plain(plural(s.PerfOpen, "alerta de desempenho", "alertas de desempenho")))
@@ -433,7 +437,7 @@ func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
 		h += telegram.Fmt("\n\n❔ <b>Não deu para ler agora:</b> %s", strings.Join(s.Unread, "; "))
 	}
 	if base != "" {
-		h += "\n\n🔗 " + link("/painel/", "Abrir o painel")
+		h += "\n\n📄 " + link(summaryURL, "Baixar em Excel ou CSV") + "\n🔗 " + link("/painel/", "Abrir o painel")
 	}
 	return h
 }

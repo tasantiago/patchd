@@ -392,7 +392,13 @@ func (a *api) biosPlanOf(ctx context.Context, id string) (p lotePlan, model stri
 		return p, "", seen, err
 	}
 	row := store.BIOSFleetRow{MachineID: id, Hostname: inv.OS.Hostname}
+	if x, err := a.openException(ctx, id, store.ExceptionBIOS); err != nil {
+		return p, "", seen, err
+	} else if x != nil {
+		row.Exempt = x.Reason
+	}
 	if inv.Hardware != nil {
+		row.Manufacturer, row.Model = inv.Hardware.Manufacturer, inv.Hardware.Model
 		if fw := inv.Hardware.Firmware; fw != nil {
 			row.Interface, row.AdminPassword, row.SureAdmin = fw.Interface, fw.AdminPassword, fw.SureAdmin
 		}

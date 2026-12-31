@@ -12,7 +12,7 @@ Na aba **Segurança** da máquina, em **Investigar** (só o admin):
 | Pastas compartilhadas | e quem alcança cada uma |
 | Certificados digitais | de quem está conectado e do computador, com a validade (Windows) |
 
-A mesma pergunta vai ao parque inteiro ou a um prédio em **Automação › Perguntas ao parque**: achou algo
+A mesma pergunta vai ao parque inteiro ou a um prédio em **Ferramentas avançadas › Perguntas ao parque**: achou algo
 estranho numa máquina, veja quem mais tem.
 
 ## O que inicia sozinho
@@ -37,7 +37,7 @@ cima o que só uma ou duas têm.
 
 ## Certificados digitais: renovar antes do chamado
 
-Para o parque, em **Automação › Perguntas ao parque** › *Certificados digitais*: quem tem o certificado
+Para o parque, em **Ferramentas avançadas › Perguntas ao parque** › *Certificados digitais*: quem tem o certificado
 (e-CPF, e-CNPJ) vencido ou vencendo em 60 dias, e os computadores com o certificado da VPN ou do Wi-Fi no
 mesmo caso. Filtre por `vencido` ou `vence em`, ou baixe o CSV. Responde quem estiver com a sessão aberta
 na hora; pergunte num horário de trabalho, e de novo outro dia. O CPF e o CNPJ não saem da máquina, o já

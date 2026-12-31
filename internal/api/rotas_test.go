@@ -106,6 +106,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/atendimento/{id}/passar":                  "entrega o pedido a um colega que atende",
 	"POST /painel/atendimento/{id}/retorno":                 "marca quando quem atende volta a falar com a pessoa",
 	"POST /painel/atendimento/{id}/acao":                    "o próprio trabalho do atendimento",
+	"POST /painel/alertas/antivirus/reconhecer":             "diz que alguém viu; não fecha",
 	"POST /painel/alertas/{id}/reconhecer":                  "diz que alguém viu; não fecha",
 	"POST /painel/telegram/autenticador/novo":               "o autenticador da própria conta (telegramGate: só com o parâmetro ligado)",
 	"POST /painel/telegram/autenticador":                    "idem",

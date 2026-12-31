@@ -287,7 +287,7 @@ func jobCommand(ctx context.Context, st jobStore, key ed25519.PrivateKey, args [
 					if building == "" {
 						fmt.Fprintf(stderr, "patchd-server: a máquina %s não tem prédio identificado no patrimônio; crie sem -window\n", short(id))
 					} else {
-						fmt.Fprintf(stderr, "patchd-server: o prédio %s (máquina %s) não tem janela ativa; defina em Prédios e implantação ou crie sem -window\n", building, short(id))
+						fmt.Fprintf(stderr, "patchd-server: o prédio %s (máquina %s) não tem janela ativa; defina em Prédios e horários ou crie sem -window\n", building, short(id))
 					}
 					return exitRuntime
 				}

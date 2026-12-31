@@ -34,7 +34,7 @@ func TestLayoutDoTribunal(t *testing.T) {
 	adm := pagina(h, "GET", "/painel/", sessaoAdmin, nil).Body.String()
 	for _, tr := range []string{
 		`<input type="checkbox" id="menu" class="menu-chk"`, `<label for="menu" class="hamb"`, `<aside class="lado"`,
-		`<p class="grupo"><span class="rot">Navegação</span></p>`, `<p class="grupo"><span class="rot">Gerenciar</span></p>`,
+		`<p class="grupo"><span class="rot">Visão geral</span></p>`, `<p class="grupo"><span class="rot">Parque</span></p>`, `<p class="grupo"><span class="rot">Gerenciar</span></p>`,
 		`<details class="nav-tools"`, `<p class="grupo"><span class="rot">Administração</span></p>`,
 		`<a href="/painel/ajuda" title="Ajuda e primeiros passos"`, `<a href="/painel/autoatendimento" title="Pedidos de software"`,
 		`<span class="avatar" aria-hidden="true">T</span>`, `<small>Administrador · AD</small>`,
@@ -123,7 +123,7 @@ func TestContadoresDoMenu(t *testing.T) {
 	for _, tr := range []string{
 		`<span class="rot">Pedidos de software</span><span class="cont" title="pedidos e sugestões aguardando a TI">2</span>`,
 		`<span class="rot">Campanhas</span><span class="cont" title="campanhas pausadas">1</span>`,
-		`<a href="/painel/patch?aba=fontes">Falhas na busca<span class="cont" title="máquinas com a fonte de busca falhando">1</span></a>`,
+		`<a href="/painel/patch?aba=fontes">Falhas na busca<span class="cont" title="1 máquina com a fonte de busca falhando">1</span></a>`,
 	} {
 		if !strings.Contains(b, tr) {
 			t.Errorf("faltou %q", tr)

@@ -110,7 +110,7 @@ func biosAges(list []guardedPassword, plans []lotePlan, now time.Time) []biosAge
 		}
 	}
 	for _, p := range plans {
-		if p.facts.Firmware != nil && p.facts.Firmware.AdminPassword != nil && !*p.facts.Firmware.AdminPassword {
+		if p.Situation != loteExempt && p.facts.Firmware != nil && p.facts.Firmware.AdminPassword != nil && !*p.facts.Firmware.AdminPassword {
 			rows[none].BIOS++
 		}
 	}

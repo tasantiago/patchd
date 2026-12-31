@@ -164,21 +164,23 @@ func (p *Postgres) ScanReceivedAt(ctx context.Context, machineID string) (*time.
 	return utc(at), err
 }
 
+const jobRowCols = "id, machine_id, type, state, created_by, created_at, not_before, not_after, delivered_at, finished_at, detail"
+
+func scanJobRow(r pgx.CollectableRow) (JobRow, error) {
+	var j JobRow
+	err := r.Scan(&j.ID, &j.MachineID, &j.Type, &j.State, &j.CreatedBy, &j.CreatedAt, &j.NotBefore, &j.NotAfter, &j.DeliveredAt, &j.FinishedAt, &j.Detail)
+	j.CreatedAt, j.NotAfter, j.DeliveredAt, j.FinishedAt = j.CreatedAt.UTC(), j.NotAfter.UTC(), utc(j.DeliveredAt), utc(j.FinishedAt)
+	j.NotBefore = utc(j.NotBefore)
+	return j, err
+}
+
 // Jobs lista os jobs, do mais novo para o mais antigo; machineID vazio: todas as máquinas.
 func (p *Postgres) Jobs(ctx context.Context, machineID string, limit int) ([]JobRow, error) {
-	rows, err := p.pool.Query(ctx, `
-		SELECT id, machine_id, type, state, created_by, created_at, not_before, not_after, delivered_at, finished_at, detail
-		FROM jobs WHERE ($1 = '' OR machine_id = $1) ORDER BY id DESC LIMIT $2`, machineID, limit)
+	rows, err := p.pool.Query(ctx, `SELECT `+jobRowCols+` FROM jobs WHERE ($1 = '' OR machine_id = $1) ORDER BY id DESC LIMIT $2`, machineID, limit)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (JobRow, error) {
-		var j JobRow
-		err := r.Scan(&j.ID, &j.MachineID, &j.Type, &j.State, &j.CreatedBy, &j.CreatedAt, &j.NotBefore, &j.NotAfter, &j.DeliveredAt, &j.FinishedAt, &j.Detail)
-		j.CreatedAt, j.NotAfter, j.DeliveredAt, j.FinishedAt = j.CreatedAt.UTC(), j.NotAfter.UTC(), utc(j.DeliveredAt), utc(j.FinishedAt)
-		j.NotBefore = utc(j.NotBefore)
-		return j, err
-	})
+	return pgx.CollectRows(rows, scanJobRow)
 }
 
 // CancelJob cancela um job pendente. Um job já entregue não é cancelado: o agente pode

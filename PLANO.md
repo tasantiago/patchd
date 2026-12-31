@@ -842,3 +842,16 @@ Pedido: *"quando a pessoa fizer o acesso remoto, aparecer um campo borrado com u
 - [x] SEN4 A conta de fábrica desligada é ligada durante o atendimento e desligada na troca da senha (escolha do mesmo dia). Aqui o agente mudou: job `admin-local-ligar`, com o prazo gravado no computador
 - [x] SEN5 No Linux e no Mac, só a troca da senha, sem desligar a conta (escolha do mesmo dia): no Linux, a mesma Tela remota; no Mac, que não a tem, a troca em 5 minutos na página do computador
 - [x] SEN6 No Linux, o agente percebe quando mexem na conta de suporte (senha, bloqueio, conta apagada, `sudo`), e o servidor conserta sozinho e avisa; para na quarta vez em 7 dias (pedido do mesmo dia)
+
+## Fase 35: exceções, servidores e menus (pedido de 31/12/2026)
+
+Pedido: *"verifique se é possível fazer mais alguma melhoria"* nos menus; *"as VMs entrariam em exceção ou um menu paralelo"*, por causa do erro na senha da BIOS; e, nos micros das TVs, *"uma exceção nessas máquinas para não pedir autorização [...] somente o admin pode conceder [...] tudo com logs para investigação, e com motivação, com verificação para que a pessoa não coloque só um ponto pra justificar"*. Depois: o alerta de administradores sem nome.
+
+**O que orienta.** (1) A exceção é de um computador e de uma conta, nunca da frota: com outra pessoa na tela, a pergunta volta. (2) Quem decide se pergunta é o agente, na hora. (3) O que não se aplica a uma VM não vira erro nem conta contra ninguém.
+
+- [x] EXC1 O alerta "novo administrador: DOMÍNIO\", quando o computador não falou com o domínio
+- [x] EXC2 Tela remota sem perguntar nas TVs e nos painéis: por computador, só para a conta na tela, com prazo, motivo conferido e trilha (docs/excecoes.md)
+- [x] EXC3 As VMs fora do controle da BIOS sozinhas, o servidor físico por decisão de um administrador, e a lista Servidores e VMs
+- [x] EXC4 Os menus: grupos que dizem o que têm dentro, a trilha do topo com os mesmos nomes, um número só em Atualizações, e nenhum texto mandando para "Automação", que não existe mais
+- [x] EXC5 Resumo e planilhas: os números do `/resumo` do Telegram no painel, cada um com a lista de computadores em Excel ou CSV, com o tipo de cada um (docs/resumo.md)
+- [x] EXC6 Alertas › Antivírus: os computadores em que os serviços cadastrados não estão rodando, separados entre parado e não instalado, com aviso no canal e planilha (docs/antivirus-servicos.md)

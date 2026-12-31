@@ -17,6 +17,7 @@ type contratoMes interface {
 	CreateJob(ctx context.Context, j NewJob) error
 	FinishJob(ctx context.Context, id int64, state, detail string, at time.Time) (bool, error)
 	JobTallies(ctx context.Context, from, to time.Time) ([]JobTally, error)
+	JobsEnded(ctx context.Context, states []string, from, to time.Time) ([]JobRow, error)
 	DeliverJobs(ctx context.Context, machineID string, now time.Time) ([]protocol.SignedJob, error)
 	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
 	MachinesDone(ctx context.Context, types []string, from, to time.Time) (int, error)
@@ -66,6 +67,12 @@ func testarMes(t *testing.T, st contratoMes) {
 	got, err := st.JobTallies(ctx, de, ate)
 	if want := []JobTally{{"correcao", "concluido", true, 1}, {"thirdparty", "falhou", false, 1}, {"update", "concluido", false, 2}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v %v", got, err)
+	}
+	if l, err := st.JobsEnded(ctx, []string{"falhou", "recusado"}, de, ate); err != nil || len(l) != 1 || l[0].MachineID != "me-2" || l[0].Type != "thirdparty" || !l[0].FinishedAt.Equal(agora) {
+		t.Errorf("os que falharam: %+v %v", l, err)
+	}
+	if l, err := st.JobsEnded(ctx, []string{"concluido"}, de, ate); err != nil || len(l) != 3 || !l[2].FinishedAt.Equal(de) { // o do último instante é do mês seguinte
+		t.Errorf("os concluídos: %+v %v", l, err)
 	}
 	if n, err := st.MachinesDone(ctx, []string{"update", "thirdparty"}, de, ate); n != 1 || err != nil {
 		t.Errorf("computadores: %d %v", n, err)

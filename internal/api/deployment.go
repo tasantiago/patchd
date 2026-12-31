@@ -18,7 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/window"
 )
 
-// Automação › Prédios e implantação (docs/implantacao-por-predio.md): os prédios do patrimônio
+// Gerenciar › Prédios e horários (docs/implantacao-por-predio.md): os prédios do patrimônio
 // como unidade de implantação. Cada prédio tem a sua janela de manutenção (vale para todos os
 // andares dele), configurável um a um ou em lote; a lista começa recolhida e se filtra pelo
 // nome e pela janela.
@@ -308,7 +308,7 @@ func filterBuildings(list []deployBuilding, q, filter string) []deployBuilding {
 
 // deploymentPage: GET /painel/implantacao.
 func (a *api) deploymentPage(w http.ResponseWriter, r *http.Request) {
-	v := deploymentView{pageBase: a.base(r, "Prédios e implantação", "aneis")}
+	v := deploymentView{pageBase: a.base(r, "Prédios e horários", "aneis")}
 	q := r.URL.Query()
 	deploymentFlash(q, &v.pageBase)
 	o, err := a.deployOverview(r.Context())

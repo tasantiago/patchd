@@ -144,7 +144,7 @@ func (a *api) selfServiceRequest(w http.ResponseWriter, r *http.Request, id stri
 }
 
 // selfServiceSuggest: POST /api/v1/agent/selfservice/suggest, a sugestão de programa do usuário
-// (protocol.SelfServiceSuggestion). Grava para a TI responder em Automação › Autoatendimento.
+// (protocol.SelfServiceSuggestion). Grava para a TI responder em Atendimento › Pedidos de software.
 func (a *api) selfServiceSuggest(w http.ResponseWriter, r *http.Request, id string) {
 	var sug protocol.SelfServiceSuggestion
 	if !decodeJSON(w, r, &sug) {

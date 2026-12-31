@@ -54,7 +54,7 @@ func TestDesempenhoNoPainel(t *testing.T) {
 
 	b := pagina(h, "GET", "/painel/alertas", sessaoAdmin, nil).Body.String()
 	for _, want := range []string{"<code>" + m.MachineID[:8] + "</code>", ">CPU<", "97%", ">aberto<", `action="/painel/alertas/` + itoa(l[0].ID) + `/reconhecer"`,
-		`title="alertas de desempenho abertos e não reconhecidos">1<`} {
+		`title="alertas de desempenho e de antivírus abertos e não reconhecidos">1<`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("tela Alertas sem %q", want)
 		}

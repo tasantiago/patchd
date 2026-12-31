@@ -60,9 +60,9 @@ func (a *api) submitRecovery(w http.ResponseWriter, r *http.Request, id string) 
 
 // recoveryRow é uma ocorrência na tela.
 type recoveryRow struct {
-	Name, Href, Version, At, What, Why, State, Class string
-	Times                                            int // em 7 dias, neste computador
-	Needs                                            bool
+	ID, Name, Href, Version, At, What, Why, State, Class string
+	Times                                                int // em 7 dias, neste computador
+	Needs                                                bool
 }
 
 func recoveryState(r store.Recovery) (text, class string) {
@@ -105,7 +105,7 @@ func (a *api) recoveryRows(list []store.Recovery, now time.Time) (rows []recover
 	}
 	var first, rest []recoveryRow
 	for _, r := range list {
-		x := recoveryRow{Name: cmp.Or(r.Hostname, short(r.MachineID)), Href: machinePath(r.MachineID) + "?aba=tempo&tipo=agente", Version: dash(r.AgentVersion), At: a.stamp(r.Since),
+		x := recoveryRow{ID: r.MachineID, Name: cmp.Or(r.Hostname, short(r.MachineID)), Href: machinePath(r.MachineID) + "?aba=tempo&tipo=agente", Version: dash(r.AgentVersion), At: a.stamp(r.Since),
 			What: upperFirst(recovery.Label(r.Problem)), Why: recoveryWhy(r), Times: times[r.MachineID]}
 		x.State, x.Class = recoveryState(r)
 		x.Needs = !seen[r.MachineID] && (alerts.RecoveryStuck(r) || x.Times >= alerts.RecoveryOften)

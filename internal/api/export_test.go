@@ -43,3 +43,30 @@ func PassaReveladas(ctx context.Context, st Store, agora time.Time, opts ...Opti
 	}
 	return a.localAdminRevealedPass(ctx)
 }
+
+// FleetCounts: os números do /resumo do Telegram e os da página Resumo e planilhas, com as chaves dela.
+func FleetCounts(ctx context.Context, st Store, opts ...Option) (robo, pagina map[string]int, err error) {
+	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: func() time.Time { return time.Now().UTC() }}
+	for _, o := range opts {
+		o(a)
+	}
+	s, err := a.fleetSummary(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	groups, _, err := a.summary(ctx, true)
+	pagina = map[string]int{}
+	for _, g := range groups {
+		for _, l := range g.Lists {
+			pagina[l.Key] = l.N
+		}
+	}
+	robo = map[string]int{"todos": s.Total, "com-contato": s.Online, "em-dia": s.Compliance["em_dia"], "com-pendencias": s.Compliance["faltando"], "aguardando-reinicio": s.Compliance["reboot_pendente"],
+		"sem-dados-recentes": s.Compliance["sem_dado_recente"], "sem-avaliacao": s.Compliance["desconhecido"], "sem-contato": s.Stalled, "risco-grave": s.SecBad, "desaparecidos": s.Missing,
+		"nao-autorizados": s.Forbidden, "desempenho": s.PerfOpen, "sem-antivirus": s.NoAntivirus, "erro-na-busca": s.Sources, "agente-parou": s.Recovery, "sem-central": s.NoCentral, "registro-recusado": s.Refused,
+		"sem-agente": s.Agentless, "tarefas-com-falha": s.JobsFailed}
+	for k, n := range s.BySignal {
+		robo["sem-contato-"+k] = n
+	}
+	return robo, pagina, err
+}

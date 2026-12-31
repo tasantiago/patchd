@@ -10,8 +10,8 @@ import (
 )
 
 // Sugestão de programa (autoatendimento): o usuário não achou na loja o programa de que
-// precisa e sugere à TI que o inclua. A sugestão não instala nada: a TI lê em Automação ›
-// Autoatendimento, responde (vai avaliar, incluído na loja ou recusado, com o motivo) e o
+// precisa e sugere à TI que o inclua. A sugestão não instala nada: a TI lê em Atendimento ›
+// Pedidos de software, responde (vai avaliar, incluído na loja ou recusado, com o motivo) e o
 // usuário acompanha a resposta na Central de software. Quem sugere vem do token do Windows de
 // quem chamou o agente, como no pedido.
 const SelfServiceSuggestPath = "/api/v1/agent/selfservice/suggest"

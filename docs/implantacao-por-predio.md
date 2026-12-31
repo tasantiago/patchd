@@ -13,7 +13,7 @@ Não há limite de grupos: uma campanha pode ter qualquer quantidade de prédios
 |---|---|---|
 | Prédios com ID estável | tabela `buildings` (migração 0085) | um ID por `DEPREDIO` do patrimônio |
 | Andares | Configuração › Localizações | expressões regulares Go/RE2 ou faixas de IP, por prédio, cada uma com o nome do andar |
-| Resolvedor de localização | `internal/api/locate.go` | prédio, andar e conflito de cada máquina; o mesmo para Shield, Localizações, Prédios e implantação, campanhas e o motor |
+| Resolvedor de localização | `internal/api/locate.go` | prédio, andar e conflito de cada máquina; o mesmo para Shield, Localizações, Prédios e horários, campanhas e o motor |
 | Janelas por prédio | tabela `building_windows` | uma janela semanal por prédio, para todos os andares |
 | Escopo e etapas | `campaigns.scope` (jsonb) e `campaign_targets` | o que foi escolhido, as etapas e os alvos gravados na criação |
 | Motor | `internal/campaign` (`scope.go`, `stage.go`, `campaign.go`) | libera as etapas, respeitando a janela de cada prédio |
@@ -57,7 +57,7 @@ expressão regular Go/RE2 para o IPv4 principal da máquina (ex.: `^10\.12\.1\.[
 As regras são compiladas uma vez por leitura (não por máquina), e o resolvedor é o mesmo em todas
 as telas e no motor.
 
-## Automação › Prédios e implantação
+## Gerenciar › Prédios e horários
 
 A página lista os prédios recolhidos, com o ícone e indicadores discretos. Cada prédio mostra:
 equipamentos, andares identificados, equipamentos sem andar e em conflito, a janela, a próxima
@@ -95,7 +95,7 @@ auditoria (`janela.predio`, `janela.lote`, `janela.predio-legada`...).
 
 ## Criar uma campanha
 
-Em **Automação › Campanhas › Nova campanha** (e na campanha de remoção da página do programa):
+Em **Gerenciar › Campanhas › Nova campanha** (e na campanha de remoção da página do programa):
 
 **Escopo da campanha**
 
@@ -285,7 +285,7 @@ lançamento.
    partida (as instâncias esperam umas pelas outras pela trava das migrações) e não dispara
    nenhum job.
 2. Se quiser, importe o patrimônio de novo (a migração já cadastrou os prédios atuais).
-3. Em **Automação › Prédios e implantação**, configure as janelas: individualmente, em lote, ou
+3. Em **Gerenciar › Prédios e horários**, configure as janelas: individualmente, em lote, ou
    aplicando as dos grupos antigos sem ambiguidade.
 4. Confira os andares em **Configuração › Localizações**.
 

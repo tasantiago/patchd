@@ -94,7 +94,7 @@ status: stable
 description: Base da próxima regra.
 logsource: {product: patchd}
 detection:
-  sel: {event.action: exportar.csv}
+  sel: {event.action: [exportar.csv, exportar.xlsx]}
   condition: sel
 level: informational
 tags: [attack.collection, attack.t1213]

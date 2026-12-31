@@ -161,7 +161,7 @@ func TestPassadas(t *testing.T) {
 
 	// A pausa antiga (mais de 7 dias) não avisa.
 	w3 := &Watcher{Store: st, Mail: &caixa{}, Kinds: []string{KindCampaigns}, Now: func() time.Time { return agora.Add(8 * 24 * time.Hour) }}
-	pausa("outra", "etapa 1: PREDIO SEDE sem janela de manutenção ativa; defina em Automação › Prédios e implantação e retome")
+	pausa("outra", "etapa 1: PREDIO SEDE sem janela de manutenção ativa; defina em Gerenciar › Prédios e horários e retome")
 	if n, _ := w3.Step(ctx); n != 0 {
 		t.Errorf("pausa de 8 dias atrás avisou")
 	}

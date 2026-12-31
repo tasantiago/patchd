@@ -124,6 +124,20 @@ type biosFacts struct {
 	// Legacy: o Registro da máquina tem o marcador do .bat com a senha em uso, e o agente sabe
 	// lê-la na hora do job (docs/bios-senha.md, seção 11).
 	Legacy bool
+	// Outside: por que ele fica fora do controle da BIOS (docs/excecoes.md); vazio: não fica.
+	Outside string
+	Virtual bool
+}
+
+// biosOutside: a máquina virtual fica fora sozinha; o computador físico, quando um administrador o põe (exempt é o motivo).
+func biosOutside(manufacturer, model, exempt string) (why string, virtual bool) {
+	switch {
+	case virtualMachine(manufacturer, model):
+		return "é uma máquina virtual, e a BIOS dela é a do servidor que a hospeda", true
+	case exempt != "":
+		return "um administrador o pôs fora do controle da BIOS: " + exempt, false
+	}
+	return "", false
 }
 
 // legacyOK: a primeira troca pode usar a senha do marcador do .bat (que só rodou nas HP).
@@ -139,6 +153,12 @@ func (a *api) biosFacts(ctx context.Context, id string) (biosFacts, error) {
 	}
 	if found && inv.Hardware != nil {
 		f.Firmware = inv.Hardware.Firmware
+		f.Outside, f.Virtual = biosOutside(inv.Hardware.Manufacturer, inv.Hardware.Model, "")
+	}
+	if x, err := a.openException(ctx, id, store.ExceptionBIOS); err != nil {
+		return f, err
+	} else if x != nil && f.Outside == "" {
+		f.Outside, _ = biosOutside("", "", x.Reason)
 	}
 	h, found, err := a.store.HostState(ctx, id)
 	if err != nil {
@@ -158,6 +178,8 @@ func (a *api) biosFacts(ctx context.Context, id string) (biosFacts, error) {
 func (f biosFacts) blocker() string {
 	fw := f.Firmware
 	switch {
+	case f.Outside != "":
+		return f.Outside
 	case fw == nil || fw.Interface == "":
 		return "o inventário não mostra a interface do fabricante na BIOS desta máquina"
 	case !slices.Contains(jobs.BIOSVendors, fw.Interface):

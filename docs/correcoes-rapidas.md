@@ -63,7 +63,7 @@ SSH que administra a máquina). Nestes, a aba diz o que fazer.
 - **No Mac**, desde o macOS 14.4, a proteção de integridade recusa reiniciar parte dos serviços da Apple pelo
   `launchctl`. O agente então encerra o processo, e o próprio sistema o sobe de novo.
 
-O que não está no catálogo continua em Automação › Scripts (com o pacote conferido) ou no
+O que não está no catálogo continua em Ferramentas avançadas › Pacotes de scripts (com o pacote conferido) ou no
 [terminal](terminal.md).
 
 ## Teste

@@ -103,7 +103,7 @@ func TestAvisoDeVersaoNova(t *testing.T) {
 
 	b := pagina(h, "GET", "/painel/patch?aba=terceiros", sessaoAdmin, nil).Body.String()
 	for _, tr := range []string{
-		`<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">2</span>`,
+		`<span class="cont" title="2 programas com versão nova para baixar ou aguardando aprovação">2</span>`,
 		`Versões novas para baixar</span><span class="kpi-val v-laranja">1</span>`,
 		`<a href="/painel/patch?aba=terceiros&amp;instalador=pendentes&amp;todos=1">Instaladores<span class="cont"`,
 		"Instaladores pendentes (2)", ">1 para baixar</a>", ">1 aguardando aprovação</a>",
@@ -143,7 +143,7 @@ func TestAvisoDeVersaoNova(t *testing.T) {
 		t.Fatalf("aprovação: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	b = pagina(h, "GET", "/painel/inventario", sessaoAdmin, nil).Body.String()
-	if !strings.Contains(b, `Instaladores<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">1</span>`) {
+	if !strings.Contains(b, `Instaladores<span class="cont" title="1 programa com versão nova para baixar ou aguardando aprovação">1</span>`) {
 		t.Error("o menu não refletiu a aprovação do Notepad++")
 	}
 }

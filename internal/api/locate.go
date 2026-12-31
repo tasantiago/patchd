@@ -15,7 +15,7 @@ import (
 )
 
 // O resolvedor de localização física: um só para o Shield (rankings de prédio e andar),
-// Configuração › Localizações, Automação › Prédios e implantação, as campanhas por prédio e o
+// Configuração › Localizações, Gerenciar › Prédios e horários, as campanhas por prédio e o
 // motor (LocateFleet). O prédio vem do patrimônio (o tombo no nome da máquina) e o ID dele da
 // tabela de prédios; o andar, das expressões regulares do prédio (Go/RE2, só no IPv4 principal)
 // e, quando nenhuma casa, da faixa de IP mais específica cadastrada para aquele prédio

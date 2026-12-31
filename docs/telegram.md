@@ -69,6 +69,8 @@ saída é `api.telegram.org:443`.
    - **Alertas de desempenho** (`desempenho`): os alertas de CPU, memória e disco que abriram
      (docs/monitoramento.md), com a máquina, a medida e o pico; um aviso por alerta. O
      reconhecido no painel não avisa.
+   - **Computadores sem antivírus** (`dispositivos`): os serviços cadastrados em Shield › Política não estão rodando; um aviso só, com os novos
+     ([antivirus-servicos.md](antivirus-servicos.md#o-alerta-computadores-sem-antivírus)).
    - **Computadores menos protegidos** (`dispositivos`): a proteção de um computador caiu
      (firewall desligado, antivírus parado, logon automático...) ou apareceu um **administrador
      novo**; no Linux, também quando mexem na [conta de suporte](admin-local.md#se-alguém-mexer-na-conta). Um aviso por passada, junto por conferência; a primeira coleta de uma máquina não
@@ -323,7 +325,7 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   - a **atualização** de um programa instalado, com a versão aprovada e o instalador guardado
     (a mesma do botão Atualizar da aba Pendências do painel; no Mac, pelo Installomator);
   - a **instalação nova** (Windows) de um programa que o **autoatendimento oferece instalar**
-    (Automação › Autoatendimento), com a versão aprovada e o instalador guardado. O grupo da
+    (Atendimento › Pedidos de software), com a versão aprovada e o instalador guardado. O grupo da
     oferta não conta aqui: quem pede é a TI. Programas por usuário ficam fora (só a Central de
     software instala no perfil de quem pede);
   - num **Linux**, os programas que o autoatendimento oferece instalar e o computador não tem. Vêm dos
@@ -335,9 +337,9 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   ao plantão, ofereça-o no autoatendimento (pode ser só para um grupo que não existe, se não
   quiser mostrá-lo aos usuários) e aprove a versão.
 - **Executar correção (script)**: os pacotes de scripts **liberados para o plantão** em
-  Automação › Scripts que servem ao sistema da máquina (até 10), sempre com o Run e os
+  Ferramentas avançadas › Pacotes de scripts que servem ao sistema da máquina (até 10), sempre com o Run e os
   parâmetros salvos no painel. Roda como SYSTEM/root no próximo contato; um script por vez
-  por máquina; o resultado fica em Automação › Jobs. Veja
+  por máquina; o resultado fica em Gerenciar › Execuções. Veja
   [pacotes-de-scripts.md](pacotes-de-scripts.md#plantão-robô-do-telegram).
 - **Reiniciar com aviso**: só com reinício pendente na última busca (a mesma regra do painel;
   o agente confere de novo na hora). O robô mostra quantas sessões estavam ativas na última

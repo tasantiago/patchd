@@ -2,6 +2,7 @@ package shield
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,11 +30,12 @@ func (a AntivirusServices) Validate() error {
 	return nil
 }
 
-func (a AntivirusServices) Evaluate(s *protocol.RunningServices, at *time.Time, now time.Time) (*bool, string) {
+// Check compara os serviços em execução com os cadastrados para o sistema do computador. known falso: não há leitura que valha (nenhuma, com defeito,
+// ou de mais de 48 horas). required vazio: nada cadastrado para este sistema.
+func (a AntivirusServices) Check(s *protocol.RunningServices, at *time.Time, now time.Time) (required, missing []string, known bool) {
 	if s == nil || at == nil || at.IsZero() || now.Sub(*at) > 48*time.Hour || at.After(now.Add(time.Minute)) || s.Check() != nil {
-		return nil, "sem coleta recente de serviços"
+		return nil, nil, false
 	}
-	var required []string
 	switch s.Family {
 	case "windows":
 		required = a.Windows
@@ -42,21 +44,23 @@ func (a AntivirusServices) Evaluate(s *protocol.RunningServices, at *time.Time, 
 	case "darwin":
 		required = a.MacOS
 	}
-	if len(required) == 0 {
-		return nil, "serviços do antivírus não configurados para este sistema"
-	}
-	var missing []string
 	for _, name := range required {
-		found := false
-		for _, running := range s.Names {
-			if running == name || (s.Family == "windows" && strings.EqualFold(running, name)) {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !slices.ContainsFunc(s.Names, func(running string) bool {
+			return running == name || s.Family == "windows" && strings.EqualFold(running, name)
+		}) {
 			missing = append(missing, name)
 		}
+	}
+	return required, missing, true
+}
+
+func (a AntivirusServices) Evaluate(s *protocol.RunningServices, at *time.Time, now time.Time) (*bool, string) {
+	required, missing, known := a.Check(s, at, now)
+	switch {
+	case !known:
+		return nil, "sem coleta recente de serviços"
+	case len(required) == 0:
+		return nil, "serviços do antivírus não configurados para este sistema"
 	}
 	ok := len(missing) == 0
 	if !ok {

@@ -158,7 +158,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		_ = st.AddBIOSChanges(ctx, maq.MachineID, agora, []bioschange.Change{{Name: longo[:120], From: longo[:200], To: longo[:199], Weaker: true, Cause: causa, Job: 1}, {Name: bioschange.Version, From: longo[:60], To: longo[:61], Cause: causa, Job: 1}})
 	}
 	_ = st.SetBIOSMinimum(ctx, store.BIOSMinimum{Model: "x", Name: "x", Version: longo[:60], SetBy: longo[:60], SetAt: agora})
-	// Sugestão de programa com os textos no limite e sem espaço (Automação › Autoatendimento).
+	// Sugestão de programa com os textos no limite e sem espaço (Atendimento › Pedidos de software).
 	_, _ = st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: maq.MachineID, Account: `EXEMPLO\` + longo[:100],
 		Name: longo[:100], Detail: longo + longo[:245]})
 	// Mais dados com o nome longo: um evento de auditoria e um token de registro.

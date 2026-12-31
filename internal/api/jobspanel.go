@@ -259,7 +259,7 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 	case get("erro") == "quando":
 		b.Error = "Escolha quando: agora ou na próxima janela do prédio."
 	case get("erro") == "sem-janela":
-		b.Error = "Esta máquina não tem prédio identificado no patrimônio, ou o prédio dela não tem janela de manutenção ativa (Automação › Prédios e implantação); escolha \"agora\"."
+		b.Error = "Esta máquina não tem prédio identificado no patrimônio, ou o prédio dela não tem janela de manutenção ativa (Gerenciar › Prédios e horários); escolha \"agora\"."
 	case get("erro") == "pacotes":
 		b.Error = "Os pacotes das pendências marcadas não formam um pedido válido (veja o log do servidor)."
 	case get("erro") == "reinicio-aberto" && n > 0:

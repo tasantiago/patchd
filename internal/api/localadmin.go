@@ -795,7 +795,7 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	back := func(why string) { http.Redirect(w, r, localAdminBack(id, why), http.StatusSeeOther) }
 	reason := strings.Join(strings.Fields(r.PostFormValue("motivo")), " ")
-	if n := utf8.RuneCountInString(reason); n < minRevealReason || n > maxRevealReason {
+	if n := utf8.RuneCountInString(reason); n < minRevealReason || n > maxRevealReason || weakReason(reason, 1) {
 		back(fmt.Sprintf("informe o motivo, de %d a %d caracteres (o número do chamado, o que vai fazer)", minRevealReason, maxRevealReason))
 		return
 	}

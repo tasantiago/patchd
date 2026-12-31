@@ -13,7 +13,7 @@ func TestBuscaDeTelas(t *testing.T) {
 		"senha da BIOS em lote": "/painel/bios/lote", "rotação de senhas": "/painel/bios/rotacao", "por onde iniciam": "/painel/bios/inicializacao",
 		"impressora": "/painel/atendimento/impressoras", "impressoras": "/painel/atendimento/impressoras", "quem fez": "/painel/configuracao?aba=auditoria",
 		"token": "/painel/configuracao?aba=agente", "relatorio do mes": "/painel/mes", "Relatório do mês": "/painel/mes", "roubado": "/painel/desaparecidos",
-		"exceções": "/painel/shield?aba=excecoes", "wsus": "/painel/patch", "formatar planilha": "/painel/provisionamento/lote",
+		"exceções": "/painel/excecoes", "exceções do shield": "/painel/shield?aba=excecoes", "wsus": "/painel/patch", "formatar planilha": "/painel/provisionamento/lote",
 	} {
 		if hits, _ := screenHits(q, all); len(hits) == 0 || hits[0].Path != want {
 			t.Errorf("%q: %+v, quer %s", q, hits, want)

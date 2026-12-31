@@ -644,7 +644,7 @@ func (e *Engine) launch(ctx context.Context, c *Campaign, now time.Time) (create
 	if c.UseWindow {
 		if missing := sc.missingWindows(); len(missing) > 0 {
 			c.State = StatePaused
-			c.Detail = fmt.Sprintf("%s não liberada: sem janela de manutenção ativa em %s; defina em Automação › Prédios e implantação e retome",
+			c.Detail = fmt.Sprintf("%s não liberada: sem janela de manutenção ativa em %s; defina em Gerenciar › Prédios e horários e retome",
 				c.stage(), strings.Join(missing, ", "))
 			e.log(c, "campanha pausada", "etapa", c.stage(), "motivo", "prédio sem janela")
 			return 0, out, nil
@@ -858,7 +858,7 @@ func (e *Engine) slot(c *Campaign, sc *stageCtx, id string, now time.Time) (star
 			// A janela do prédio foi removida ou desativada no meio da campanha: nada sai fora
 			// dela, nem em outro horário; a campanha espera o admin.
 			c.State = StatePaused
-			c.Detail = fmt.Sprintf("%s: %s sem janela de manutenção ativa; defina em Automação › Prédios e implantação e retome", c.stage(), sc.buildingName(id))
+			c.Detail = fmt.Sprintf("%s: %s sem janela de manutenção ativa; defina em Gerenciar › Prédios e horários e retome", c.stage(), sc.buildingName(id))
 			e.log(c, "campanha pausada", "etapa", c.stage(), "motivo", "prédio sem janela")
 			return start, end, false, false
 		}

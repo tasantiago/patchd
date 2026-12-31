@@ -190,6 +190,13 @@ type Store interface {
 	HostState(ctx context.Context, machineID string) (store.HostState, bool, error)
 	// Lista de Equipamentos (Aula 12.2).
 	InventoryList(ctx context.Context) ([]store.InventoryRow, error)
+	// Os serviços do antivírus (antivirusalerts.go).
+	ServiceReadings(ctx context.Context) ([]store.ServiceReading, error)
+	SoftwareNamed(ctx context.Context, machines, pieces []string) (map[string]string, error)
+	SaveAntivirusCheck(ctx context.Context, found []store.AntivirusFinding, fixed, out []string, now time.Time, confirm time.Duration) (opened, closed int, err error)
+	AntivirusAlerts(ctx context.Context, f store.AntivirusFilter) ([]store.AntivirusAlert, error)
+	AntivirusCounts(ctx context.Context) (open, unacked int, err error)
+	AckAntivirusAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error)
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	// MacPrograms: os programas da pasta Aplicativos dos Macs (incluir programa de Mac).
@@ -256,6 +263,11 @@ type Store interface {
 	OpenSupportIncident(ctx context.Context, i store.SupportIncident) (bool, error)
 	UpdateSupportIncident(ctx context.Context, i store.SupportIncident) error
 	SupportIncidents(ctx context.Context, f store.SupportIncidentFilter) ([]store.SupportIncident, error)
+	// As exceções por computador (docs/excecoes.md).
+	GrantException(ctx context.Context, x store.MachineException) (int64, error)
+	EndException(ctx context.Context, id int64, by, reason string, at time.Time) (bool, error)
+	UseException(ctx context.Context, id int64, by string, at time.Time) error
+	Exceptions(ctx context.Context, f store.ExceptionFilter) ([]store.MachineException, error)
 	SupportUnwatched(ctx context.Context, account string) ([]string, error)
 	LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error)
 	MacSupportPassword(ctx context.Context, account string) (store.MacSupportPassword, bool, error)
@@ -316,7 +328,8 @@ type Store interface {
 	People(ctx context.Context) ([]store.Person, error)
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	MachinesWithError(ctx context.Context, code string, since time.Time) (int, error)
-	JobTallies(ctx context.Context, from, to time.Time) ([]store.JobTally, error) // docs/relatorio-do-mes.md
+	JobsEnded(ctx context.Context, states []string, from, to time.Time) ([]store.JobRow, error) // docs/resumo.md
+	JobTallies(ctx context.Context, from, to time.Time) ([]store.JobTally, error)               // docs/relatorio-do-mes.md
 	MachinesDone(ctx context.Context, types []string, from, to time.Time) (int, error)
 	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
 	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
@@ -672,6 +685,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 	if a.bg != nil {
 		safego.Loop(a.bg, a.logger, "Shield", a.shieldLoop)                           // Atende+ Shield: sai na hora sem PostgreSQL
+		safego.Loop(a.bg, a.logger, "antivírus", a.antivirusLoop)                     // docs/antivirus-servicos.md
 		safego.Loop(a.bg, a.logger, "queda em massa", a.outageLoop)                   // para o painel e o canal
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
 		safego.Loop(a.bg, a.logger, "senha da BIOS", a.biosAutoLoop)                  // docs/bios-rotacao.md
@@ -849,8 +863,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/pessoas/ver", a.supportAction(a.personPage))           // idem
 	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))                 // docs/etiquetas.md
 	mux.Handle("GET /painel/visita", a.supportAction(a.visitPage))                 // docs/visita.md
-	mux.Handle("GET /painel/mes", a.panelPage(a.monthPage))                        // docs/relatorio-do-mes.md
-	mux.Handle("GET /painel/renovacao", a.panelPage(a.renewalPage))                // docs/renovacao.md
+	mux.Handle("GET /painel/resumo", a.panelPage(a.fleetReportPage))               // docs/resumo.md
+	mux.Handle("GET /painel/resumo/{lista}/{formato}", a.panelPage(a.fleetReportFile))
+	mux.Handle("GET /painel/mes", a.panelPage(a.monthPage))         // docs/relatorio-do-mes.md
+	mux.Handle("GET /painel/renovacao", a.panelPage(a.renewalPage)) // docs/renovacao.md
 	mux.Handle("GET /painel/renovacao.csv", a.panelPage(a.renewalCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
@@ -969,26 +985,28 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/maquinas/{id}/historico", a.adminAction(a.mergedHistoryPage))
 	mux.Handle("GET /painel/maquinas/{id}/historico/{kind}/{report}", a.adminAction(a.mergedHistoryReport))
 	mux.Handle("GET /painel/jobs", a.panelPage(a.jobsPage))
-	mux.Handle("GET /painel/perguntas", a.adminAction(a.questionsPage))                                                                    // perguntas ao parque: só admin (lê registro e arquivos)
-	mux.Handle("POST /painel/perguntas", a.sameOrigin(a.adminAction(a.askAction)))                                                         // perguntas ao parque
-	mux.Handle("GET /painel/perguntas/{id}", a.adminAction(a.questionPage))                                                                // perguntas ao parque
-	mux.Handle("GET /painel/perguntas/{id}/csv", a.adminAction(a.questionCSV))                                                             // perguntas ao parque
-	mux.Handle("GET /painel/perguntas/{id}/item", a.adminAction(a.questionItemPage))                                                       // perguntas por usuário: quem tem o item
-	mux.Handle("GET /painel/shield", a.panelPage(a.shieldPage))                                                                            // Atende+ Shield (docs/shield.md)
-	mux.Handle("GET /painel/shield/equipamentos.csv", a.panelPage(a.shieldMachinesCSV))                                                    // Atende+ Shield
-	mux.Handle("GET /painel/shield/pessoas.csv", a.panelPage(a.shieldPlayersCSV))                                                          // Atende+ Shield
-	mux.Handle("POST /painel/shield/politica", a.sameOrigin(a.adminAction(a.shieldPolicyAction)))                                          // Atende+ Shield
-	mux.Handle("POST /painel/shield/missoes", a.sameOrigin(a.adminAction(a.shieldMissionAction)))                                          // Atende+ Shield
-	mux.Handle("POST /painel/shield/missoes/{id}/estado", a.sameOrigin(a.adminAction(a.shieldMissionStateAction)))                         // Atende+ Shield
-	mux.Handle("POST /painel/shield/excecoes", a.sameOrigin(a.adminAction(a.shieldExceptionAction)))                                       // Atende+ Shield
-	mux.Handle("POST /painel/shield/excecoes/{id}/revogar", a.sameOrigin(a.adminAction(a.shieldRevokeAction)))                             // Atende+ Shield
-	mux.Handle("POST /painel/shield/andares", a.sameOrigin(a.adminAction(a.shieldFloorsAction)))                                           // Atende+ Shield: nomes das faixas como andares
-	mux.Handle("POST /painel/shield/pessoas/{id}/ajuste", a.sameOrigin(a.adminAction(a.shieldAdjustAction)))                               // Atende+ Shield: a compensação do admin, auditada
-	mux.Handle("POST /painel/shield/zerar", a.sameOrigin(a.adminAction(a.shieldResetAction)))                                              // Atende+ Shield: zera o XP de todos, auditado
-	mux.Handle("POST /painel/shield/competicoes", a.sameOrigin(a.adminAction(a.shieldCompetitionAction)))                                  // Atende+ Shield: grupos de competição
-	mux.Handle("POST /painel/shield/competicoes/{id}/excluir", a.sameOrigin(a.adminAction(a.shieldCompetitionDeleteAction)))               // Atende+ Shield
-	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                                             // live.go: dashboards ao vivo
-	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                                           // docs/monitoramento.md
+	mux.Handle("GET /painel/perguntas", a.adminAction(a.questionsPage))                                                      // perguntas ao parque: só admin (lê registro e arquivos)
+	mux.Handle("POST /painel/perguntas", a.sameOrigin(a.adminAction(a.askAction)))                                           // perguntas ao parque
+	mux.Handle("GET /painel/perguntas/{id}", a.adminAction(a.questionPage))                                                  // perguntas ao parque
+	mux.Handle("GET /painel/perguntas/{id}/csv", a.adminAction(a.questionCSV))                                               // perguntas ao parque
+	mux.Handle("GET /painel/perguntas/{id}/item", a.adminAction(a.questionItemPage))                                         // perguntas por usuário: quem tem o item
+	mux.Handle("GET /painel/shield", a.panelPage(a.shieldPage))                                                              // Atende+ Shield (docs/shield.md)
+	mux.Handle("GET /painel/shield/equipamentos.csv", a.panelPage(a.shieldMachinesCSV))                                      // Atende+ Shield
+	mux.Handle("GET /painel/shield/pessoas.csv", a.panelPage(a.shieldPlayersCSV))                                            // Atende+ Shield
+	mux.Handle("POST /painel/shield/politica", a.sameOrigin(a.adminAction(a.shieldPolicyAction)))                            // Atende+ Shield
+	mux.Handle("POST /painel/shield/missoes", a.sameOrigin(a.adminAction(a.shieldMissionAction)))                            // Atende+ Shield
+	mux.Handle("POST /painel/shield/missoes/{id}/estado", a.sameOrigin(a.adminAction(a.shieldMissionStateAction)))           // Atende+ Shield
+	mux.Handle("POST /painel/shield/excecoes", a.sameOrigin(a.adminAction(a.shieldExceptionAction)))                         // Atende+ Shield
+	mux.Handle("POST /painel/shield/excecoes/{id}/revogar", a.sameOrigin(a.adminAction(a.shieldRevokeAction)))               // Atende+ Shield
+	mux.Handle("POST /painel/shield/andares", a.sameOrigin(a.adminAction(a.shieldFloorsAction)))                             // Atende+ Shield: nomes das faixas como andares
+	mux.Handle("POST /painel/shield/pessoas/{id}/ajuste", a.sameOrigin(a.adminAction(a.shieldAdjustAction)))                 // Atende+ Shield: a compensação do admin, auditada
+	mux.Handle("POST /painel/shield/zerar", a.sameOrigin(a.adminAction(a.shieldResetAction)))                                // Atende+ Shield: zera o XP de todos, auditado
+	mux.Handle("POST /painel/shield/competicoes", a.sameOrigin(a.adminAction(a.shieldCompetitionAction)))                    // Atende+ Shield: grupos de competição
+	mux.Handle("POST /painel/shield/competicoes/{id}/excluir", a.sameOrigin(a.adminAction(a.shieldCompetitionDeleteAction))) // Atende+ Shield
+	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                               // live.go: dashboards ao vivo
+	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                             // docs/monitoramento.md
+	mux.Handle("GET /painel/alertas/antivirus", a.panelPage(a.antivirusPage))
+	mux.Handle("POST /painel/alertas/antivirus/reconhecer", a.sameOrigin(a.supportAction(a.staleAfter(a.ackAntivirusAction))))
 	mux.Handle("POST /painel/alertas/lote", a.sameOrigin(a.adminAction(a.staleAfter(a.alertBatchAction))))                                 // fechar ou reconhecer em lote
 	mux.Handle("POST /painel/alertas/{id}/reconhecer", a.sameOrigin(a.supportAction(a.staleAfter(a.ackAlertAction))))                      // docs/monitoramento.md
 	mux.Handle("GET /painel/autoatendimento", a.panelPage(a.selfServiceReportPage))                                                        // Aula 17.7
@@ -1028,6 +1046,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/bios/certificados.csv", a.panelPage(a.biosCertsPage))
 	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
 	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
+	mux.Handle("GET /painel/servidores", a.panelPage(a.serversPage)) // docs/excecoes.md
+	mux.Handle("GET /painel/excecoes", a.adminAction(a.exceptionsPage))
+	mux.Handle("POST /painel/excecoes", a.sameOrigin(a.adminAction(a.exceptionGrantAction)))
+	mux.Handle("POST /painel/excecoes/{id}/encerrar", a.sameOrigin(a.adminAction(a.exceptionEndAction)))
 	mux.Handle("GET /painel/bios", a.panelPage(a.biosHubPage))                 // docs/bios.md
 	mux.Handle("GET /painel/bios/inicializacao", a.panelPage(a.bootFleetPage)) // docs/bios-inicializacao.md
 	mux.Handle("POST /painel/bios/inicializacao", a.sameOrigin(a.adminAction(a.bootFleetAction)))

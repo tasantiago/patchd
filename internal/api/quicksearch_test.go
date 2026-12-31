@@ -51,13 +51,13 @@ func TestTrilhaDaBarraSuperior(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
 	semeiaEquipamentos(t, st, 2)
 	for path, trilha := range map[string]string{
-		"/painel/parque":                 `<nav class="trilha" aria-label="onde você está"><span class="titulo">Parque</span></nav>`,
+		"/painel/parque":                 `<nav class="trilha" aria-label="onde você está"><span class="secao">Computadores</span><span class="sep" aria-hidden="true">›</span><span class="titulo">Situação do parque</span></nav>`,
 		"/painel/patch":                  `<span class="secao">Atualizações</span><span class="sep" aria-hidden="true">›</span><span class="titulo">Sistema operacional</span>`,
 		"/painel/patch?aba=geral":        `<span class="secao">Atualizações</span><span class="sep" aria-hidden="true">›</span><span class="titulo">Visão geral</span>`,
 		"/painel/patch?aba=terceiros":    `<span class="secao">Atualizações</span><span class="sep" aria-hidden="true">›</span><span class="titulo">Programas de terceiros</span>`,
-		"/painel/campanhas":              `<span class="secao">Automação</span><span class="sep" aria-hidden="true">›</span><span class="titulo">Campanhas</span>`,
+		"/painel/campanhas":              `<span class="secao">Gerenciar</span><span class="sep" aria-hidden="true">›</span><span class="titulo">Campanhas</span>`,
 		"/painel/maquinas/60ef97e4-0001": `<a class="secao" href="/painel/inventario">Inventário</a><span class="sep" aria-hidden="true">›</span><span class="titulo">vm-ubuntu</span>`,
-		"/painel/implantacao/janelas":    `<span class="secao">Automação</span><span class="sep" aria-hidden="true">›</span><a class="secao" href="/painel/implantacao">Prédios e implantação</a>`,
+		"/painel/implantacao/janelas":    `<span class="secao">Gerenciar</span><span class="sep" aria-hidden="true">›</span><a class="secao" href="/painel/implantacao">Prédios e horários</a>`,
 	} {
 		b := pagina(h, "GET", path, sessaoTeste, nil).Body.String()
 		if !strings.Contains(b, trilha) {

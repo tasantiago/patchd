@@ -274,3 +274,28 @@ func TestServidorParandoEncerraAsSessoes(t *testing.T) {
 		t.Fatalf("%+v", *fim)
 	}
 }
+
+// A sessão pedida com exceção: abriu sem a pergunta só quando o agente diz com que conta. Sem exceção no pedido, o que o agente disser não vale.
+func TestSessaoSemPergunta(t *testing.T) {
+	for nome, c := range map[string]struct {
+		excecao int64
+		detalhe string
+		quer    string
+	}{
+		"abriu sem perguntar":    {7, protocol.ScreenUnasked + `EXEMPLO\painel`, `EXEMPLO\painel`},
+		"a pessoa aceitou":       {7, "", ""},
+		"o pedido não autorizou": {0, protocol.ScreenUnasked + `EXEMPLO\painel`, ""},
+	} {
+		h, _, _ := novo()
+		s, err := h.Create(Request{MachineID: "m1", Admin: "ana", Duration: time.Minute, Exception: c.excecao})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Agent(context.Background(), s.ID, "m1", Update{State: protocol.ScreenStateActive, Detail: c.detalhe}, 0); err != nil {
+			t.Fatal(err)
+		}
+		if i, ok := h.Get(s.ID); !ok || i.Unasked != c.quer || i.Exception != c.excecao {
+			t.Errorf("%s: %+v", nome, i)
+		}
+	}
+}

@@ -29,6 +29,8 @@ var screens = []screen{
 	{Path: "/painel/inventario/sem-agente", Name: "Sem o agente", Where: "Inventário", Words: "cobertura faltam instalar parados fora do parque ad itsm"},
 	{Path: "/painel/inventario/acesso-remoto", Name: "Acesso remoto", Where: "Inventário", Words: "tela remota sessoes controle"},
 	{Path: "/painel/etiquetas", Name: "Etiquetas", Where: "Inventário", Words: "qr imprimir colar gabinete adesivo"},
+	{Path: "/painel/servidores", Name: "Servidores e VMs", Where: "Computadores", Words: "maquinas virtuais vmware hyper-v servidor fisico hospedeiro"},
+	{Path: "/painel/excecoes", Name: "Exceções", Where: "Computadores", Words: "tv painel senhas sem perguntar tela remota autorizacao bios vm servidor", Role: panel.RoleAdmin},
 	{Path: "/painel/comparar", Name: "Comparar computadores", Where: "Computadores", Words: "diferenca colega funciona dois"},
 	{Path: "/painel/aposentadas", Name: "Máquinas aposentadas", Where: "Computadores", Words: "baixa descarte antigas computadores"},
 	{Path: "/painel/lentidao", Name: "Lentidão e quedas", Where: "Computadores", Words: "lento demora ligar fecha sozinho trava programas boot"},
@@ -53,7 +55,9 @@ var screens = []screen{
 
 	{Path: "/painel/ao-vivo", Name: "Ao vivo", Words: "agora graficos mostradores tv monitor tempo real"},
 	{Path: "/painel/alertas", Name: "Alertas", Words: "desempenho cpu memoria disco cheio espaco reconhecer"},
+	{Path: "/painel/alertas/antivirus", Name: "Computadores sem antivírus", Where: "Alertas", Words: "servicos parado nao instalado trend apex defender desprotegido"},
 	{Path: "/painel/sistemas", Name: "Sistemas da instituição", Words: "no ar fora caiu manutencao programada monitor servicos site"},
+	{Path: "/painel/resumo", Name: "Resumo e planilhas", Words: "relatorio exportar baixar excel xlsx csv planilha numeros sem contato"},
 	{Path: "/painel/mes", Name: "Relatório do mês", Words: "chefia mensal numeros imprimir"},
 
 	{Path: "/painel/pessoas", Name: "Quem está ligando?", Where: "Atendimento", Words: "pessoas usuarios telefone ligacao atender", Role: panel.RoleSupport},
@@ -76,7 +80,7 @@ var screens = []screen{
 	{Path: "/painel/seguranca/pen-drives", Name: "Pen drives", Where: "Proteção", Words: "usb discos externos ligados", Role: panel.RoleSupport},
 	{Path: "/painel/desaparecidos", Name: "Computadores desaparecidos", Where: "Proteção", Words: "roubado perdido furtado sumiu localizar notebook"},
 	{Path: "/painel/visionone", Name: "Antivírus e risco", Where: "Proteção", Words: "trend micro vision one apex vulnerabilidades cve", Need: "visionone"},
-	{Path: "/painel/descoberta", Name: "Descoberta de rede", Where: "Gerenciar", Words: "varredura vizinhos enderecos ip scan", Role: panel.RoleAdmin},
+	{Path: "/painel/descoberta", Name: "Descoberta de rede", Where: "Parque", Words: "varredura vizinhos enderecos ip scan", Role: panel.RoleAdmin},
 	{Path: "/painel/descoberta?aba=servidor", Name: "Faixas e varredura", Where: "Descoberta de rede", Words: "cidr ip scan procurar", Role: panel.RoleAdmin},
 	{Path: "/painel/descoberta?aba=instalacao", Name: "Instalação do agente pela rede", Where: "Descoberta de rede", Words: "winrm credencial automatica", Role: panel.RoleAdmin},
 

@@ -64,7 +64,7 @@ type stdPlan struct {
 func (p stdPlan) bucket(goal string) (string, string) {
 	f := p.findings[goal]
 	switch {
-	case p.lote.Situation == loteBlocked:
+	case p.lote.out():
 		return stdOut, p.lote.Detail
 	case !p.settings.Read:
 		return stdOut, "o inventário não traz as configurações da BIOS desta máquina"
@@ -212,7 +212,7 @@ func stdDigest(targets []stdTarget) string {
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
-// biosStdPlans lê a frota e avalia o padrão em cada máquina.
+// biosStdPlans lê a frota e avalia o padrão em cada máquina. As que estão fora do controle da BIOS não entram: o padrão não as cobra.
 func (a *api) biosStdPlans(ctx context.Context) ([]stdPlan, error) {
 	lote, _, err := a.biosFleetPlans(ctx)
 	if err != nil {
@@ -223,9 +223,11 @@ func (a *api) biosStdPlans(ctx context.Context) ([]stdPlan, error) {
 		return nil, err
 	}
 	now := a.now()
-	out := make([]stdPlan, len(lote))
-	for i, lp := range lote {
-		out[i] = newStdPlan(lp, settings[lp.row.MachineID], now)
+	out := make([]stdPlan, 0, len(lote))
+	for _, lp := range lote {
+		if lp.Situation != loteExempt {
+			out = append(out, newStdPlan(lp, settings[lp.row.MachineID], now))
+		}
 	}
 	return out, nil
 }

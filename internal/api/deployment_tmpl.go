@@ -2,7 +2,7 @@ package api
 
 import "html/template"
 
-// Os templates de Automação › Prédios e implantação (deployment.go), no padrão visual de
+// Os templates de Gerenciar › Prédios e horários (deployment.go), no padrão visual de
 // Configuração › Localizações: um cartão recolhido por prédio, com o ícone e os indicadores.
 
 const deployBuildingIcon = `<span class="location-building-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5l8-3v19M12 8h8v13M2 21h20M8 7v1M8 11v1M8 15v1M16 12v1M16 16v1"/></svg></span>`
@@ -10,10 +10,10 @@ const deployBuildingIcon = `<span class="location-building-icon" aria-hidden="tr
 const deployChevron = `<svg class="location-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`
 
 var _ = template.Must(pages.New("aneis").Parse(`{{template "topo" .}}
-<h1>Automação <span class="muted">› Prédios e implantação</span></h1>
+<h1>Prédios e horários</h1>
 {{template "automacao-abas" "aneis"}}
 <div class="ux-locations ux-deploy">
-<header class="ux-hero"><div><span class="ux-eyebrow">Implantação por localização</span><h2>Prédios e implantação</h2><p>Cada prédio do patrimônio tem a sua janela de manutenção, que vale para todos os andares dele. A campanha escolhe os prédios e andares e, se quiser, um piloto.</p></div>
+<header class="ux-hero"><div><span class="ux-eyebrow">Implantação por localização</span><h2>Prédios e horários</h2><p>Cada prédio do patrimônio tem a sua janela de manutenção, que vale para todos os andares dele. A campanha escolhe os prédios e andares e, se quiser, um piloto.</p></div>
 <div class="ux-hero-side"><span class="ux-status">{{.NAll}} prédio(s)</span>{{if .Admin}}<a class="btn" href="{{.BatchHref}}">Janelas em lote</a>{{end}}{{if .Admin}}<a class="btn sec" href="/painel/configuracao?aba=localizacoes">Configurar andares</a>{{end}}</div></header>
 <div class="deployment-summary"><span><b>{{.Total}}</b> equipamento(s)</span><span><b>{{.NWith}}</b> prédio(s) com janela ativa</span><span><b>{{.NNoWin}}</b> sem janela</span><span><b>{{.Unlocated}}</b> sem localização identificada</span></div>
 <form class="busca deploy-filtro" method="get" action="/painel/implantacao"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
@@ -46,8 +46,8 @@ var _ = template.Must(pages.New("janelas-campos").Parse(`<fieldset class="deploy
 <div class="location-fields deploy-horas"><label><span>Início</span><input type="time" name="inicio" value="{{.Start}}" required></label><label><span>Término</span><input type="time" name="fim" value="{{.End}}" required></label><label><span>Fuso horário</span><input name="fuso" value="{{.TZ}}" maxlength="64" required spellcheck="false"></label></div>`))
 
 var _ = template.Must(pages.New("janelas-lote").Parse(`{{template "topo" .}}
-<p><a href="/painel/implantacao">← Prédios e implantação</a></p>
-<h1>Automação <span class="muted">› Janelas em lote</span></h1>
+<p><a href="/painel/implantacao">← Prédios e horários</a></p>
+<h1>Janelas em lote</h1>
 <div class="ux-locations ux-deploy">
 <form class="busca deploy-filtro" method="get" action="/painel/implantacao/janelas">{{if .Sel}}<input type="hidden" name="sel" value="{{.Sel}}">{{end}}<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
 <select name="janela" aria-label="janela de manutenção"><option value="">Todos os prédios</option><option value="com" {{if eq .Filter "com"}}selected{{end}}>Com janela ativa</option><option value="sem" {{if eq .Filter "sem"}}selected{{end}}>Sem janela ou desativada</option></select><button type="submit">Pesquisar</button></form>
@@ -63,7 +63,7 @@ var _ = template.Must(pages.New("janelas-lote").Parse(`{{template "topo" .}}
 </div>{{template "fim"}}`))
 
 var _ = template.Must(pages.New("janelas-lote-confirmar").Parse(`{{template "topo" .}}
-<p><a href="/painel/implantacao">← Prédios e implantação</a></p>
+<p><a href="/painel/implantacao">← Prédios e horários</a></p>
 <h1>Confirmar janelas em lote</h1>
 <div class="card"><dl class="dados"><dt>Prédios marcados</dt><dd>{{len .Chosen}}</dd><dt>Nova configuração</dt><dd>{{.New}}</dd><dt>Janelas existentes afetadas</dt><dd>{{len .Overwrite}}</dd></dl></div>
 <div class="card"><div class="card-cab"><h2>{{if eq .Op "remover"}}Janelas que serão removidas{{else}}Janelas que serão sobrescritas{{end}}</h2></div><div class="tabela"><table><thead><tr><th>Prédio</th><th>Janela atual</th><th>Depois</th></tr></thead>

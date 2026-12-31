@@ -264,6 +264,20 @@ func (s *servidorFalso) post(_ context.Context, _ string, up Upload) (protocol.S
 	return r, nil
 }
 
+// primeiroDetalhe: o que o servidor soube no primeiro envio com a tela aberta.
+func (s *servidorFalso) primeiroDetalhe() *string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.envios {
+		if e.State == protocol.ScreenStateActive {
+			return &e.Detail
+		}
+	}
+	return nil
+}
+
+func (s *servidorFalso) encerra() { s.mu.Lock(); s.fim = true; s.mu.Unlock() }
+
 func (s *servidorFalso) estados() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -357,6 +371,42 @@ func TestSessaoNoAgente(t *testing.T) {
 	srv.mu.Unlock()
 	if motivo := <-done; !strings.Contains(motivo, "o servidor encerrou") {
 		t.Fatalf("sumiu: %s", motivo)
+	}
+}
+
+// A exceção das TVs e dos painéis (docs/excecoes.md): sem a pergunta só com a conta autorizada na tela; com outra, sem ninguém ou sem exceção, pergunta.
+func TestSessaoSemPergunta(t *testing.T) {
+	for nome, c := range map[string]struct {
+		autorizada, naTela string
+		err                error
+		pergunta           bool
+	}{
+		"a conta autorizada":   {`EXEMPLO\painel`, `exemplo\Painel`, nil, false},
+		"outra conta":          {`EXEMPLO\painel`, `EXEMPLO\ana.souza`, nil, true},
+		"nome parecido":        {`EXEMPLO\painel`, `EXEMPLO\painel2`, nil, true},
+		"ninguém na tela":      {`EXEMPLO\painel`, "", errors.New("ninguém"), true},
+		"sem exceção":          {"", `EXEMPLO\painel`, nil, true},
+		"sem exceção, sem uso": {"", "", nil, true},
+	} {
+		srv, perguntou := &servidorFalso{}, false
+		r, done := novoRunner(t, &telaFalsa{}, srv, true)
+		r.Ask = func(context.Context, jobs.ScreenParams) (bool, error) { perguntou = true; return true, nil }
+		r.User = func() (string, error) { return c.naTela, c.err }
+		p := parametros(jobs.ScreenView)
+		p.NoAsk = c.autorizada
+		como, err := r.Start(context.Background(), p)
+		if err != nil {
+			t.Fatalf("%s: %v", nome, err)
+		}
+		if perguntou != c.pergunta || strings.Contains(como, "sem perguntar") == c.pergunta {
+			t.Errorf("%s: perguntou=%v, %q", nome, perguntou, como)
+		}
+		espera(t, func() bool { return srv.primeiroDetalhe() != nil })
+		if quer := protocol.ScreenUnasked + c.naTela; !c.pergunta && *srv.primeiroDetalhe() != quer || c.pergunta && *srv.primeiroDetalhe() != "" {
+			t.Errorf("%s: o servidor soube %q", nome, *srv.primeiroDetalhe())
+		}
+		srv.encerra()
+		<-done
 	}
 }
 

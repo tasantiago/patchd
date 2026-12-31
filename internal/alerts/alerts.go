@@ -81,6 +81,7 @@ type Store interface {
 	Recoveries(ctx context.Context, f store.RecoveryFilter) ([]store.Recovery, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
+	AntivirusAlerts(ctx context.Context, f store.AntivirusFilter) ([]store.AntivirusAlert, error)
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
 	BIOSChanges(ctx context.Context, f store.BIOSChangeFilter) ([]store.BIOSChange, error)
 	SupportIncidents(ctx context.Context, f store.SupportIncidentFilter) ([]store.SupportIncident, error)
@@ -292,6 +293,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 		m, err := w.devices(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
+		m, err = w.antivirus(ctx)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
 		m, err = w.bios(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
@@ -455,7 +459,7 @@ func (w *Watcher) requests(ctx context.Context) ([]message, error) {
 		}
 	}
 	b.WriteString(more(len(idx)))
-	b.WriteString("\n\nSem decisão em 7 dias, o pedido expira. Aprovar e recusar: Automação › Autoatendimento, ou no terminal (patchd-server selfservice requests).")
+	b.WriteString("\n\nSem decisão em 7 dias, o pedido expira. Aprovar e recusar: Atendimento › Pedidos de software, ou no terminal (patchd-server selfservice requests).")
 	b.WriteString(w.link("/painel/autoatendimento"))
 	return []message{{kind: KindRequests, subject: fmt.Sprintf("%d pedido(s) aguardando a TI", len(idx)), body: b.String(), keys: mk}}, nil
 }
@@ -499,7 +503,7 @@ func (w *Watcher) suggestions(ctx context.Context) ([]message, error) {
 		}
 	}
 	b.WriteString(more(len(idx)))
-	b.WriteString("\n\nResponder (vamos avaliar, incluído ou recusado): Automação › Autoatendimento, cartão Sugestões de programa. O usuário vê a resposta na Central.")
+	b.WriteString("\n\nResponder (vamos avaliar, incluído ou recusado): Atendimento › Pedidos de software, cartão Sugestões de programa. O usuário vê a resposta na Central.")
 	b.WriteString(w.link(card.Path))
 	return []message{{kind: KindSuggestions, card: card, subject: fmt.Sprintf("%d sugestão(ões) de programa", len(idx)), body: b.String(), keys: mk}}, nil
 }
@@ -679,48 +683,51 @@ func shortDetail(d string) string {
 
 // SecurityActions: as ações da auditoria que geram o aviso de segurança, com o nome no e-mail.
 var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da auditoria e rótulos, não credenciais
-	"login.ataque":              "muitas senhas erradas no painel, vindas do mesmo endereço em 15 minutos: alguém pode estar tentando adivinhar",
-	"registro.ataque":           "computadores demais registrados do mesmo endereço, ou pelo relé, em 15 minutos: se não é uma instalação em lote, o token pode ter sido copiado (revogue-o em Configuração › Agente)",
-	"login.codigo_bloqueado":    "alguém acertou a senha desta conta e errou o código do autenticador várias vezes: a senha pode ter vazado, troque-a",
-	"login.codigo_reserva":      "login no painel com um código de reserva (sem o autenticador)",
-	"fator.cadastrar":           "segundo fator cadastrado numa conta do painel (se não foi a própria pessoa, a senha dela vazou)",
-	"fator.zerar":               "segundo fator de uma conta removido por outro administrador",
-	"cli.user.factor-reset":     "segundo fator de uma conta removido (terminal)",
-	"tela.abrir":                "tela remota pedida (ver ou controlar a tela de uma máquina)",
-	"admin_local.revelar":       "senha do administrador local de um computador revelada",
-	"admin_local.senha_de_hoje": "senha de hoje da conta de suporte dos Macs guardada no patchd",
-	"filevault.revelar":         "chave de recuperação do FileVault de um Mac revelada: ela abre o disco dele",
-	"admin_tempo.dar":           "uma pessoa ficou administradora do computador dela, por tempo limitado",
-	"bios.senha.revelar":        "senha da BIOS revelada",
-	"bios.senha.padrao":         "senha padrão da BIOS definida",
-	"bios.copia.baixar":         "cópia de emergência das senhas baixada (cifrada)",
-	"bios.auto.parar":           "o que o patchd faz sozinho na BIOS parou: alguém precisa ver o que falhou",
-	"terminal.abrir":            "terminal do administrador aberto",
-	"usuario.criar":             "usuário local do painel criado",
-	"usuario.senha":             "senha de usuário local trocada",
-	"usuario.remover":           "usuário local do painel removido",
-	"token.criar":               "token de registro de máquinas criado",
-	"token.renovar":             "token de registro de máquinas renovado: ele volta a registrar computadores",
-	"desaparecido.abrir":        "computador marcado como roubado, perdido ou não localizado",
-	"desaparecido.encerrar":     "caso de computador desaparecido encerrado",
-	"parametro.alterar":         "parâmetro alterado pela tela",
-	"parametro.restaurar":       "parâmetro restaurado para o .env",
-	"descoberta.credencial":     "credencial da descoberta de rede guardada",
-	"visionone.token_apagado":   "token do Vision One apagado",
-	"auditoria.conferir":        "a conferência da trilha de auditoria encontrou uma QUEBRA",
-	"telegram.vincular":         "Telegram vinculado a uma conta do painel (robô de aprovação)",
-	"telegram.autenticador":     "autenticador do Telegram cadastrado (robô de aprovação)",
-	"telegram.bloqueado":        "Telegram travado por código do autenticador errado (robô de aprovação)",
-	"cli.job.keygen":            "chave de jobs gerada (terminal)",
-	"cli.bios.rekey":            "chave da guarda da BIOS trocada (terminal)",
-	"cli.bios.keygen":           "chave da guarda da BIOS gerada (terminal)",
-	"cli.user.create":           "usuário local criado (terminal)",
-	"cli.user.password":         "senha de usuário local trocada (terminal)",
-	"cli.user.delete":           "usuário local removido (terminal)",
-	"cli.token.create":          "token de registro criado (terminal)",
-	"cli.token.renew":           "token de registro renovado (terminal)",
-	"cli.release.publish":       "versão do agente publicada (terminal)",
-	"cli.settings.reset":        "parâmetro restaurado para o .env (terminal)",
+	"login.ataque":                "muitas senhas erradas no painel, vindas do mesmo endereço em 15 minutos: alguém pode estar tentando adivinhar",
+	"registro.ataque":             "computadores demais registrados do mesmo endereço, ou pelo relé, em 15 minutos: se não é uma instalação em lote, o token pode ter sido copiado (revogue-o em Configuração › Agente)",
+	"login.codigo_bloqueado":      "alguém acertou a senha desta conta e errou o código do autenticador várias vezes: a senha pode ter vazado, troque-a",
+	"login.codigo_reserva":        "login no painel com um código de reserva (sem o autenticador)",
+	"fator.cadastrar":             "segundo fator cadastrado numa conta do painel (se não foi a própria pessoa, a senha dela vazou)",
+	"fator.zerar":                 "segundo fator de uma conta removido por outro administrador",
+	"cli.user.factor-reset":       "segundo fator de uma conta removido (terminal)",
+	"tela.abrir":                  "tela remota pedida (ver ou controlar a tela de uma máquina)",
+	"tela.abrir_sem_pergunta":     "tela remota pedida sem perguntar, num computador com a exceção das TVs e dos painéis",
+	"tela.sem_pergunta.autorizar": "a tela de um computador passou a abrir sem perguntar (exceção para TV ou painel): confira se ninguém trabalha nele",
+	"bios.excecao.criar":          "um computador saiu do controle da BIOS",
+	"admin_local.revelar":         "senha do administrador local de um computador revelada",
+	"admin_local.senha_de_hoje":   "senha de hoje da conta de suporte dos Macs guardada no patchd",
+	"filevault.revelar":           "chave de recuperação do FileVault de um Mac revelada: ela abre o disco dele",
+	"admin_tempo.dar":             "uma pessoa ficou administradora do computador dela, por tempo limitado",
+	"bios.senha.revelar":          "senha da BIOS revelada",
+	"bios.senha.padrao":           "senha padrão da BIOS definida",
+	"bios.copia.baixar":           "cópia de emergência das senhas baixada (cifrada)",
+	"bios.auto.parar":             "o que o patchd faz sozinho na BIOS parou: alguém precisa ver o que falhou",
+	"terminal.abrir":              "terminal do administrador aberto",
+	"usuario.criar":               "usuário local do painel criado",
+	"usuario.senha":               "senha de usuário local trocada",
+	"usuario.remover":             "usuário local do painel removido",
+	"token.criar":                 "token de registro de máquinas criado",
+	"token.renovar":               "token de registro de máquinas renovado: ele volta a registrar computadores",
+	"desaparecido.abrir":          "computador marcado como roubado, perdido ou não localizado",
+	"desaparecido.encerrar":       "caso de computador desaparecido encerrado",
+	"parametro.alterar":           "parâmetro alterado pela tela",
+	"parametro.restaurar":         "parâmetro restaurado para o .env",
+	"descoberta.credencial":       "credencial da descoberta de rede guardada",
+	"visionone.token_apagado":     "token do Vision One apagado",
+	"auditoria.conferir":          "a conferência da trilha de auditoria encontrou uma QUEBRA",
+	"telegram.vincular":           "Telegram vinculado a uma conta do painel (robô de aprovação)",
+	"telegram.autenticador":       "autenticador do Telegram cadastrado (robô de aprovação)",
+	"telegram.bloqueado":          "Telegram travado por código do autenticador errado (robô de aprovação)",
+	"cli.job.keygen":              "chave de jobs gerada (terminal)",
+	"cli.bios.rekey":              "chave da guarda da BIOS trocada (terminal)",
+	"cli.bios.keygen":             "chave da guarda da BIOS gerada (terminal)",
+	"cli.user.create":             "usuário local criado (terminal)",
+	"cli.user.password":           "senha de usuário local trocada (terminal)",
+	"cli.user.delete":             "usuário local removido (terminal)",
+	"cli.token.create":            "token de registro criado (terminal)",
+	"cli.token.renew":             "token de registro renovado (terminal)",
+	"cli.release.publish":         "versão do agente publicada (terminal)",
+	"cli.settings.reset":          "parâmetro restaurado para o .env (terminal)",
 }
 
 // securityWindow: as ações das últimas 48 h (a primeira passada não manda o passado todo).

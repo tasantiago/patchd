@@ -81,7 +81,8 @@ têm filtros e exportação CSV de todos os resultados. Consulte [a configuraç�
 Para o **acesso remoto**, desligado por padrão:
 
 - a **Tela remota** do próprio patchd, no Windows e no Linux: o admin vê, ou vê e controla, a tela
-  pelo painel, sem instalar nada e sempre com o aceite de quem está na máquina
+  pelo painel, sem instalar nada e com o aceite de quem está na máquina (nas TVs e nos painéis sem teclado, um
+  administrador pode dar uma [exceção](docs/excecoes.md), com motivo e prazo)
   ([docs/tela-remota.md](docs/tela-remota.md)). Cada sessão fica na auditoria.
 
 As áreas abaixo representam o **escopo e a direção do projeto**, e não uma garantia de disponibilidade integral em todas as revisões.
@@ -806,6 +807,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/filevault.md](docs/filevault.md) | FileVault nos Macs sem MDM: ligar a distância ou pela própria pessoa, e a chave de recuperação guardada cifrada, conferida e trocada. |
 | [docs/linux.md](docs/linux.md) | Computadores com Linux: as distribuições conferidas, o que o agente faz em cada uma e o que fica de fora. |
 | [docs/macos.md](docs/macos.md) | Macs sem o Apple Business nem MDM: atualizar o macOS pelo agente, o que a Apple exige e os limites. |
+| [docs/resumo.md](docs/resumo.md) | Resumo e planilhas: os números do `/resumo` do Telegram na tela, cada um com a lista de computadores em Excel ou CSV. |
 | [docs/relatorio-do-mes.md](docs/relatorio-do-mes.md) | O mês em uma página, para a chefia: o que foi atualizado, resolvido e protegido, ao lado do mês anterior. |
 | [docs/fog.md](docs/fog.md) | O que aproveitamos do FOG Project, o que ficou de fora, e o estudo de instalar sem pen drive. |
 | [docs/bios-certificados.md](docs/bios-certificados.md) | Os certificados do Secure Boot, que venceram em 2026: quem já recebeu os novos, quem falta e onde a troca falhou. |
@@ -813,6 +815,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/bios-rotacao.md](docs/bios-rotacao.md) | A senha da BIOS que troca sozinha: por prazo, depois de vista, com um computador de cada modelo antes dos outros e a parada quando começa a falhar. |
 | [docs/bios-mudancas.md](docs/bios-mudancas.md) | O que mudou na BIOS de cada computador, e se foi o patchd ou alguém por fora; o aviso no canal quando uma proteção é tirada. |
 | [docs/bios.md](docs/bios.md) | Controle da BIOS: a entrada para parâmetros, senha e inicialização, em um computador ou em vários. |
+| [docs/excecoes.md](docs/excecoes.md) | Exceções por computador (a TV sem teclado, o servidor fora da BIOS), e a lista de servidores e VMs. |
 | [docs/bios-versoes.md](docs/bios-versoes.md) | Versões da BIOS: quem está atrasado em relação aos iguais, e a mínima que a casa exige de cada modelo. |
 | [docs/renovacao.md](docs/renovacao.md) | Qual trocar primeiro: quem não compensa consertar, quem um SSD resolve e quem está parado, com o motivo, para o pedido de compra. |
 | [docs/visita.md](docs/visita.md) | Visita ao prédio: o que precisa de mão naquele lugar, na ordem de andar, e o que levar. |
@@ -846,7 +849,7 @@ O patchd é um projeto em desenvolvimento contínuo. Para conhecer o estado de u
 
 ## Padronização de computadores
 
-Em **Automação › Padronização**, crie um padrão básico e grupos como Financeiro e RH, definidos por computadores cadastrados, grupos do AD dos usuários ou ambos. Marque os aplicativos obrigatórios e configure os atalhos da Área de Trabalho por sistema.
+Em **Gerenciar › Padronização**, crie um padrão básico e grupos como Financeiro e RH, definidos por computadores cadastrados, grupos do AD dos usuários ou ambos. Marque os aplicativos obrigatórios e configure os atalhos da Área de Trabalho por sistema.
 
 Windows usa os instaladores aprovados do catálogo; Windows, Linux e macOS também podem usar pacotes de scripts com detecção pelo inventário. Os atalhos são aplicados na sessão do usuário, preservando arquivos pessoais. Atualize servidor e agentes para disponibilizar a função.
 

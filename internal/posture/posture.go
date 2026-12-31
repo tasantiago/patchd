@@ -462,7 +462,7 @@ func judgeEncryption(p protocol.Posture, m Machine) (Level, string) {
 func Unexpected(p protocol.Posture, pol Policy) []string {
 	var out []string
 	for _, a := range p.Admins {
-		if a.Disabled || a.Temp || pol.Allowed(a.Name) || a.Builtin || a.Name != "" && a.Name == pol.Support[p.OS] {
+		if _, none := Nameless(a.Name); none || a.Disabled || a.Temp || pol.Allowed(a.Name) || a.Builtin || a.Name != "" && a.Name == pol.Support[p.OS] {
 			continue
 		}
 		if len(pol.Admins) == 0 && a.Group {
@@ -564,6 +564,9 @@ func judgeAdmins(p protocol.Posture, pol Policy) (Level, string) {
 	}
 	extra := Unexpected(p, pol)
 	if len(extra) == 0 {
+		if slices.ContainsFunc(p.Admins, func(a protocol.PostureAdmin) bool { _, none := Nameless(a.Name); return none }) {
+			return Unknown, ""
+		}
 		return OK, "só os esperados"
 	}
 	return Warn, joinSome(extra, 5)

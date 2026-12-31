@@ -90,15 +90,18 @@ var chassisCategory = map[string]string{
 
 // virtualHints: o fabricante ou o modelo que os hipervisores gravam no SMBIOS da VM. Vem
 // antes do chassi: a VM do VMware diz chassi 1 (outro) e a do Hyper-V diz 3 (desktop).
-var virtualHints = []string{"vmware", "virtualbox", "innotek", "qemu", "kvm", "xen", "parallels", "bochs", "virtual machine"}
+var virtualHints = []string{"vmware", "virtualbox", "innotek", "qemu", "kvm", "xen", "parallels", "bochs", "virtual machine", "red hat", "nutanix", "openstack", "ovirt", "google compute", "amazon ec2"}
+
+// virtualMachine diz se o hardware é de uma VM: a BIOS dela é a do servidor que a hospeda.
+func virtualMachine(manufacturer, model string) bool {
+	hw := strings.ToLower(manufacturer + " " + model)
+	return slices.ContainsFunc(virtualHints, func(h string) bool { return strings.Contains(hw, h) })
+}
 
 // category: Virtual, Desktop, Notebook, Tablet, Servidor, Outro ou "" (não informado).
 func category(manufacturer, model, chassis string) string {
-	hw := strings.ToLower(manufacturer + " " + model)
-	for _, h := range virtualHints {
-		if strings.Contains(hw, h) {
-			return "Virtual"
-		}
+	if virtualMachine(manufacturer, model) {
+		return "Virtual"
 	}
 	// macOS: o modelo diz a família (MacBookPro18,1, iMac21,1...). "Mac14,2" pode ser
 	// notebook ou desktop: fica sem categoria, em vez de um palpite.
@@ -123,6 +126,7 @@ func category(manufacturer, model, chassis string) string {
 type equip struct {
 	ID, Name, OS, Agent, IP, Channel, Category, Serial, Manufacturer, Model string
 	OSFamily                                                                string
+	Server                                                                  bool // servidor ou máquina virtual (servers.go)
 	IPFromCheckin                                                           bool // sem estado: o IP é o que o servidor viu
 	Online, HasState                                                        bool
 	LastSeen                                                                time.Time
@@ -230,6 +234,7 @@ func buildEquip(rows []store.InventoryRow, now time.Time) []equip {
 		default:
 			e.Channel = "HTTP"
 		}
+		e.Server = serverLike(e.Category, r.OSName, r.State)
 		if r.State != nil {
 			e.HasState = true
 			e.IP = r.State.PrimaryIPv4(r.CheckinAddr)

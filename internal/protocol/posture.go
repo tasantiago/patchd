@@ -117,6 +117,8 @@ type PostureAdmin struct {
 	Disabled bool   `json:"disabled,omitempty"` // conta desligada
 	Local    bool   `json:"local,omitempty"`    // conta da própria máquina
 	Temp     bool   `json:"temp,omitempty"`     // por tempo limitado, dado pelo patchd: sai sozinho
+	SID      string `json:"sid,omitempty"`      // Windows: o número da conta, que não depende de o domínio responder
+	Stale    bool   `json:"stale,omitempty"`    // o servidor marca: nesta leitura o Windows não soube o nome, e este é o da anterior
 }
 
 // Limites da postura: o agente e o servidor cortam (Clip).
@@ -155,7 +157,7 @@ func (p Posture) Clip() Posture {
 	slices.SortStableFunc(p.Antivirus, func(a, b PostureAV) int { return strings.Compare(a.Name, b.Name) })
 	p.Admins = append([]PostureAdmin(nil), clipList(p.Admins, MaxPostureAdmins)...)
 	for i := range p.Admins {
-		p.Admins[i].Name = line(p.Admins[i].Name)
+		p.Admins[i].Name, p.Admins[i].SID, p.Admins[i].Stale = line(p.Admins[i].Name), line(p.Admins[i].SID), false
 	}
 	slices.SortStableFunc(p.Admins, func(a, b PostureAdmin) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	p.NoPassword = append([]string(nil), clipList(p.NoPassword, MaxPostureNames)...)

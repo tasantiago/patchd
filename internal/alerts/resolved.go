@@ -62,6 +62,17 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 			}
 		}
 	}
+	if w.on(KindDevices) {
+		l, err := w.Store.AntivirusAlerts(ctx, store.AntivirusFilter{ClosedSince: now.Add(-deviceRecent), Limit: 5000})
+		if err != nil {
+			return nil, fmt.Errorf("resolvidos: %w", err)
+		}
+		for _, a := range l {
+			if a.Fixed {
+				all = append(all, cand{antivirusKey(a), antivirusKey(a) + ":fim", a.MachineID, "Antivírus rodando de novo", antivirusPath, *a.ClosedAt})
+			}
+		}
+	}
 	keys := make([]string, 0, 2*len(all))
 	for _, c := range all {
 		keys = append(keys, c.alerted, c.key)

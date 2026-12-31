@@ -93,6 +93,37 @@ type screenCard struct {
 	MinR      int
 	MaxR      int
 	Talk      int64 // a conversa em que o cartão está; 0: a página do computador
+	// A exceção das TVs e dos painéis (docs/excecoes.md).
+	Exception *exceptionRow
+	Unasked   bool   // o próximo pedido vai sem a pergunta, se a conta na tela for a mesma
+	Note      string // o que impede a exceção de valer agora
+	Form      exceptionForm
+	Flash     string
+}
+
+// screenException preenche o que há de exceção neste computador.
+func (a *api) screenException(ctx context.Context, v *screenCard, caps []string) error {
+	h, _, err := a.store.HostState(ctx, v.MachineID)
+	if err != nil {
+		return err
+	}
+	v.Form = newExceptionForm(store.ExceptionScreen, v.MachineID)
+	v.Form.Account = screenAccount(h.State)
+	x, err := a.openException(ctx, v.MachineID, store.ExceptionScreen)
+	if err != nil || x == nil {
+		return err
+	}
+	row := a.exceptionRow(*x, "")
+	v.Exception, v.Unasked = &row, row.Live && slices.Contains(caps, protocol.CapabilityScreenNoAsk)
+	switch {
+	case !row.Live:
+		v.Note = "O prazo acabou, e a pergunta voltou. Autorize de novo se o computador continua igual."
+	case !v.Unasked:
+		v.Note = "O agente deste computador ainda não sabe abrir sem perguntar. Ele se atualiza sozinho; até lá, a pergunta aparece."
+	case v.Form.Account != "" && !strings.EqualFold(v.Form.Account, x.Account):
+		v.Note = "No último contato, quem estava na tela era " + v.Form.Account + ". Enquanto for assim, o computador pergunta."
+	}
+	return nil
 }
 
 // screenView monta o cartão: só para admin, com a Tela remota ligada e computador com Windows ou Linux.
@@ -104,6 +135,11 @@ func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*scree
 	s, _ := SessionFrom(r.Context())
 	v := &screenCard{MachineID: id, Durations: jobs.ScreenDurations, Widths: jobs.ScreenWidths, MinR: minScreenReason, MaxR: maxScreenReason,
 		Error: screenProblem(r.URL.Query().Get("tela-erro"))}
+	if text, bad := exceptionFlash(r.URL.Query()); bad {
+		v.Error = text
+	} else {
+		v.Flash = text
+	}
 	if info, ok := a.screen.ForMachine(id); ok {
 		if info.Admin == s.Username {
 			v.Own = info.ID
@@ -114,6 +150,9 @@ func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*scree
 	}
 	caps, err := a.store.MachineCapabilities(r.Context(), id)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.screenException(r.Context(), v, caps); err != nil {
 		return nil, err
 	}
 	switch {
@@ -164,6 +203,8 @@ func screenProblem(code string) string {
 		return "A Tela remota está desligada (Configuração › Parâmetros)."
 	case "motivo":
 		return fmt.Sprintf("Informe o motivo, de %d a %d caracteres.", minScreenReason, maxScreenReason)
+	case "motivo-fraco":
+		return weakReasonText
 	case "opcoes":
 		return "Modo, duração ou largura fora das opções."
 	case "agente":
@@ -226,6 +267,9 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	case utf8.RuneCountInString(reason) < minScreenReason || utf8.RuneCountInString(reason) > maxScreenReason || strings.ContainsFunc(reason, unicode.IsControl):
 		http.Redirect(w, r, back("motivo"), http.StatusSeeOther)
 		return
+	case weakReason(reason, 2):
+		http.Redirect(w, r, back("motivo-fraco"), http.StatusSeeOther)
+		return
 	case (mode != jobs.ScreenView && mode != jobs.ScreenControl) || !slices.Contains(jobs.ScreenDurations, minutes) || err != nil || !slices.Contains(jobs.ScreenWidths, width):
 		http.Redirect(w, r, back("opcoes"), http.StatusSeeOther)
 		return
@@ -242,7 +286,7 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		http.Redirect(w, r, back("agente"), http.StatusSeeOther)
 		return
 	}
-	recent, err := a.store.AuditEvents(r.Context(), store.AuditFilter{Username: s.Username, Action: "tela.abrir",
+	recent, err := a.store.AuditEvents(r.Context(), store.AuditFilter{Username: s.Username, Actions: []string{"tela.abrir", "tela.abrir_sem_pergunta"},
 		Since: a.now().Add(-time.Hour), Limit: screenPerHour})
 	if err != nil {
 		a.internalError(w, r, "conferir o limite da tela remota", err)
@@ -257,10 +301,21 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	if mode == jobs.ScreenControl {
 		modeLabel = "ver e controlar"
 	}
-	// A auditoria primeiro: sem ela gravada, a sessão não abre.
 	now := a.now()
-	ev := store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: "tela.abrir", Target: id,
-		Detail: fmt.Sprintf("%s, %d min; motivo: %s", modeLabel, minutes, reason), Remote: remoteIP(r), RequestID: RequestID(r.Context())}
+	// A TV ou o painel, com a exceção de um administrador: o computador não pergunta, se a conta na tela for a autorizada. Quem decide é o agente, na hora.
+	x, err := a.openException(r.Context(), id, store.ExceptionScreen)
+	if err != nil {
+		a.internalError(w, r, "ler a exceção da tela remota", err)
+		return
+	}
+	action, how, noAsk, exception := "tela.abrir", "", "", int64(0)
+	if x != nil && x.Live(now) && slices.Contains(caps, protocol.CapabilityScreenNoAsk) {
+		action, noAsk, exception = "tela.abrir_sem_pergunta", x.Account, x.ID
+		how = fmt.Sprintf("sem perguntar, pela exceção %d (dada por %s; só com %s na tela); ", x.ID, x.By, x.Account)
+	}
+	// A auditoria primeiro: sem ela gravada, a sessão não abre.
+	ev := store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: action, Target: id,
+		Detail: fmt.Sprintf("%s, %d min; %smotivo: %s", modeLabel, minutes, how, reason), Remote: remoteIP(r), RequestID: RequestID(r.Context())}
 	actx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
 	defer cancel()
 	if err := a.store.RecordAudit(actx, ev); err != nil {
@@ -269,7 +324,7 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	info, err := a.screen.Create(tela.Request{MachineID: id, Admin: s.Username, Reason: reason, Source: s.Source, Remote: ev.Remote,
-		Control: mode == jobs.ScreenControl, Duration: time.Duration(minutes) * time.Minute, Width: width, Talk: talk.ID})
+		Control: mode == jobs.ScreenControl, Duration: time.Duration(minutes) * time.Minute, Width: width, Talk: talk.ID, Exception: exception})
 	switch {
 	case errors.Is(err, tela.ErrMachineBusy):
 		http.Redirect(w, r, back("ocupada"), http.StatusSeeOther)
@@ -282,13 +337,13 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	raw, err := json.Marshal(jobs.ScreenParams{Session: info.ID, Mode: mode, Until: info.Until.UTC().Truncate(time.Second), By: s.Username,
-		Reason: reason, Width: width})
+		Reason: reason, Width: width, NoAsk: noAsk})
 	if err != nil {
 		_ = a.screen.End(info.ID, "", "servidor", "o pedido não foi montado")
 		a.internalError(w, r, "montar o pedido da tela", err)
 		return
 	}
-	if asked { // antes do job: a pessoa lê o motivo quando a pergunta chega
+	if asked && noAsk == "" { // antes do job: a pessoa lê o motivo quando a pergunta chega
 		what := "ver a sua tela, sem mexer nela"
 		if mode == jobs.ScreenControl {
 			what = "ver a sua tela e usar o seu mouse e o seu teclado"
@@ -319,14 +374,26 @@ func (a *api) screenEnded(i tela.Info) {
 	if !i.Started.IsZero() {
 		dur = i.Ended.Sub(i.Started).Round(time.Second).String()
 	}
+	asked := ""
+	switch {
+	case i.Unasked != "":
+		asked = "; abriu sem perguntar, com " + i.Unasked + " na tela (exceção " + strconv.FormatInt(i.Exception, 10) + ")"
+	case i.Exception > 0 && !i.Started.IsZero():
+		asked = "; a conta na tela não era a da exceção, e a pessoa aceitou"
+	}
 	ev := store.AuditEvent{At: a.now(), Username: i.Admin, Source: i.Source, Action: "tela.encerrar", Target: i.MachineID,
-		Detail: fmt.Sprintf("%s (%s): %s; duração %s; %d clique(s), %d tecla(s), %d caractere(s) digitado(s), %d rolagem(ns); job %d",
-			screenStateLabel(i.State), screenEndedBy(i.EndedBy), i.Detail, dur, i.Clicks, i.Keys, i.Chars, i.Scrolls, i.JobID),
+		Detail: fmt.Sprintf("%s (%s): %s; duração %s; %d clique(s), %d tecla(s), %d caractere(s) digitado(s), %d rolagem(ns); job %d%s",
+			screenStateLabel(i.State), screenEndedBy(i.EndedBy), i.Detail, dur, i.Clicks, i.Keys, i.Chars, i.Scrolls, i.JobID, asked),
 		Remote: i.Remote}
 	ctx, cancel := context.WithTimeout(context.Background(), auditTimeout)
 	defer cancel()
 	if err := a.store.RecordAudit(ctx, ev); err != nil {
 		a.logger.Error("tela remota: fim não auditado", "machine_id", i.MachineID, "error", err)
+	}
+	if i.Unasked != "" {
+		if err := a.store.UseException(ctx, i.Exception, i.Admin, i.Started); err != nil {
+			a.logger.Error("tela remota: uso da exceção não contado", "machine_id", i.MachineID, "error", err)
+		}
 	}
 	if i.Talk > 0 {
 		a.screenTalkEnded(ctx, i)
@@ -726,8 +793,8 @@ func screenDetail(s string) string {
 	return strings.TrimSpace(s)
 }
 
-var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card" id="tela-remota"><div class="card-cab"><h2>Tela remota</h2><span class="muted">do patchd, sem instalar nada · com o aceite de quem está na máquina</span></div>
-{{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
+var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card" id="tela-remota"><div class="card-cab"><h2>Tela remota</h2><span class="muted">do patchd, sem instalar nada · {{if .Unasked}}sem perguntar, por exceção{{else}}com o aceite de quem está na máquina{{end}}</span></div>
+{{with .Flash}}<p class="aviso ok" role="status">{{.}}</p>{{end}}{{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
 {{if .Own}}<p class="aviso ok" role="status">Você tem uma sessão aberta nesta máquina. <a class="btn primario" href="/painel/tela/{{.Own}}">Ir para a sessão</a></p>
 {{else if .Other}}<p class="muted">Em uso agora por {{.Other}}: uma sessão por máquina. <a href="/painel/inventario/acesso-remoto#tela-sessoes">Supervisão</a></p>
 {{else if .Piece}}{{template "peca-linux" .Piece}}
@@ -738,14 +805,20 @@ var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card
 <div class="campo"><label for="tl-modo">Modo</label><select id="tl-modo" name="modo"><option value="ver" selected>Só ver</option><option value="controlar">Ver e controlar (cliques e teclas)</option></select></div>
 <div class="campo"><label for="tl-min">Vale por</label><select id="tl-min" name="minutos">{{range .Durations}}<option value="{{.}}"{{if eq . 30}} selected{{end}}>{{.}} minutos</option>{{end}}</select></div>
 <div class="campo"><label for="tl-larg">Largura da imagem</label><select id="tl-larg" name="largura">{{range .Widths}}<option value="{{.}}"{{if eq . 1280}} selected{{end}}>{{if eq . 0}}a da tela (até 1920){{else}}{{.}} pixels{{end}}</option>{{end}}</select></div>
-<div class="acoes"><button type="submit">Pedir para ver a tela</button> <span class="muted">Quem está na máquina recebe a pergunta, com o seu nome e o motivo, e decide. Sem ninguém logado, não abre. Fica na auditoria.</span></div></form></details>{{end}}
+<div class="acoes">{{if .Unasked}}<button type="submit">Abrir a tela sem perguntar</button> <span class="muted">Abre direto enquanto <code>{{.Exception.Account}}</code> estiver na tela; com outra conta, pergunta. O seu nome aparece no aviso no alto dela. Fica na auditoria.</span>{{else}}<button type="submit">Pedir para ver a tela</button> <span class="muted">Quem está na máquina recebe a pergunta, com o seu nome e o motivo, e decide. Sem ninguém logado, não abre. Fica na auditoria.</span>{{end}}</div></form></details>{{end}}
+{{if not .Talk}}{{with .Exception}}<div id="tela-excecao"><p><b>Sem perguntar</b> {{if .Left}}<span class="nivel-pill {{.Class}}">{{.Left}}</span>{{end}}</p>{{with $.Note}}<p class="aviso atencao">{{.}}</p>{{end}}
+<dl class="dados"><dt>Conta</dt><dd><code>{{.Account}}</code></dd><dt>Motivo</dt><dd>{{.Reason}}</dd><dt>Autorizou</dt><dd>{{.By}}, {{.At}}</dd><dt>Vale até</dt><dd>{{.Until}}</dd><dt>Usos</dt><dd>{{.Uses}}{{if .Used}} (o último em {{.Used}}){{end}}</dd></dl>{{template "excecao-daqui" .}}</div>{{end}}
+{{if .Form.MachineID}}<details><summary>{{if .Exception}}Renovar a exceção{{else}}É uma TV ou um painel, sem teclado para aceitar?{{end}}</summary>
+{{if .Form.Account}}<p class="muted">Autoriza a tela a abrir sem a pergunta, só enquanto <code>{{.Form.Account}}</code>, a conta que está nela agora, continuar lá.</p>
+<form class="formulario" method="post" action="/painel/excecoes">{{template "excecao-campos" .Form}}<div class="acoes"><button type="submit">{{if .Exception}}Renovar{{else}}Autorizar sem perguntar{{end}}</button> <span class="muted">Só administradores. Fica na trilha, e os outros são avisados.</span></div></form>
+{{else}}<p class="muted">Ninguém está na tela dele agora, e a exceção vale só para a conta do login automático. Ligue-o e espere ela entrar.</p>{{end}}</details>{{end}}{{end}}
 </div>{{end}}`))
 
 var _ = template.Must(pages.New("tela").Parse(`{{template "topo" .}}
 <p><a href="/painel/maquinas/{{.MachineID}}">← {{.Name}}</a></p>
 <div class="tela-cab"><h1>Tela remota</h1><span class="tela-estado {{.Info.State}}">{{.StateLabel}}</span></div>
-<p class="muted">Motivo: {{.Info.Reason}} · {{if .Info.Control}}ver e controlar{{else}}só ver{{end}} · até {{.Until}}{{if .Started}} · aceita às {{.Started}}{{end}}{{if .Info.Talk}} · <a href="/painel/conversas/{{.Info.Talk}}" target="_blank" rel="noopener">abrir a conversa em outra aba</a>{{end}}</p>
-{{if .Waiting}}<p class="aviso" role="status">Esperando a máquina pegar o pedido e quem está nela aceitar (a pergunta fica 1 minuto na tela). Esta página se atualiza sozinha.</p>
+<p class="muted">Motivo: {{.Info.Reason}} · {{if .Info.Control}}ver e controlar{{else}}só ver{{end}} · até {{.Until}}{{if .Started}} · {{if .Info.Unasked}}abriu sem perguntar às{{else}}aceita às{{end}} {{.Started}}{{end}}{{if .Info.Talk}} · <a href="/painel/conversas/{{.Info.Talk}}" target="_blank" rel="noopener">abrir a conversa em outra aba</a>{{end}}</p>
+{{if .Waiting}}<p class="aviso" role="status">{{if .Info.Exception}}Esperando a máquina pegar o pedido. Ela abre sem perguntar se a conta na tela for a autorizada; com outra, pergunta.{{else}}Esperando a máquina pegar o pedido e quem está nela aceitar (a pergunta fica 1 minuto na tela).{{end}} Esta página se atualiza sozinha.</p>
 <form class="acao" method="post" action="/painel/tela/{{.ID}}/encerrar"><button type="submit">Cancelar o pedido</button></form>{{end}}
 {{if .Ended}}<p class="aviso {{if eq .Info.State "encerrada"}}ok{{else}}atencao{{end}}" role="status">{{.StateLabel}} ({{.EndedBy}}): {{.Info.Detail}}.</p>
 <p class="muted">{{.Info.Clicks}} clique(s), {{.Info.Keys}} tecla(s), {{.Info.Chars}} caractere(s) digitado(s). Ficou na auditoria (sem o texto digitado).</p>

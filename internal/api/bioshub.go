@@ -2,12 +2,14 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"html/template"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/biosstd"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // Controle da BIOS (docs/bios.md): a entrada de tudo o que o patchd faz na BIOS. Um computador, pela busca; vários, pelos quatro assuntos; e as consultas.
@@ -36,6 +38,22 @@ type biosHubView struct {
 	Found []biosHubFound
 	More  int
 	Cards []biosHubCard
+	// Exempt: fora do controle da BIOS, as máquinas virtuais e as que um administrador pôs.
+	Exempt int
+}
+
+func (a *api) biosExempt(ctx context.Context, fleet []locatedEquip) (n int, err error) {
+	open, err := a.store.Exceptions(ctx, store.ExceptionFilter{Kind: store.ExceptionBIOS, Open: true, Limit: 5000})
+	out := map[string]bool{}
+	for _, x := range open {
+		out[x.MachineID] = true
+	}
+	for _, e := range fleet {
+		if out[e.ID] || virtualMachine(e.Manufacturer, e.Model) {
+			n++
+		}
+	}
+	return n, err
 }
 
 // biosHubPage: GET /painel/bios (q: o computador procurado).
@@ -90,6 +108,12 @@ func (a *api) biosHubPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return ""
 	}
+	exempt, err := a.biosExempt(ctx, fleet)
+	if err != nil {
+		a.internalError(w, r, "contar as exceções da BIOS", err)
+		return
+	}
+	v.Exempt = exempt
 	pw, read, fix := map[string]int{}, 0, map[string]int{}
 	for _, p := range plans {
 		pw[p.lote.lot()]++
@@ -143,6 +167,7 @@ func init() {
 {{if .Q}}<div class="card" id="achados"><div class="card-cab"><h2>Qual deles?</h2></div>{{if .Found}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Modelo</th><th>Tombo</th><th>Série</th></tr></thead><tbody>
 {{range .Found}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios"><b>{{.Name}}</b></a></td><td>{{or .Model "—"}}</td><td>{{or .Tombo "—"}}</td><td>{{or .Serial "—"}}</td></tr>{{end}}</tbody></table></div>{{if .More}}<p class="muted">E mais {{.More}}: escreva mais um pedaço do nome.</p>{{end}}{{else}}<p class="vazio">Nenhum computador com <b>{{.Q}}</b> no nome, no tombo ou na série.</p>{{end}}</div>{{end}}
 <h2>Vários de uma vez</h2>
+{{if .Exempt}}<p class="muted">Fora destas contas: {{if eq .Exempt 1}}um computador{{else}}{{.Exempt}} computadores{{end}}, entre <a href="/painel/servidores">máquinas virtuais</a> e {{if .Admin}}<a href="/painel/excecoes#bios">exceções</a>{{else}}exceções{{end}}. A BIOS delas não é com o patchd.</p>{{end}}
 <div class="bios-hub">{{range .Cards}}<section class="card" id="{{.ID}}"><h3>{{.Title}}</h3><p class="muted">{{.Text}}</p>
 <dl>{{range .Lines}}<div><dt>{{if and .Href .N}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</dt><dd{{with .Class}} class="{{.}}"{{end}}>{{.N}}</dd></div>{{end}}</dl>
 {{if .Href}}<p><a class="btn" href="{{.Href}}">{{.Action}}</a></p>{{end}}</section>{{end}}</div>

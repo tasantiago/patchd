@@ -8,7 +8,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
 | Achar a pessoa que ligou, os computadores e a conta dela ([quem-ligou.md](quem-ligou.md)) | não | sim | sim |
-| Ver [qual computador trocar primeiro](renovacao.md), as [versões da BIOS](bios-versoes.md), [o que mudou nela](bios-mudancas.md), os [certificados do Secure Boot](bios-certificados.md) e o [relatório do mês](relatorio-do-mes.md) | sim | sim | sim |
+| Ver [qual computador trocar primeiro](renovacao.md), as [versões da BIOS](bios-versoes.md), [o que mudou nela](bios-mudancas.md), os [certificados do Secure Boot](bios-certificados.md) o [relatório do mês](relatorio-do-mes.md) e o [resumo com as planilhas](resumo.md) | sim | sim | sim |
 | Pedir a folha [Antes de formatar](antes-de-formatar.md) | não | sim | sim |
 | Abrir, alterar e cancelar uma ficha de [provisionamento](provisionamento.md) | não | sim | sim |
 | Autorizar a formatação de um computador | não | só com o parâmetro ligado | sim |
@@ -31,8 +31,8 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Dar administrador por tempo limitado a quem usa o computador ([admin-temporario.md](admin-temporario.md)) | não | não | sim |
 | Isolar um computador da rede, e devolver ([isolar.md](isolar.md)) | não | não | sim |
 | Buscar atualizações agora; ligar pela rede | não | sim | sim |
-| Reconhecer um alerta de desempenho | não | sim | sim |
-| Apagar anotação; fechar alertas; ações em lote | não | não | sim |
+| Reconhecer um alerta de desempenho ou de antivírus | não | sim | sim |
+| Apagar anotação; fechar alertas; ações em lote nos de desempenho | não | não | sim |
 | Correções de segurança (firewall, SMBv1, antivírus...) | não | não | sim |
 | Aprovar, instalar, remover programa, reiniciar, terminal, tela remota | não | não | sim |
 | Enviar a lista de conferência e dispensar computadores do agente ([cobertura.md](cobertura.md)) | não | não | sim |

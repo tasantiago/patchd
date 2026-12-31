@@ -150,14 +150,9 @@ func biosModels(hw map[string]store.MachineHardware, mins []store.BIOSMinimum) (
 	return models, of
 }
 
+// biosSkip: o Mac não tem BIOS que se mexa, e a da máquina virtual é a do servidor que a hospeda.
 func biosSkip(h store.MachineHardware) bool {
-	s := strings.ToLower(h.Manufacturer + " " + h.Model)
-	for _, x := range []string{"apple", "vmware", "virtualbox", "innotek", "qemu", "kvm", "virtual machine", "xen", "red hat", "nutanix", "openstack", "google compute", "amazon ec2"} {
-		if strings.Contains(s, x) {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(strings.ToLower(h.Manufacturer), "apple") || virtualMachine(h.Manufacturer, h.Model)
 }
 
 // judge diz a situação de um computador do modelo.

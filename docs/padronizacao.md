@@ -1,6 +1,6 @@
 # Padronização de computadores
 
-A área **Automação › Padronização** define o que cada computador precisa ter. Um padrão básico pode atender todo o parque e se somar a grupos como Financeiro e RH. Cada grupo pode conter aplicativos e atalhos. A configuração começa como rascunho; marque **Ativo** para o agente começar a aplicar.
+A área **Gerenciar › Padronização** define o que cada computador precisa ter. Um padrão básico pode atender todo o parque e se somar a grupos como Financeiro e RH. Cada grupo pode conter aplicativos e atalhos. A configuração começa como rascunho; marque **Ativo** para o agente começar a aplicar.
 
 ## Preparar servidor e agentes
 

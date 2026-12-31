@@ -154,7 +154,7 @@ func (a *api) pickBIOSEqual(e biosEqual, keys []string, limit int) (chosen []std
 		name := cmp.Or(p.lote.row.Hostname, short(p.lote.row.MachineID))
 		why := ""
 		switch {
-		case p.lote.Situation == loteBlocked:
+		case p.lote.out():
 			why = p.lote.Detail
 		case p.Gate != "":
 			why = p.Gate

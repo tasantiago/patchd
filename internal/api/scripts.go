@@ -79,7 +79,7 @@ type scriptMachineRow struct {
 
 // scriptsPage: GET /painel/scripts[?bundle=N], só admin.
 func (a *api) scriptsPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	v := scriptsView{pageBase: a.baseFor(r.Context(), s, "Scripts", "scripts"),
+	v := scriptsView{pageBase: a.baseFor(r.Context(), s, "Pacotes de scripts", "scripts"),
 		NoStore: a.contentDir == "", NoJobKey: a.jobKey == nil, Timeout: defaultTimeout, MaxMiB: bundle.MaxZipBytes >> 20}
 	v.Sub = "scripts"
 	scriptsFlash(r.URL.Query(), &v.pageBase)
@@ -614,7 +614,7 @@ func scriptsFlash(q url.Values, b *pageBase) {
 		b.Flash = "Configuração salva. Ela será usada nas próximas execuções."
 	case q.Has("criados"):
 		n, _ := strconv.Atoi(q.Get("criados"))
-		msg := fmt.Sprintf("%d job(s) criado(s). O script roda no próximo check-in de cada máquina; acompanhe em Automação › Jobs.", n)
+		msg := fmt.Sprintf("%d job(s) criado(s). O script roda no próximo check-in de cada máquina; acompanhe em Gerenciar › Execuções.", n)
 		if p, _ := strconv.Atoi(q.Get("pulados")); p > 0 {
 			msg += fmt.Sprintf(" %d seleção(ões) ficou(ram) de fora (duplicada, incompatível, aposentada ou inexistente).", p)
 		}

@@ -63,7 +63,7 @@ func TestResumoPorAssunto(t *testing.T) {
 		`?ver=parados&amp;sinal=registro#filtros">Registro recusado</a> · <b>1</b>`,
 		`?ver=parados&amp;sinal=rede#filtros">Visto na rede</a> · <b>2</b>`,
 		`?ver=parados&amp;sinal=trend#filtros">Só na Trend</a> · <b>3</b>`,
-		"📈 <b>1</b> alerta de desempenho", "❌ <b>2</b> tarefas com falha em 24 h",
+		`<a href="https://patchd.exemplo.local/painel/resumo">Baixar em Excel ou CSV</a>`, "📈 <b>1</b> alerta de desempenho", "❌ <b>2</b> tarefas com falha em 24 h",
 		"<b>6</b> aguardando aprovação · /pendencias", "• <b>1</b> correção\n• <b>2</b> programas\n• <b>3</b> pedidos",
 	} {
 		if !strings.Contains(h, want) {
