@@ -31,7 +31,7 @@ func (a *api) shieldPlaces(ctx context.Context, in *shieldInputs) error {
 			in.floorStart[r.Spec] = addr4(r.rng.lo)
 		}
 	}
-	// O mesmo resolvedor das campanhas e de Prédios e implantação (locate.go).
+	// O mesmo resolvedor das campanhas e de Prédios e horários (locate.go).
 	for _, e := range all {
 		p := shield.Place{Building: e.Loc.Building, Room: e.Loc.Room, Floor: e.Loc.FloorKey}
 		if p != (shield.Place{}) {

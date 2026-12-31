@@ -848,7 +848,7 @@ O patchd é um projeto em desenvolvimento contínuo. Para conhecer o estado de u
 
 ## Padronização de computadores
 
-Em **Automação › Padronização**, crie um padrão básico e grupos como Financeiro e RH, definidos por computadores cadastrados, grupos do AD dos usuários ou ambos. Marque os aplicativos obrigatórios e configure os atalhos da Área de Trabalho por sistema.
+Em **Gerenciar › Padronização**, crie um padrão básico e grupos como Financeiro e RH, definidos por computadores cadastrados, grupos do AD dos usuários ou ambos. Marque os aplicativos obrigatórios e configure os atalhos da Área de Trabalho por sistema.
 
 Windows usa os instaladores aprovados do catálogo; Windows, Linux e macOS também podem usar pacotes de scripts com detecção pelo inventário. Os atalhos são aplicados na sessão do usuário, preservando arquivos pessoais. Atualize servidor e agentes para disponibilizar a função.
 

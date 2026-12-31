@@ -1,6 +1,6 @@
 # Pacotes de scripts
 
-Em **Automação › Scripts**, o administrador pode cadastrar um ZIP com todos os arquivos
+Em **Ferramentas avançadas › Pacotes de scripts**, o administrador pode cadastrar um ZIP com todos os arquivos
 da instalação ou enviar um script avulso. O cadastro guarda o **arquivo que inicia**, os parâmetros e o tempo máximo
 para reutilização. Cadastrar ou salvar a configuração não executa o pacote.
 

@@ -13,7 +13,7 @@ import (
 )
 
 // Sugestões de programa no painel: o que os usuários não acharam na loja da Central de
-// software, em Automação › Autoatendimento. O admin responde (vamos avaliar, incluído ou
+// software, em Atendimento › Pedidos de software. O admin responde (vamos avaliar, incluído ou
 // recusado, com a nota que o usuário vê).
 
 const (
@@ -117,7 +117,7 @@ func (a *api) answerSuggestionAction(w http.ResponseWriter, r *http.Request, s p
 		a.internalError(w, r, "responder a sugestão", err)
 		return
 	case why != "":
-		b := a.baseFor(r.Context(), s, "Autoatendimento", "autoatendimento")
+		b := a.baseFor(r.Context(), s, "Pedidos de software", "autoatendimento")
 		b.Error = fmt.Sprintf("Sugestão nº %d: %s", id, why)
 		a.renderSSReport(w, r, http.StatusUnprocessableEntity, b)
 		return

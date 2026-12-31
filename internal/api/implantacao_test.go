@@ -67,7 +67,7 @@ func TestPrediosEImplantacaoPeloPainel(t *testing.T) {
 	sede := fmt.Sprint(ids["PREDIO SEDE"])
 
 	b := pagina(h, "GET", "/painel/implantacao", sessaoTeste, nil).Body.String()
-	for _, quer := range []string{"› Prédios e implantação", "<b>Predio Sede</b>", "<b>Forum Geral</b>", "<b>Anexo Vazio</b>", "sem equipamentos",
+	for _, quer := range []string{"<h1>Prédios e horários</h1>", "<b>Predio Sede</b>", "<b>Forum Geral</b>", "<b>Anexo Vazio</b>", "sem equipamentos",
 		"5 equipamento(s) · 2 andar(es) identificado(s)", "1 em conflito", "1 sem andar", `<details class="lugar location-building" id="predio-` + sede + `">`,
 		"Sem localização identificada", `/painel/inventario?predio=PREDIO&#43;SEDE`} {
 		if !strings.Contains(b, quer) {
@@ -244,7 +244,7 @@ func TestCampanhaPorPredioPeloPainel(t *testing.T) {
 	}
 }
 
-// Os endereços antigos da página (dos grupos de implantação) levam a Prédios e implantação.
+// Os endereços antigos da página (dos grupos de implantação) levam a Prédios e horários.
 func TestEnderecosAntigosDaImplantacao(t *testing.T) {
 	h, _, _ := ambientePaginas(t)
 	for _, antigo := range []string{"/painel/grupos-implantacao", "/painel/aneis"} {

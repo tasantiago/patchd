@@ -344,7 +344,7 @@ para o WSUS).
 
 ## Formulário da campanha (Aula 16.6)
 
-O formulário de Automação › Campanhas fica em coluna: o tipo em cartões com uma linha de
+O formulário de Gerenciar › Campanhas fica em coluna: o tipo em cartões com uma linha de
 explicação, e só os campos do tipo escolhido à vista (Programa no de terceiros; Fontes ou KBs
 no atualizar pacotes e no Windows; Aviso no reiniciar). Os prédios do escopo começam recolhidos,
 com os andares dentro de cada um. Tudo por CSS (`:has()`), sem JavaScript, dentro da CSP do
@@ -519,7 +519,7 @@ lista), de onde volta (**Desarquivar**) ou é **excluída**. O botão **Arquivar
 se arquiva: primeiro cancele.
 
 **Excluir** vale só para a arquivada e pede confirmação: a campanha some de vez; os jobs dela
-continuam em Automação › Jobs, sem a ligação com ela. Tudo vai para a auditoria
+continuam em Gerenciar › Execuções, sem a ligação com ela. Tudo vai para a auditoria
 (`campanha.arquivar`, `campanha.arquivar-encerradas`, `campanha.desarquivar`,
 `campanha.excluir`).
 
@@ -759,7 +759,7 @@ aberto). Os programas por usuário e as atualizações do sistema ficam fora, co
 
 ### O autoatendimento no painel (Aula 17.7)
 
-Automação › Autoatendimento mostra, para os dois perfis, o que os usuários pediram nos
+Atendimento › Pedidos de software mostra, para os dois perfis, o que os usuários pediram nos
 últimos 7, 30 ou 90 dias: os pedidos que viraram job (autor `autoatendimento: ...`), com o
 programa e a versão dos parâmetros assinados, e como terminaram (em andamento, concluídos,
 adiados, não deram certo), os programas mais pedidos e as recusas recentes (da auditoria).
@@ -837,7 +837,7 @@ mesmo tempo.
 - Em Configuração › Autoatendimento, a caixa **Aprovação da TI** faz cada pedido daquele
   programa esperar alguém aprovar. O pedido guarda a conta e os grupos do token no momento
   em que foi feito, o programa, a ação e a versão que a loja oferecia.
-- A fila fica em Automação › Autoatendimento, "Aguardando a TI" (os dois perfis veem; só o
+- A fila fica em Atendimento › Pedidos de software, "Aguardando a TI" (os dois perfis veem; só o
   admin decide). **Aprovar** refaz a loja com a conta e os grupos guardados: se o programa
   saiu da loja desse usuário, ou mudou na máquina (já instalado, já em dia), a aprovação não
   passa e o pedido continua na fila para ser recusado com o motivo. Passando, o job sai como
@@ -878,7 +878,7 @@ mesmo tempo.
   contas: a conta é a que o agente declara, e o teto segura uma credencial de máquina roubada
   inventando contas); o canal local do agente aceita até 5 envios em 10 minutos por conta (o
   mesmo limite dos pedidos).
-- A TI vê em Automação › Autoatendimento, cartão **Sugestões de programa** (os dois perfis
+- A TI vê em Atendimento › Pedidos de software, cartão **Sugestões de programa** (os dois perfis
   veem; só o admin responde). O cartão "Sugestões novas" conta as que ninguém respondeu, e
   elas entram no número do menu "Pedidos de software". Respostas: **Vamos avaliar** (a
   sugestão continua aberta), **Incluído** ou **Recusado** (finais; a recusa exige o motivo).
@@ -951,7 +951,7 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 
 ## A fila da TI pelo terminal (Aula 18.7)
 
-O mesmo que Automação › Autoatendimento faz, sem o painel (no compose:
+O mesmo que Atendimento › Pedidos de software faz, sem o painel (no compose:
 `./deploy/compose.sh exec server /patchd-server selfservice ...`):
 
 ```
@@ -1134,7 +1134,7 @@ check-in na hora. Sem novidade, a espera volta e o agente abre outra.
   (`PATCHD_AGENT_LISTEN_ADDR`), em [rele.md](rele.md). O Resumo da máquina mostra se o último
   check-in veio de dentro da rede ou pelo relé.
 
-**Perguntas ao parque** (Automação › Perguntas ao parque, só admin). Uma pergunta de um catálogo
+**Perguntas ao parque** (Ferramentas avançadas › Perguntas ao parque, só admin). Uma pergunta de um catálogo
 fechado, **só de leitura**, a todas as máquinas, às de um prédio ou a uma só (aba Segurança da
 máquina › Investigar):
 
@@ -2558,11 +2558,11 @@ Excel no Windows). Até 20 MB.
 - O filtro de **prédio** vem do patrimônio (Localização do patrimônio, acima). Faixa, prédio,
   status, sistema e firmware se combinam.
 
-### Prédios e implantação
+### Prédios e horários
 
 A implantação é por prédio e andar, com piloto opcional e a janela de manutenção de cada
-prédio: veja [implantacao-por-predio.md](implantacao-por-predio.md). A página **Automação ›
-Prédios e implantação** (`/painel/implantacao`) lista os prédios (recolhidos), com as janelas
+prédio: veja [implantacao-por-predio.md](implantacao-por-predio.md). A página **Gerenciar ›
+Prédios e horários** (`/painel/implantacao`) lista os prédios (recolhidos), com as janelas
 individuais e em lote. Os andares vêm de **Configuração › Localizações** (expressão regular ou
 faixa de IP, por prédio).
 
@@ -2573,7 +2573,7 @@ mais grupo na máquina, regras de prédio ou de faixa para grupos, janelas por g
 
 ## Descoberta de rede (Aula 23.7)
 
-**Gerenciar › Descoberta de rede** acha máquinas na rede que ainda não têm o agente, para você
+**Parque › Descoberta de rede** acha máquinas na rede que ainda não têm o agente, para você
 instalar nelas.
 
 1. **Cadastre as faixas** de IP a varrer: CIDR (`10.0.0.0/24`) ou intervalo
@@ -2692,7 +2692,7 @@ do tempo: é necessário iniciar outra varredura.
 
 ## Execução de scripts remotos (Aula 23.8)
 
-**Automação › Scripts** executa, nas máquinas do parque, um conjunto de arquivos que você sobe
+**Ferramentas avançadas › Pacotes de scripts** executa, nas máquinas do parque, um conjunto de arquivos que você sobe
 no painel — como as automações do ITOM.
 
 1. **Suba o bundle**: um ZIP com o que a execução precisa — o executável, o `.ini` e o script
@@ -2706,7 +2706,7 @@ no painel — como as automações do ITOM.
    job de terceiros (sem aspas, espaços dentro do token, caminhos ou barras invertidas). O
    prazo vai de 30 a 3600 s; passando dele, o script é interrompido e o job falha.
 4. **Marque as máquinas** e execute. Sai um job por máquina; o script roda no próximo
-   check-in de cada uma. Acompanhe em **Automação › Jobs**: o resultado traz o código de
+   check-in de cada uma. Acompanhe em **Gerenciar › Execuções**: o resultado traz o código de
    saída e a saída do script (as últimas ~4000 letras).
 
 O bundle só aparece para as máquinas do sistema dele: um ZIP só com `.ps1` não é oferecido a

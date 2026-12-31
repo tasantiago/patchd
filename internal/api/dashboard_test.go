@@ -41,7 +41,7 @@ func TestInicioDashboardECompatibilidade(t *testing.T) {
 	}
 	legacy := pagina(h, "GET", "/painel/?estado=faltando", sessaoTeste, nil).Body.String()
 	fleet := pagina(h, "GET", "/painel/parque?estado=faltando", sessaoTeste, nil).Body.String()
-	if legacy != fleet || !strings.Contains(fleet, "<h1>Parque</h1>") {
+	if legacy != fleet || !strings.Contains(fleet, "<h1>Situação do parque</h1>") {
 		t.Error("links antigos filtrados e a rota do parque devem abrir a mesma lista")
 	}
 	// "Frota" virou "Parque": o endereço antigo leva ao novo, com o filtro.

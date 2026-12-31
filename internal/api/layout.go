@@ -54,6 +54,20 @@ type navCounts struct {
 	Linux      int        // idem, os computadores com Linux (linuxfleet.go)
 }
 
+// Updates: o número ao lado de Atualizações, um só. Eram dois, lado a lado, e ninguém sabia qual era qual: o texto separa.
+func (n navCounts) Updates() int { return n.Sources + n.ThirdParty }
+
+func (n navCounts) UpdatesText() string {
+	var out []string
+	if n.Sources > 0 {
+		out = append(out, counted(n.Sources, "máquina com a fonte de busca falhando", "máquinas com a fonte de busca falhando"))
+	}
+	if n.ThirdParty > 0 {
+		out = append(out, counted(n.ThirdParty, "programa com versão nova para baixar ou aguardando aprovação", "programas com versão nova para baixar ou aguardando aprovação"))
+	}
+	return strings.Join(out, "; ")
+}
+
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
 type chromeCache struct {
 	mu      sync.Mutex
@@ -345,14 +359,24 @@ func logoFlash(q url.Values, v *pageBase) {
 	}
 }
 
-// Section: o grupo do menu da página, para a trilha da barra superior. As páginas do
-// primeiro grupo ("Início", "Parque"...) não têm grupo a mostrar: o nome delas basta.
+// Section: o grupo do menu da página, para a trilha da barra superior. As de "Visão geral" não têm grupo a mostrar: o nome delas basta.
 func (b pageBase) Section() string {
 	switch b.Nav {
 	case "patch":
 		return "Atualizações"
-	case "campanhas", "jobs", "aneis", "autoatendimento", "padronizacao", "scripts":
-		return "Automação"
+	case "frota", "inventario", "servidores", "excecoes", "aposentadas", "lentidao", "visita", "renovacao", "bios", "macs", "linux":
+		return "Computadores"
+	case "shield", "visionone", "seguranca", "desaparecidos", "pen-drives":
+		return "Proteção"
+	case "pessoas", "atendimento", "comunicacao", "autoatendimento", "erros":
+		return "Atendimento"
+	case "scripts":
+		return "Ferramentas avançadas"
+	case "campanhas", "jobs", "aneis", "padronizacao", "provisionamento", "apple":
+		if b.Sub == "perguntas" {
+			return "Ferramentas avançadas"
+		}
+		return "Gerenciar"
 	case "configuracao":
 		return "Administração"
 	}
@@ -369,7 +393,7 @@ var navHome = map[string]struct {
 	crumb
 	roots []string
 }{
-	"frota":           {crumb{"Parque", "/painel/parque"}, nil},
+	"frota":           {crumb{"Situação do parque", "/painel/parque"}, nil},
 	"inventario":      {crumb{"Inventário", "/painel/inventario"}, []string{"Equipamentos"}},
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
 	"visita":          {crumb{"Visita ao prédio", "/painel/visita"}, nil},
@@ -391,11 +415,11 @@ var navHome = map[string]struct {
 	"patch":           {crumb{"Atualizações", "/painel/patch?aba=geral"}, []string{"Patch", "Patch · Terceiros"}},
 	"campanhas":       {crumb{"Campanhas", "/painel/campanhas"}, []string{"Perguntas ao parque"}},
 	"jobs":            {crumb{"Execuções", "/painel/jobs"}, nil},
-	"aneis":           {crumb{"Prédios e implantação", "/painel/implantacao"}, []string{"Prédios e implantação"}},
+	"aneis":           {crumb{"Prédios e horários", "/painel/implantacao"}, []string{"Prédios e horários"}},
 	"autoatendimento": {crumb{"Pedidos de software", "/painel/autoatendimento"}, []string{"Autoatendimento"}},
 	"provisionamento": {crumb{"Provisionamento", "/painel/provisionamento"}, nil},
 	"padronizacao":    {crumb{"Padronização", "/painel/padronizacao"}, nil},
-	"scripts":         {crumb{"Scripts", "/painel/scripts"}, nil},
+	"scripts":         {crumb{"Pacotes de scripts", "/painel/scripts"}, nil},
 	"descoberta":      {crumb{"Descoberta", "/painel/descoberta"}, []string{"Descoberta de rede"}},
 	"configuracao":    {crumb{"Configuração", "/painel/configuracao"}, nil},
 	"erros":           {crumb{"Códigos de erro", "/painel/erros"}, []string{"O que quer dizer este erro?"}},
@@ -403,7 +427,7 @@ var navHome = map[string]struct {
 
 // Parent: o degrau de volta, nas telas de dentro. Vazio na página de entrada do menu.
 func (b pageBase) Parent() *crumb {
-	// As perguntas ao parque moram sob Automação, na aba delas: a volta é para a lista de perguntas.
+	// As perguntas ao parque moram nas Ferramentas avançadas: a volta é para a lista de perguntas.
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		if b.Title == "Perguntas ao parque" {
 			return nil

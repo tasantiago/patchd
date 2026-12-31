@@ -346,7 +346,7 @@ página é o `TestPainelComOParqueInteiro` (`cmd/server/panel_scale_test.go`).
 | Relatório do mês | 0,40 s | 0,40 s | 0,22 s |
 | Plano de renovação | 0,19 s | 0,19 s | 0,10 s |
 | Resumo de um computador | 39 ms | 39 ms | 10 ms |
-| Prédios e implantação | 41 ms | 41 ms | 8 ms |
+| Prédios e horários | 41 ms | 41 ms | 8 ms |
 
 - **Programas e duplicados não fazem ninguém esperar.** A página mostra a lista que já existe e diz de quando ela é. Com mais
   de 10 minutos, a lista nova é feita atrás, por uma pessoa só, e aparece na próxima abertura. Passadas 12 horas sem ninguém

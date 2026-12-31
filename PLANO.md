@@ -852,3 +852,4 @@ Pedido: *"verifique se é possível fazer mais alguma melhoria"* nos menus; *"as
 - [x] EXC1 O alerta "novo administrador: DOMÍNIO\", quando o computador não falou com o domínio
 - [x] EXC2 Tela remota sem perguntar nas TVs e nos painéis: por computador, só para a conta na tela, com prazo, motivo conferido e trilha (docs/excecoes.md)
 - [x] EXC3 As VMs fora do controle da BIOS sozinhas, o servidor físico por decisão de um administrador, e a lista Servidores e VMs
+- [x] EXC4 Os menus: grupos que dizem o que têm dentro, a trilha do topo com os mesmos nomes, um número só em Atualizações, e nenhum texto mandando para "Automação", que não existe mais

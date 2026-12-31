@@ -13,7 +13,7 @@ comandos**: uma linha por vez, que roda na máquina e devolve a saída em segund
 em tempo real. A aba mostra a transcrição (o comando, quem, quando, o código de saída e a
 saída), do mais antigo para o mais novo, como num terminal.
 
-Um admin já roda qualquer coisa como SYSTEM pelas máquinas em Automação › Scripts; o terminal
+Um admin já roda qualquer coisa como SYSTEM pelas máquinas em Ferramentas avançadas › Pacotes de scripts; o terminal
 não abre uma porta nova, só encurta o caminho. Por isso o peso está no registro e nas travas.
 
 ## 2. Decisões
@@ -24,7 +24,7 @@ não abre uma porta nova, só encurta o caminho. Por isso o peso está no regist
 | T2 | **Motivo obrigatório por sessão** | De 10 a 200 caracteres; a sessão vale 15 minutos sem comando (cada comando renova) e é de quem abriu, naquela máquina |
 | T3 | **Registro por 365 dias** | Comando, saída e sessão saem sozinhos depois disso; pelo painel nada se edita nem se apaga |
 | T4 | **PowerShell e cmd no Windows, bash no Linux e no macOS** | Seletor na linha de comando; o que a máquina não tem é recusado pelo agente |
-| T5 | **Uma máquina por vez** | Para várias, Automação › Scripts (com conferência) |
+| T5 | **Uma máquina por vez** | Para várias, Ferramentas avançadas › Pacotes de scripts (com conferência) |
 
 ## 3. O caminho de um comando
 

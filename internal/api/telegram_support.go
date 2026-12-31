@@ -14,7 +14,7 @@ import (
 )
 
 // A correção e o reinício pelo robô (o plantão do suporte). A correção é um pacote de
-// scripts liberado para o plantão no painel (Automação › Scripts), sempre com o Run e os
+// scripts liberado para o plantão no painel (Ferramentas avançadas › Pacotes de scripts), sempre com o Run e os
 // parâmetros salvos; o reinício é o do painel, com aviso na tela, só com reinício pendente
 // (o agente confere de novo na hora). Os dois passam pela confirmação e pelo código.
 
@@ -66,7 +66,7 @@ func (a *api) tgScriptMenuSend(ctx context.Context, c *telegram.Client, chat int
 		return
 	case len(list) == 0:
 		a.tgSend(ctx, c, chat, telegram.Fmt("🛠 Nenhum pacote de correção liberado para o plantão serve a <b>%s</b>.\n\n", machineTitle(e))+
-			tgHint("Quem cuida do patchd libera um pacote em Automação › Scripts (Plantão), com o Run e os parâmetros salvos."), nil)
+			tgHint("Quem cuida do patchd libera um pacote em Ferramentas avançadas › Pacotes de scripts (Plantão), com o Run e os parâmetros salvos."), nil)
 		return
 	}
 	st, now := a.tgStateNow(), a.now()
@@ -104,7 +104,7 @@ func (a *api) tgScriptExecute(ctx context.Context, l store.TelegramLink, id stri
 	}
 	p, err := savedScriptParams(b)
 	if err != nil {
-		return "Nada foi pedido: a configuração salva do pacote não forma um job (veja Automação › Scripts)."
+		return "Nada foi pedido: a configuração salva do pacote não forma um job (veja Ferramentas avançadas › Pacotes de scripts)."
 	}
 	e, found, err := a.tgMachine(ctx, id)
 	switch {

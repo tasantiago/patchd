@@ -77,7 +77,7 @@ var screens = []screen{
 	{Path: "/painel/seguranca/pen-drives", Name: "Pen drives", Where: "Proteção", Words: "usb discos externos ligados", Role: panel.RoleSupport},
 	{Path: "/painel/desaparecidos", Name: "Computadores desaparecidos", Where: "Proteção", Words: "roubado perdido furtado sumiu localizar notebook"},
 	{Path: "/painel/visionone", Name: "Antivírus e risco", Where: "Proteção", Words: "trend micro vision one apex vulnerabilidades cve", Need: "visionone"},
-	{Path: "/painel/descoberta", Name: "Descoberta de rede", Where: "Gerenciar", Words: "varredura vizinhos enderecos ip scan", Role: panel.RoleAdmin},
+	{Path: "/painel/descoberta", Name: "Descoberta de rede", Where: "Parque", Words: "varredura vizinhos enderecos ip scan", Role: panel.RoleAdmin},
 	{Path: "/painel/descoberta?aba=servidor", Name: "Faixas e varredura", Where: "Descoberta de rede", Words: "cidr ip scan procurar", Role: panel.RoleAdmin},
 	{Path: "/painel/descoberta?aba=instalacao", Name: "Instalação do agente pela rede", Where: "Descoberta de rede", Words: "winrm credencial automatica", Role: panel.RoleAdmin},
 

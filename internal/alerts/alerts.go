@@ -455,7 +455,7 @@ func (w *Watcher) requests(ctx context.Context) ([]message, error) {
 		}
 	}
 	b.WriteString(more(len(idx)))
-	b.WriteString("\n\nSem decisão em 7 dias, o pedido expira. Aprovar e recusar: Automação › Autoatendimento, ou no terminal (patchd-server selfservice requests).")
+	b.WriteString("\n\nSem decisão em 7 dias, o pedido expira. Aprovar e recusar: Atendimento › Pedidos de software, ou no terminal (patchd-server selfservice requests).")
 	b.WriteString(w.link("/painel/autoatendimento"))
 	return []message{{kind: KindRequests, subject: fmt.Sprintf("%d pedido(s) aguardando a TI", len(idx)), body: b.String(), keys: mk}}, nil
 }
@@ -499,7 +499,7 @@ func (w *Watcher) suggestions(ctx context.Context) ([]message, error) {
 		}
 	}
 	b.WriteString(more(len(idx)))
-	b.WriteString("\n\nResponder (vamos avaliar, incluído ou recusado): Automação › Autoatendimento, cartão Sugestões de programa. O usuário vê a resposta na Central.")
+	b.WriteString("\n\nResponder (vamos avaliar, incluído ou recusado): Atendimento › Pedidos de software, cartão Sugestões de programa. O usuário vê a resposta na Central.")
 	b.WriteString(w.link(card.Path))
 	return []message{{kind: KindSuggestions, card: card, subject: fmt.Sprintf("%d sugestão(ões) de programa", len(idx)), body: b.String(), keys: mk}}, nil
 }

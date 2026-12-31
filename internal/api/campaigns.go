@@ -158,7 +158,7 @@ func (a *api) campaignsPage(w http.ResponseWriter, r *http.Request) {
 	case q.Has("arquivadas-agora"):
 		v.Flash = fmt.Sprintf("%s campanha(s) encerrada(s) arquivada(s).", numOnly(q.Get("arquivadas-agora")))
 	case q.Has("excluida"):
-		v.Flash = fmt.Sprintf("Campanha %s excluída. Os jobs dela continuam em Automação › Jobs.", numOnly(q.Get("excluida")))
+		v.Flash = fmt.Sprintf("Campanha %s excluída. Os jobs dela continuam em Gerenciar › Execuções.", numOnly(q.Get("excluida")))
 	}
 	if v.CanNew {
 		f := campaignForm{Type: jobs.TypeRescan, When: "prazo", ObserveH: 24, TTLH: 24, Delay: 15, Delays: rebootDelays, Resends: resendChoices,

@@ -50,7 +50,7 @@ func TestAvisoDeVersaoNova(t *testing.T) {
 
 	b := pagina(h, "GET", "/painel/patch?aba=terceiros", sessaoAdmin, nil).Body.String()
 	for _, tr := range []string{
-		`<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">2</span>`,
+		`<span class="cont" title="2 programas com versão nova para baixar ou aguardando aprovação">2</span>`,
 		`Versões novas para baixar</span><span class="kpi-val v-laranja">1</span>`,
 		"<b>1</b> programa(s) com versão nova para baixar</a>", "<b>1</b> com instalador guardado aguardando aprovação</a>",
 		`href="/painel/patch/programa?app=7zip#instaladores" title="a versão de referência é mais nova que a guardada">baixar 26.06</a>`,

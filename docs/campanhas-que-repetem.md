@@ -7,7 +7,7 @@
 
 ## Executar de novo
 
-**Automação › Campanhas**, abra a campanha que terminou (ou foi cancelada) e clique em **Executar de novo**. Abre a conferência de
+**Gerenciar › Campanhas**, abra a campanha que terminou (ou foi cancelada) e clique em **Executar de novo**. Abre a conferência de
 sempre, já preenchida com o nome, o tipo, os prédios, o piloto, o horário e as outras escolhas. **Criar campanha** executa;
 **Corrigir** volta ao formulário, para mudar algo antes. Nada sai sem a conferência.
 

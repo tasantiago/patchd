@@ -264,7 +264,7 @@ ela não o tem, o Snap ou o Flatpak. O patchd não leva arquivo nenhum nem acres
 | Aba **Software** do computador | atendimento e administrador | um programa da lista |
 | A mesma aba, **Outro, pelo nome do pacote** | administrador | qualquer pacote do apt, do dnf, do zypper, do Snap ou do Flatpak |
 | **Campanhas**, *instalar um programa no Linux* | administrador | um programa da lista, por prédio; quem já tem, ou não é Linux, fica de fora |
-| **Central**, no menu do computador | a pessoa | o que **Automação › Autoatendimento** oferece, com ou sem aprovação |
+| **Central**, no menu do computador | a pessoa | o que **Atendimento › Pedidos de software** oferece, com ou sem aprovação |
 | **Robô** do Telegram | administrador | o que o autoatendimento oferece |
 
 - **Nada sai para o programa entrar.** Se a instalação exigir tirar outro, ela não acontece, e o resultado diz qual.

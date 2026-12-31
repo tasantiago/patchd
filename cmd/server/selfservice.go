@@ -32,7 +32,7 @@ comandos:
            Atendido, cria o job thirdparty de verdade (autor "autoatendimento: usuario");
            o pedido e a recusa entram na auditoria com a origem "autoatendimento (linha de comando)"
 
-A fila da TI (Aula 18.7), o mesmo que Automação › Autoatendimento faz no painel:
+A fila da TI (Aula 18.7), o mesmo que Atendimento › Pedidos de software faz no painel:
   requests  os pedidos aguardando a TI (-all: também os decididos, os 50 mais novos)
   approve   aprova: -id N (refaz a loja com a conta e os grupos guardados; passando, cria o job)
   refuse    recusa: -id N [-note "motivo que o usuário vê"]
@@ -222,7 +222,7 @@ func selfServiceCommand(ctx context.Context, st selfServiceCLIStore, svc *selfse
 		fmt.Fprintf(stderr, "motivo: %s\n", o.Why)
 	}
 	if o.Response.Status == protocol.SelfServiceApproval {
-		fmt.Fprintf(stderr, "pedido %d guardado: aguarda a aprovação em Automação › Autoatendimento\n", o.RequestID)
+		fmt.Fprintf(stderr, "pedido %d guardado: aguarda a aprovação em Atendimento › Pedidos de software\n", o.RequestID)
 		return exitOK
 	}
 	if o.Job == nil {

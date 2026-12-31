@@ -21,7 +21,7 @@ import (
 )
 
 // Autoatendimento no painel (Aula 17.7): o que os usuários pediram, como terminou e o que
-// foi recusado, em Automação › Autoatendimento. É a visão da TI sobre a loja: quais
+// foi recusado, em Atendimento › Pedidos de software. É a visão da TI sobre a loja: quais
 // programas saem mais, onde a instalação falha e quem esbarra na oferta.
 
 const (
@@ -379,7 +379,7 @@ func (a *api) approveSelfServiceAction(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	if why != "" {
-		b := a.baseFor(r.Context(), s, "Autoatendimento", "autoatendimento")
+		b := a.baseFor(r.Context(), s, "Pedidos de software", "autoatendimento")
 		b.Error = fmt.Sprintf("Pedido nº %d não aprovado: %s", id, why)
 		a.renderSSReport(w, r, http.StatusUnprocessableEntity, b)
 		return
@@ -409,7 +409,7 @@ func (a *api) refuseSelfServiceAction(w http.ResponseWriter, r *http.Request, s 
 		return
 	}
 	if why != "" {
-		b := a.baseFor(r.Context(), s, "Autoatendimento", "autoatendimento")
+		b := a.baseFor(r.Context(), s, "Pedidos de software", "autoatendimento")
 		b.Error = fmt.Sprintf("Pedido nº %d: %s", id, why)
 		a.renderSSReport(w, r, http.StatusUnprocessableEntity, b)
 		return
@@ -462,8 +462,7 @@ func ssMatches(q string, fields ...string) bool {
 var _ = template.Must(pages.New("ss-usuario").Parse(`{{if .UserName}}{{.UserName}}<br><span class="muted">({{.User}})</span>{{else}}{{.User}}{{end}}`))
 
 var _ = template.Must(pages.New("autoatendimento-painel").Parse(`{{template "topo" .}}
-<h1>Automação <span class="muted">› Autoatendimento</span></h1>
-{{template "automacao-abas" "autoatendimento"}}
+<h1>Pedidos de software</h1>
 <p class="muted">O que os usuários pediram pela Central de software. A oferta (quem pode pedir o quê) fica em Configuração › Autoatendimento.
 Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="?dias={{.}}{{if $.Filter}}&amp;estado={{$.Filter}}{{end}}">{{.}} dias</a>{{end}} {{end}}</p>
 {{if .JobsCapped}}<p class="muted">Os números contam os {{.JobsCapped}} pedidos mais recentes do período; há mais. Para ver todos, escolha um período menor.</p>{{end}}

@@ -228,7 +228,7 @@ type questionTarget struct {
 	Machines     int
 }
 
-// questionBuildings: as máquinas de cada prédio (o mesmo resolvedor de Prédios e implantação)
+// questionBuildings: as máquinas de cada prédio (o mesmo resolvedor de Prédios e horários)
 // e as opções do formulário, na ordem do nome.
 func (a *api) questionBuildings(ctx context.Context) (map[int64][]string, []questionTarget, error) {
 	list, _, err := a.fleetLocations(ctx)

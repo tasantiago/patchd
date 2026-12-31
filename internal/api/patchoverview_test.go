@@ -66,7 +66,7 @@ func TestVisaoGeralDePatch(t *testing.T) {
 		}
 	}
 	// A aba SO continua em /painel/patch.
-	if b := pagina(h, "GET", "/painel/patch", sessaoTeste, nil).Body.String(); !strings.Contains(b, "Patch <span class=\"muted\">› Sistema operacional</span>") {
+	if b := pagina(h, "GET", "/painel/patch", sessaoTeste, nil).Body.String(); !strings.Contains(b, "Atualizações <span class=\"muted\">› Sistema operacional</span>") {
 		t.Error("aba do sistema")
 	}
 }
