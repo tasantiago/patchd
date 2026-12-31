@@ -319,6 +319,9 @@ func filterPatch(items []patchItem, q patchQuery) []patchItem {
 
 func (a *api) patchPage(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("aba") {
+	case "fontes":
+		a.patchSourcesPage(w, r)
+		return
 	case "terceiros":
 		a.thirdPartyTab(w, r)
 		return

@@ -113,12 +113,23 @@ func TestLinksEBotoesDoPerfil(t *testing.T) {
 	} {
 		t.Run(perfil, func(t *testing.T) {
 			fila, veio, forma, forms := []string{"/painel/"}, map[string]string{"/painel/": ""}, map[string]int{}, map[string]bool{}
-			for n := 0; len(fila) > 0; n++ {
-				if n > 1500 {
-					t.Fatal("páginas demais: os links não convergem")
-				}
+			// O inventário Windows repete as combinações de ordenação, filtros,
+			// etiquetas e CSV. Verifique a convergência de cada visão separadamente.
+			visitadas := map[string]int{}
+			for len(fila) > 0 {
 				x := fila[0]
 				fila = fila[1:]
+				visao := "geral"
+				if u, err := url.Parse(x); err == nil && u.Query().Get("so") == "windows" {
+					switch u.Path {
+					case "/painel/inventario", "/painel/inventario.csv", "/painel/etiquetas":
+						visao = "windows"
+					}
+				}
+				visitadas[visao]++
+				if visitadas[visao] > 1500 {
+					t.Fatalf("páginas demais: os links da visão %s não convergem", visao)
+				}
 				r := pagina(h, "GET", x, c.sessao, nil)
 				if r.Code == http.StatusNotFound && strings.Contains(x, "-000") {
 					continue // as máquinas de mentira de ambientePaginas, que só existem na avaliação

@@ -17,6 +17,7 @@ import (
 type InventoryRow struct {
 	ID           string
 	Hostname     string
+	OSFamily     string
 	OSName       string
 	OSVersion    string
 	AgentVersion string
@@ -39,7 +40,7 @@ type InventoryRow struct {
 func (p *Postgres) InventoryList(ctx context.Context) ([]InventoryRow, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT m.id, m.last_seen_at, coalesce(m.agent_version, ''), m.last_checkin_tls,
-		       coalesce(i.hostname, ''), coalesce(i.os_name, ''), coalesce(i.os_version, ''), i.collected_at,
+		       coalesce(i.hostname, ''), coalesce(i.os_family, ''), coalesce(i.os_name, ''), coalesce(i.os_version, ''), i.collected_at,
 		       coalesce(i.hw_manufacturer, ''), coalesce(i.hw_model, ''), coalesce(i.hw_serial, ''), coalesce(i.hw_chassis, ''),
 		       m.state, coalesce(host(m.last_checkin_addr), ''),
 		       coalesce(i.fw_mode, ''), coalesce(i.fw_tpm, ''), coalesce(i.fw_interface, ''), i.fw_secure_boot, i.fw_admin_password
@@ -57,7 +58,7 @@ func (p *Postgres) InventoryList(ctx context.Context) ([]InventoryRow, error) {
 		var collected *time.Time
 		var state []byte
 		if err := rows.Scan(&r.ID, &r.LastSeenAt, &r.AgentVersion, &r.CheckinTLS,
-			&r.Hostname, &r.OSName, &r.OSVersion, &collected,
+			&r.Hostname, &r.OSFamily, &r.OSName, &r.OSVersion, &collected,
 			&r.Manufacturer, &r.Model, &r.Serial, &r.ChassisType, &state, &r.CheckinAddr,
 			&r.FWMode, &r.FWTPM, &r.FWInterface, &r.FWSecureBoot, &r.FWAdmin); err != nil {
 			return nil, err
@@ -91,7 +92,8 @@ func (m *Memory) InventoryList(ctx context.Context) ([]InventoryRow, error) {
 		}
 		if inv := mm.inventory; inv != nil {
 			t := inv.CollectedAt.UTC()
-			r.Hostname, r.OSName, r.OSVersion, r.CollectedAt = inv.OS.Hostname, inv.OS.Name, inv.OS.Version, &t
+			r.Hostname, r.OSFamily, r.OSName = inv.OS.Hostname, inv.OS.Family, inv.OS.Name
+			r.OSVersion, r.CollectedAt = inv.OS.Version, &t
 			if hw := inv.Hardware; hw != nil {
 				r.Manufacturer, r.Model, r.Serial, r.ChassisType = hw.Manufacturer, hw.Model, hw.SerialNumber, hw.ChassisType
 				if f := hw.Firmware; f != nil {

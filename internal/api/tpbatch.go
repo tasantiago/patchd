@@ -31,7 +31,8 @@ const (
 )
 
 var tpInstFilters = []struct{ V, L string }{
-	{"", "Qualquer instalador"}, {tpInstWaiting, "Aguardando aprovação"}, {tpInstApproved, "Mais nova aprovada"},
+	{"", "Qualquer instalador"}, {tpInstPending, "Pendentes de download ou aprovação"},
+	{tpInstWaiting, "Aguardando aprovação"}, {tpInstApproved, "Mais nova aprovada"},
 	{tpInstDownload, "Versão nova para baixar"}, {tpInstNone, "Sem instalador guardado"}, {tpInstManual, "Sem regra de instalação"},
 }
 
@@ -93,6 +94,7 @@ func (q tpQuery) hidden() []optView {
 
 // tpInstaller: a situação do instalador de um programa.
 type tpInstaller struct {
+	Name     string // nome no catálogo, inclusive antes da primeira instalação
 	State    string // tpInst*
 	Newest   string // a versão guardada mais nova
 	Approved string // a versão aprovada mais nova, se houver
@@ -101,11 +103,19 @@ type tpInstaller struct {
 	// instalador próprio (a referência dele é o próprio envio).
 	Download  bool
 	Reference string
+	Origin    string
 }
 
-// tpInstDownload: o filtro "versão nova para baixar" (não é um estado: o programa pode
-// também ter a guardada aguardando aprovação).
-const tpInstDownload = "baixar"
+// Uma versão nova para baixar e uma guardada aguardando aprovação podem coexistir.
+// O contador do menu e o filtro combinado contam esse programa uma só vez.
+const (
+	tpInstDownload = "baixar"
+	tpInstPending  = "pendentes"
+)
+
+func (in tpInstaller) pending() bool {
+	return in.Download || in.State == tpInstWaiting
+}
 
 // compareTPVersion: >0 se x for mais nova que y (a ordem dos instaladores guardados).
 func compareTPVersion(x, y string) int { return thirdparty.CompareVersions(x, y) }
@@ -126,7 +136,7 @@ func (a *api) tpInstallers(ctx context.Context) (map[string]tpInstaller, error) 
 	uploaded := map[string]bool{}
 	for _, r := range a.tpManifest.For("windows") {
 		if r.Install != nil {
-			out[r.ID] = tpInstaller{State: tpInstNone}
+			out[r.ID] = tpInstaller{Name: cmp.Or(r.Name, r.ID), State: tpInstNone}
 			uploaded[r.ID] = r.Uploaded()
 		}
 	}
@@ -145,10 +155,10 @@ func (a *api) tpInstallers(ctx context.Context) (map[string]tpInstaller, error) 
 	if err != nil {
 		return nil, err
 	}
-	ref := map[string]string{}
 	for _, r := range refs {
-		if r.OS == "windows" {
-			ref[r.App] = r.Version
+		if in, ok := out[r.App]; ok && r.OS == "windows" {
+			in.Reference, in.Origin = r.Version, r.Source
+			out[r.App] = in
 		}
 	}
 	ok := map[string]bool{}
@@ -177,7 +187,6 @@ func (a *api) tpInstallers(ctx context.Context) (map[string]tpInstaller, error) 
 		default:
 			in.State = tpInstWaiting
 		}
-		in.Reference = ref[id]
 		in.Download = in.Newest != "" && !uploaded[id] && newerTPVersion(in.Reference, in.Newest)
 		out[id] = in
 	}
@@ -196,18 +205,33 @@ func newerTPVersion(ref, have string) bool {
 	return err == nil && c > 0
 }
 
-// tpAttention: os avisos da Visão geral: versão nova para baixar e guardada aguardando
-// aprovação, com o filtro da lista de terceiros.
-func tpAttention(inst map[string]tpInstaller) []ovAttention {
-	down, wait := 0, 0
+// Mesma contagem para o menu, a visão geral e os cartões de terceiros.
+type tpPendingCounts struct {
+	Pending, Download, Waiting int
+}
+
+func countPendingInstallers(inst map[string]tpInstaller) (counts tpPendingCounts) {
 	for _, in := range inst {
+		if in.pending() {
+			counts.Pending++
+		}
 		if in.Download {
-			down++
+			counts.Download++
 		}
 		if in.State == tpInstWaiting {
-			wait++
+			counts.Waiting++
 		}
 	}
+	return counts
+}
+
+func pendingInstallersHref() string {
+	return tpQuery{All: true, Inst: tpInstPending, Per: tpPerPage}.href()
+}
+
+// Avisos da visão geral com o filtro de cada tipo de pendência.
+func (c tpPendingCounts) attention() []ovAttention {
+	down, wait := c.Download, c.Waiting
 	var out []ovAttention
 	if down > 0 {
 		out = append(out, ovAttention{Level: "atencao", Href: tpQuery{All: true, Inst: tpInstDownload, Per: tpPerPage}.href(),
@@ -222,7 +246,10 @@ func tpAttention(inst map[string]tpInstaller) []ovAttention {
 
 // tpMatches: o programa passa no filtro do instalador.
 func tpMatches(in tpInstaller, filter string) bool {
-	if filter == tpInstDownload {
+	switch filter {
+	case tpInstPending:
+		return in.pending()
+	case tpInstDownload:
 		return in.Download
 	}
 	return in.State == filter

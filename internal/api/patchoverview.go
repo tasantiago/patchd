@@ -364,9 +364,12 @@ func (a *api) patchOverview(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar fontes de busca falhando", err)
 		return
 	}
+	v.Badges.Sources = countSourceMachines(failures)
 	v.Attention = append(v.Attention, a.overviewSourceAttention(failures, now)...)
 	if inst, err := a.tpInstallers(ctx); err == nil {
-		v.Attention = append(v.Attention, tpAttention(inst)...)
+		pending := countPendingInstallers(inst)
+		v.Badges.ThirdParty = pending.Pending
+		v.Attention = append(v.Attention, pending.attention()...)
 	} else {
 		a.logger.Warn("visão geral: instaladores de terceiros", "error", err)
 	}

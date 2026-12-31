@@ -90,7 +90,11 @@ func (a *api) fillInstallers(r *http.Request, v *tpProgramView) error {
 		v.DeliverText = v.Deliver.Text
 	}
 	if all, err := a.tpInstallers(r.Context()); err == nil {
-		if in := tpInstallerOf(all, v.P.AppID); in.Download {
+		in := tpInstallerOf(all, v.P.AppID)
+		if len(v.P.Installs) == 0 {
+			v.P.Reference, v.P.Origin = in.Reference, in.Origin
+		}
+		if in.Download {
 			v.NewVersion = &in
 		}
 	} else {

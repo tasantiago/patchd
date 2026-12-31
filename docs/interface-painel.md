@@ -30,15 +30,30 @@ quando disponível.
 
 | Entrada | O que encontrar |
 | --- | --- |
-| Computadores | Situação do parque, inventário, lentidão e quedas, renovação e aposentadas. Visita ao prédio, Macs e Linux aparecem conforme o perfil e o parque. |
+| Computadores | Todos os sistemas reúne Situação do parque e Inventário e programas. Por sistema oferece Windows, Macs e Linux. Manutenção reúne lentidão, visita ao prédio, renovação, BIOS e aposentadas. Macs e Linux aparecem quando detectados no parque. |
 | Ao vivo | O parque agora: mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos), gráficos da última hora e das últimas 24 h, a grade **Por prédio** (online e em dia de cada prédio do patrimônio, os piores primeiro), os alertas abertos agora, os jobs que acabaram de terminar e, para o admin, a saúde do servidor; **Personalizar** esconde os blocos que a conta não quer ver. A página se recarrega sozinha a cada 15, 30 ou 60 segundos, ou fica pausada; o **modo TV** (`/painel/ao-vivo?tv=1`) tira o menu, para uma tela da equipe. |
-| Atualizações | Visão geral, sistema operacional e programas de terceiros nas abas da própria página. |
+| Atualizações | Visão geral, sistema operacional, programas de terceiros e falhas na busca. Os contadores no menu abrem as respectivas listas. |
 | Campanhas | Distribuição de tarefas, piloto, destinos e horários. |
 | Execuções | A lista de tarefas enviadas aos agentes, antes chamada Jobs; o endereço continua `/painel/jobs`. |
 | Pedidos de software | Solicitações e sugestões de programa feitas pela Central e as respostas da TI, antes sob o nome Autoatendimento. |
 | Ferramentas avançadas | Pacotes de scripts e perguntas ao parque, somente para administradores. O grupo abre ao acessar uma dessas ferramentas. |
 | Configuração | Preferências, agentes, prédios e acesso; integrações, histórico, saúde e BIOS ficam em Mais configurações. |
 | Ajuda e primeiros passos | Instruções por tarefa, com busca por termos comuns e técnicos. |
+
+Em **Computadores › Windows**, os indicadores, a busca, o CSV e as etiquetas
+consideram apenas equipamentos identificados como Windows. A página também dá
+acesso aos programas e às atualizações do Windows. Use **Todos os sistemas**
+para voltar ao inventário completo, inclusive aos equipamentos sem sistema identificado.
+
+Quando há pendências, **Atualizações** mostra dois atalhos independentes.
+
+- **Falhas na busca** conta uma vez cada computador com erro em uma fonte
+  principal. Procure por computador, fonte ou erro. As falhas do catálogo offline
+  e da fonte de reserva aparecem separadamente em **Fontes auxiliares**.
+- **Instaladores** conta os programas de terceiros com uma versão para baixar ou
+  um instalador aguardando aprovação. Um programa que exige as duas ações conta
+  uma vez. Abra o programa para revisar a versão. Instaladores sem instalações
+  no parque ficam visíveis para revisão individual e fora da aprovação em lote.
 
 Auditoria e instalação em rede deixam de ocupar entradas próprias na barra
 lateral e continuam acessíveis em Configuração. O histórico da Central fica em

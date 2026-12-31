@@ -16,13 +16,16 @@ import (
 // dentro dela, e a conformidade do Windows (que vem do MSRC pelo build) seguia normal. Agora
 // a máquina mostra o aviso em todas as abas, e a visão geral lista quem está assim.
 
-// maxOverviewSources: as máquinas que a visão geral lista; as outras viram uma contagem.
+// maxOverviewSources limita os avisos na visão geral. A aba de falhas mostra todos.
 const maxOverviewSources = 5
+const patchSourcesHref = "/painel/patch?aba=fontes"
+const auxSourcesHref = patchSourcesHref + "&auxiliares=1"
 
 type sourceAlert struct {
-	MachineID, Name string
-	Level, Text     string
-	since           time.Time // a última resposta (zero: nenhuma guardada), para ordenar
+	MachineID, Name               string
+	Source, Level, Text           string
+	Label, Error, Scanned, LastOK string
+	since                         time.Time // a última resposta (zero: nenhuma guardada), para ordenar
 }
 
 // sourceLabel: a fonte para pessoas.
@@ -44,12 +47,24 @@ func sourceLabel(src string) string {
 // falhando, são atenção e não contam como "busca falhando".
 func auxSource(src string) bool { return src == "wua-offline" || src == "wua-microsoft" }
 
+// A mesma máquina pode ter várias fontes com falha. O menu e o painel contam
+// computadores distintos com ao menos uma falha em fonte principal.
+func countSourceMachines(list []store.SourceFailure) int {
+	seen := make(map[string]bool)
+	for _, f := range list {
+		if !auxSource(f.Source) {
+			seen[f.MachineID] = true
+		}
+	}
+	return len(seen)
+}
+
 // sourceAlerts monta os avisos. A fonte da política, o apt, o dnf e o softwareupdate são
 // erro (sem eles, a máquina não recebe nada); o catálogo offline é atenção (ele só confere).
 func (a *api) sourceAlerts(list []store.SourceFailure, now time.Time) []sourceAlert {
 	out := make([]sourceAlert, 0, len(list))
 	for _, f := range list {
-		al := sourceAlert{MachineID: f.MachineID, Name: dash(f.Hostname), Level: "erro"}
+		al := sourceAlert{MachineID: f.MachineID, Name: cmp.Or(f.Hostname, f.MachineID), Source: f.Source, Level: "erro"}
 		if auxSource(f.Source) {
 			al.Level = "atencao"
 		}
@@ -62,8 +77,11 @@ func (a *api) sourceAlerts(list []store.SourceFailure, now time.Time) []sourceAl
 		if msg == "" {
 			msg = "sem detalhe"
 		}
-		al.Text = fmt.Sprintf("A busca no %s falha: %s. Erro na busca de %s: %s", sourceLabel(f.Source), when, a.stamp(f.ScannedAt),
-			wuerr.Annotate(msg))
+		al.Label, al.Error, al.Scanned = sourceLabel(f.Source), wuerr.Annotate(msg), a.stamp(f.ScannedAt)
+		if f.LastOK != nil {
+			al.LastOK = when
+		}
+		al.Text = fmt.Sprintf("A busca no %s falha: %s. Erro na busca de %s: %s", al.Label, when, al.Scanned, al.Error)
 		out = append(out, al)
 	}
 	// O mais grave primeiro: erro antes de atenção; depois quem está sem resposta há mais tempo.
@@ -96,13 +114,17 @@ func (a *api) machineSourceAlerts(r *http.Request, id string) ([]sourceAlert, er
 func (a *api) overviewSourceAttention(list []store.SourceFailure, now time.Time) []ovAttention {
 	alerts := a.sourceAlerts(list, now)
 	var out []ovAttention
-	for i, al := range alerts {
-		if i == maxOverviewSources {
-			out = append(out, ovAttention{Level: "atencao", Href: "/painel/",
-				Text: fmt.Sprintf("… e mais %d fonte(s) de busca falhando em outras máquinas", len(alerts)-maxOverviewSources)})
-			break
+	for _, al := range alerts[:min(len(alerts), maxOverviewSources)] {
+		out = append(out, ovAttention{Level: al.Level, Href: machinePath(al.MachineID), Text: al.Name + ": " + al.Text})
+	}
+	if len(alerts) > maxOverviewSources {
+		// As principais vêm antes das auxiliares. Ofereça um link por grupo truncado.
+		if !auxSource(alerts[maxOverviewSources].Source) {
+			out = append(out, ovAttention{Level: "atencao", Href: patchSourcesHref, Text: "Ver todas as falhas nas fontes principais"})
 		}
-		out = append(out, ovAttention{Level: al.Level, Href: "/painel/maquinas/" + al.MachineID, Text: al.Name + ": " + al.Text})
+		if auxSource(alerts[len(alerts)-1].Source) {
+			out = append(out, ovAttention{Level: "atencao", Href: auxSourcesHref, Text: "Ver todas as falhas nas fontes auxiliares"})
+		}
 	}
 	return out
 }

@@ -72,6 +72,7 @@ func (a *api) labelsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		list, v.Back = all[i:i+1], machinePath(id)
 	} else {
+		v.Sub = q.OS
 		list = filterEquip(all, q)
 		back := q
 		back.Page = 1

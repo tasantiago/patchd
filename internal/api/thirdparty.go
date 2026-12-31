@@ -15,12 +15,8 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// Patch › Terceiros (Aula 13.3): os programas de terceiros (Chrome, Firefox, 7-Zip...) que o
-// manifesto da Aula 6.5 reconhece, juntados por programa na frota. Até aqui, essa avaliação
-// só existia na linha de comando (patchd-server compliance -machine).
-//
-// Sem aprovação nem botão de atualizar: o patchd não instala programas de terceiros. A lista
-// diz o que distribuir e onde; a distribuição continua pelo ITOM.
+// Patch › Terceiros reúne as instalações detectadas na frota e as pendências
+// dos instaladores guardados, mesmo antes da primeira instalação.
 
 // Situações da avaliação (internal/thirdparty), como chegam no protocolo.
 const (
@@ -146,29 +142,37 @@ type tpRow struct {
 
 type tpView struct {
 	pageBase
-	Unavailable                             string
-	Programs, Outdated, EOL, Hosts, Waiting int
-	Download                                int    // programas com versão nova para baixar
-	DownloadHref                            string // o filtro deles
-	All                                     bool   // ?todos=1: também os programas sem problema
-	Rows                                    []tpRow
-	Shown, Prev, Next                       string
+	Unavailable string
+	tpPendingCounts
+	Programs, Outdated, EOL, Hosts int
+	DownloadHref                   string
+	PendingHref                    string
+	All                            bool // também programas em dia e pendências sem instalações
+	Rows                           []tpRow
+	Shown, Prev, Next              string
 	// Filtro e lote.
-	Q, Inst                string
-	Insts, Pers            []optView
-	HasFilter, CanBatch    bool
-	Found, FilterWaiting   int
-	MaxBatch               int
-	Hidden                 []optView
-	AllHref, ProblemsHref  string
-	NoRef                  int // com problema, mas sem versão de referência: só em "todos"
-	WaitingHref, ClearHref string
+	Q, Inst                          string
+	Insts, Pers                      []optView
+	HasFilter, CanBatch, ByInstaller bool
+	Found, FilterWaiting             int
+	MaxBatch                         int
+	Hidden                           []optView
+	AllHref, ProblemsHref            string
+	NoRef                            int // com problema, mas sem versão de referência: só em "todos"
+	WaitingHref, ClearHref           string
 }
 
 func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 	q := parseTPQuery(r.URL.Query())
-	v := tpView{pageBase: a.base(r, "Patch · Terceiros", "patch"), All: q.All, Q: q.Q, Inst: q.Inst, MaxBatch: maxApproveBatch}
+	// Esses filtros tratam do instalador, independentemente da situação da frota.
+	v := tpView{pageBase: a.base(r, "Patch · Terceiros", "patch"), Q: q.Q, Inst: q.Inst, MaxBatch: maxApproveBatch}
 	v.Sub = "terceiros"
+	v.ByInstaller = q.Inst == tpInstPending || q.Inst == tpInstWaiting || q.Inst == tpInstDownload
+	if v.ByInstaller {
+		q.All = true
+		v.Sub = tpInstPending
+	}
+	v.All = q.All
 	v.Flash, v.Error = tpBatchFlash(r.URL.Query())
 	v.Flash = a.andGoes(v.Flash, r.URL.Query())
 	for _, o := range tpInstFilters {
@@ -185,7 +189,13 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 		return c.href()
 	}
 	v.AllHref = link(func(c *tpQuery) { c.All = true })
-	v.ProblemsHref = link(func(c *tpQuery) { c.All = false })
+	v.ProblemsHref = link(func(c *tpQuery) {
+		c.All = false
+		if v.ByInstaller {
+			c.Inst = ""
+		}
+	})
+	v.PendingHref = link(func(c *tpQuery) { c.All, c.Inst, c.Q = true, tpInstPending, "" })
 	v.WaitingHref = link(func(c *tpQuery) { c.All, c.Inst, c.Q = true, tpInstWaiting, "" })
 	v.DownloadHref = link(func(c *tpQuery) { c.All, c.Inst, c.Q = true, tpInstDownload, "" })
 	v.ClearHref = tpQuery{All: q.All, Per: q.Per}.href()
@@ -211,7 +221,9 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 	}
 	hosts := map[string]bool{}
 	progs := aggregateThirdParty(list)
+	identified := make(map[string]bool, len(progs))
 	for _, p := range progs {
+		identified[p.AppID] = true
 		if p.Problems > 0 {
 			v.Programs++
 			for _, in := range p.Installs {
@@ -222,11 +234,16 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Outdated += p.Outdated
 		v.EOL += p.EOL
-		if tpInstallerOf(inst, p.AppID).State == tpInstWaiting {
-			v.Waiting++
-		}
-		if tpInstallerOf(inst, p.AppID).Download {
-			v.Download++
+	}
+	v.tpPendingCounts = countPendingInstallers(inst)
+	v.Badges.ThirdParty = v.Pending
+	if q.All {
+		// Só para consulta e aprovação individual. O lote continua restrito à
+		// frota, tanto na tela quanto na conferência em tpBatchAction.
+		for id, in := range inst {
+			if in.pending() && !identified[id] {
+				progs = append(progs, tpProgram{AppID: id, Program: in.Name, Reference: in.Reference, Origin: in.Origin})
+			}
 		}
 	}
 	v.Hosts = len(hosts)
@@ -234,7 +251,7 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 	v.NoRef = noRef
 	v.Found = len(shown)
 	for _, p := range shown {
-		if tpInstallerOf(inst, p.AppID).State == tpInstWaiting {
+		if len(p.Installs) > 0 && tpInstallerOf(inst, p.AppID).State == tpInstWaiting {
 			v.FilterWaiting++
 		}
 	}
@@ -266,7 +283,7 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 			text += fmt.Sprintf(" e mais %d", len(vers)-tpMaxShownV)
 		}
 		row := tpRow{Program: p.Program, Href: tpProgramPath(p.AppID), Reference: dash(p.Reference), Origin: p.Origin,
-			Versions: text, Installs: len(p.Installs), Problems: p.Problems, EOL: p.EOL, Outdated: p.Outdated}
+			Versions: dash(text), Installs: len(p.Installs), Problems: p.Problems, EOL: p.EOL, Outdated: p.Outdated}
 		in := tpInstallerOf(inst, p.AppID)
 		if in.Download {
 			row.Download = in.Reference
@@ -277,7 +294,7 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 			if in.Approved != "" {
 				row.InstallerNote = "aprovada: " + in.Approved
 			}
-			if v.Admin {
+			if v.Admin && len(p.Installs) > 0 {
 				row.Sel = tpSel(p.AppID, in.Newest)
 			}
 		case tpInstApproved:

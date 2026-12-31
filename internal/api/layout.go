@@ -137,13 +137,7 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 		errs = append(errs, err)
 	}
 	if l, err := a.store.SourceFailures(ctx, ""); err == nil {
-		seen := map[string]bool{}
-		for _, f := range l {
-			if !auxSource(f.Source) {
-				seen[f.MachineID] = true
-			}
-		}
-		n.Sources = len(seen)
+		n.Sources = countSourceMachines(l)
 	} else {
 		errs = append(errs, err)
 	}
@@ -168,12 +162,7 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 		errs = append(errs, err)
 	}
 	if inst, err := a.tpInstallers(ctx); err == nil {
-		n.ThirdParty = 0
-		for _, in := range inst {
-			if in.Download || in.State == tpInstWaiting {
-				n.ThirdParty++
-			}
-		}
+		n.ThirdParty = countPendingInstallers(inst).Pending
 	} else {
 		errs = append(errs, err)
 	}
@@ -419,13 +408,19 @@ func (b pageBase) Parent() *crumb {
 	return &h.crumb
 }
 
-// Leaf: o nome da página na trilha. As três telas do Patch têm o mesmo título e se
-// distinguem pela aba, como no menu.
+// Leaf: o nome da página na trilha, distinguindo as abas do Patch.
 func (b pageBase) Leaf() string {
+	if b.Nav == "inventario" && b.Sub == "windows" && b.Title == "Equipamentos" {
+		return "Windows"
+	}
 	if b.Nav == "patch" && (b.Title == "Patch" || b.Title == "Patch · Terceiros") {
 		switch b.Sub {
 		case "geral":
 			return "Visão geral"
+		case "fontes":
+			return "Falhas na busca"
+		case tpInstPending:
+			return "Instaladores pendentes"
 		case "terceiros":
 			return "Programas de terceiros"
 		}

@@ -51,7 +51,7 @@ func testarListaDeInventario(t *testing.T, st contratoInventario) {
 	if a.Hostname != "pc-a" || a.Manufacturer != "" || a.State != nil || a.CheckinAddr != "" {
 		t.Errorf("sem hardware nem estado: %+v", a)
 	}
-	if b.Hostname != "pc-b" || b.OSName != "Windows 11 Pro" || b.OSVersion != "25H2" ||
+	if b.Hostname != "pc-b" || b.OSFamily != "windows" || b.OSName != "Windows 11 Pro" || b.OSVersion != "25H2" ||
 		b.Manufacturer != "Dell Inc." || b.Model != "OptiPlex 7010" || b.Serial != "ABC1234" || b.ChassisType != "3" ||
 		b.CollectedAt == nil || !b.CollectedAt.Equal(coleta) || b.LastSeenAt.IsZero() ||
 		b.State == nil || b.State.Interfaces[0].IPv4[0] != "192.0.2.7/24" || b.CheckinAddr != "192.0.2.7" {

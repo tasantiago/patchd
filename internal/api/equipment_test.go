@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -32,6 +34,86 @@ func semeiaEquipamentos(t *testing.T, st *store.Memory, n int) {
 		if i%2 == 0 {
 			_ = st.SaveHostState(ctx, id, &protocol.MachineState{CollectedAt: time.Now().UTC(),
 				Interfaces: []protocol.NetInterface{{Name: "eth0", Up: true, IPv4: []string{fmt.Sprintf("192.0.2.%d/24", i+1)}}}}, "203.0.113.1")
+		}
+	}
+}
+
+func TestInventarioWindows(t *testing.T) {
+	h, st, _ := ambientePaginas(t, api.WithListCache(time.Minute))
+	ctx := context.Background()
+	antigo := time.Now().UTC().Add(-24 * time.Hour)
+	st.SetClock(func() time.Time { return antigo })
+	for i, os := range []protocol.OSInfo{
+		{Hostname: "lote-pc", Family: "windows"},
+		{Hostname: "lote-legado", Name: "Microsoft Windows 10 Pro"},
+		{Hostname: "lote-linux", Family: "linux", Name: "Windows 11"},
+		{Hostname: "lote-mac", Family: "darwin", Name: "macOS"},
+		{Hostname: "lote-windows"},
+	} {
+		id := fmt.Sprintf("abcd-%04d", i)
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, CollectedAt: antigo, OS: os}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.SetClock(time.Now)
+	for _, path := range []string{"/painel/inventario", "/painel/inventario.csv", "/painel/etiquetas"} {
+		r := pagina(h, "GET", path+"?so=windows", sessaoAdmin, nil)
+		b := r.Body.String()
+		if r.Code != 200 || !strings.Contains(b, "lote-pc") || !strings.Contains(b, "lote-legado") {
+			t.Errorf("%s não exibiu os dois Windows (HTTP %d)", path, r.Code)
+		}
+		for _, nome := range []string{"lote-linux", "lote-mac", "lote-windows"} {
+			if strings.Contains(b, nome) {
+				t.Errorf("%s incluiu %s na visão Windows", path, nome)
+			}
+		}
+	}
+	const lista = "/painel/inventario?so=windows"
+	const acao = "/painel/inventario/aposentar"
+	b := pagina(h, "GET", lista, sessaoAdmin, nil).Body.String()
+	for _, trecho := range []string{`class="kpi-val">2</span>`,
+		`<a href="/painel/inventario?so=windows" class="sub-ativo" aria-current="page">Windows</a>`,
+		`href="/painel/inventario/programas?so=windows"`, `href="/painel/patch?sistema=windows"`, `href="/painel/inventario?so=windows&amp;status=offline"`,
+		`href="/painel/inventario?ordem=ip&amp;so=windows"`, `href="/painel/inventario.csv?so=windows"`,
+		`href="/painel/etiquetas?so=windows"`, `name="so" value="windows"`} {
+		if !strings.Contains(b, trecho) {
+			t.Errorf("faltou %q na visão Windows", trecho)
+		}
+	}
+	if strings.Contains(b, acao) {
+		t.Error("a visão Windows sozinha liberou o lote")
+	}
+	geral := pagina(h, "GET", "/painel/inventario", sessaoAdmin, nil).Body.String()
+	if !strings.Contains(geral, "lote-linux") || !strings.Contains(geral, "lote-mac") {
+		t.Error("a visão Windows alterou o inventário geral em cache")
+	}
+	b = pagina(h, "GET", lista+"&q=lote-", sessaoAdmin, nil).Body.String()
+	if !strings.Contains(b, acao) || strings.Count(b, `name="so" value="windows"`) < 2 {
+		t.Error("a busca e o lote precisam preservar a visão Windows")
+	}
+	f := url.Values{"so": {"windows"}, "n": {"2"}, "motivo": {"equipamentos devolvidos"}}
+	aposentar := func() string {
+		return pagina(h, "POST", acao, sessaoAdmin, f).Header().Get("Location")
+	}
+	if loc := aposentar(); !strings.Contains(loc, "erro=lote-filtro") {
+		t.Errorf("lote sem filtro adicional: %s", loc)
+	}
+	f.Set("q", "lote-")
+	f.Set("so", "invalido")
+	if loc := aposentar(); !strings.Contains(loc, "erro=lote-filtro") {
+		t.Errorf("lote com sistema inválido: %s", loc)
+	}
+	f.Set("so", "windows")
+	if loc := aposentar(); !strings.Contains(loc, "aposentadas=2") || !strings.Contains(loc, "so=windows") {
+		t.Errorf("lote filtrado: %s", loc)
+	}
+	if rows, err := st.InventoryList(ctx); err != nil || len(rows) != 5 {
+		t.Fatalf("depois da aposentadoria: %d ativas, erro %v", len(rows), err)
+	} else {
+		for _, r := range rows {
+			if r.Hostname == "lote-pc" || r.Hostname == "lote-legado" {
+				t.Errorf("a máquina %s deveria ter sido aposentada", r.Hostname)
+			}
 		}
 	}
 }

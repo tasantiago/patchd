@@ -22,6 +22,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/thirdparty"
 )
 
 // Com PATCHD_LAYOUT_NAVEGADOR apontando o scripts/e2e/layout-navegador.js, o Chromium abre as
@@ -61,7 +62,11 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	guarda, _ := machinebox.Generate()
 	caixa, _ := machinebox.Generate()
 	caixaPub, _ := machinebox.Public(caixa)
-	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithJobKey(jobKey), api.WithBIOSEscrow(guarda), api.WithTelegram(nil, guarda, "", nil), api.WithPublicURL("https://"+strings.Repeat("predio-teste.", 12)+"exemplo.local"))
+	manifest, err := thirdparty.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithThirdPartyManifest(thirdparty.NewLive(manifest)), api.WithJobKey(jobKey), api.WithBIOSEscrow(guarda), api.WithTelegram(nil, guarda, "", nil), api.WithPublicURL("https://"+strings.Repeat("predio-teste.", 12)+"exemplo.local"))
 	srv := httptest.NewServer(h)
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 2)
@@ -189,9 +194,19 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	_, _, _, _ = st.StageProvisionOrder(ctx, h3, provision.Signal{Stage: provision.StageWrong, Detail: "série " + longo[:80]}, agora)
 	_ = st.SaveProvisionPlaybook(ctx, provision.Playbook{Before: []string{longo[:200]}, After: []string{longo[:199], longo[:198]}, Terms: "{pessoa} " + longo + longo, UpdatedAt: agora, UpdatedBy: longo[:60]})
 	_, _ = st.TickProvisionSteps(ctx, 2, []string{longo[:199]}, nil, longo[:60], agora)
+	// Pendências das duas entradas de Atualizações, inclusive o instalador sem instalações.
+	if err := st.SaveScan(ctx, maq.MachineID, protocol.PatchScanReport{SchemaVersion: protocol.PatchSchemaVersion, ScannedAt: agora,
+		Scans: []protocol.ScanResult{{Source: "wua-default", Error: longo}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveThirdPartyPackage(ctx, store.ThirdPartyPackage{AppID: "7zip", WingetID: "7zip.7zip", Version: "26.04",
+		Architecture: "x64", Type: "exe", URL: "https://exemplo.local", SHA256: strings.Repeat("a", 64), Size: 1 << 20, Arguments: "/S"}); err != nil {
+		t.Fatal(err)
+	}
 	m := "/painel/maquinas/" + maq.MachineID
 	paginas := []string{"/painel/", m, m + "?aba=hardware", m + "?aba=bios", m + "?aba=desempenho", m + "?aba=software", m + "?aba=pendencias",
 		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados", "/painel/inventario/sem-agente", "/painel/inventario/sem-agente?ver=recuperacao",
+		"/painel/inventario?so=windows", "/painel/patch?aba=geral", "/painel/patch?aba=fontes", "/painel/patch?aba=terceiros&instalador=pendentes&todos=1",
 		"/painel/inventario/acesso-remoto", "/painel/buscar?q=PREDIOTESTE", "/painel/patch", "/painel/campanhas", "/painel/autoatendimento",
 		"/painel/shield", "/painel/alertas", "/painel/perguntas", "/painel/terminal", "/painel/aposentadas", "/painel/configuracao",
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",

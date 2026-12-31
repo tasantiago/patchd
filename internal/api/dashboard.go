@@ -173,16 +173,8 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if failures, err := a.store.SourceFailures(ctx, ""); err != nil {
 			issue("Fontes de atualizações", err)
-		} else {
-			seen := map[string]bool{}
-			for _, f := range failures {
-				if !auxSource(f.Source) {
-					seen[f.MachineID] = true
-				}
-			}
-			if len(seen) > 0 {
-				v.Signals = append(v.Signals, dashboardSignal{Label: "Equipamentos com busca falhando", Detail: "Uma busca sem resposta não comprova ausência de atualizações.", N: len(seen), Href: "/painel/patch?aba=geral", Color: "atencao"})
-			}
+		} else if n := countSourceMachines(failures); n > 0 {
+			v.Signals = append(v.Signals, dashboardSignal{Label: "Equipamentos com busca falhando", Detail: "Uma busca sem resposta não comprova ausência de atualizações.", N: n, Href: patchSourcesHref, Color: "atencao"})
 		}
 		if requests, err := a.store.SelfServiceRequests(ctx, store.RequestFilter{Waiting: true, Limit: 500}); err != nil {
 			issue("Pedidos de autoatendimento", err)
