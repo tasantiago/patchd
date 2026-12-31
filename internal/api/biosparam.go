@@ -192,7 +192,7 @@ func (a *api) pickBIOSParam(p biosParam, f biosParamForm) (chosen []stdTarget, o
 		switch {
 		case ch == nil:
 			why = "a BIOS dele não aceita esse valor"
-		case x.plan.lote.Situation == loteBlocked:
+		case x.plan.lote.out():
 			why = x.plan.lote.Detail
 		case x.plan.waiting(ch, a.now()):
 			why = "já gravado, à espera do reinício"

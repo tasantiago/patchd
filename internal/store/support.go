@@ -98,7 +98,7 @@ func (p *Postgres) SupportIncidents(ctx context.Context, f SupportIncidentFilter
 // anterior, ou em outra conta.
 func (p *Postgres) SupportUnwatched(ctx context.Context, account string) ([]string, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id FROM machines WHERE retired_at IS NULL AND $1 = ANY(capabilities) AND coalesce(state->'support'->>'account', '') <> $2 ORDER BY id`,
+		SELECT id FROM machines WHERE retired_at IS NULL AND $1 = ANY(capabilities) AND coalesce(state->'support'->>'account', '') <> $2 ORDER BY id COLLATE "C"`,
 		protocol.CapabilitySupportWatch, account)
 	if err != nil {
 		return nil, err

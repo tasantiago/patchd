@@ -74,7 +74,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (91)
+## Sessão (página) (92)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -163,6 +163,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/renovacao` |
 | GET | `/painel/seguranca.csv` |
 | GET | `/painel/seguranca` |
+| GET | `/painel/servidores` |
 | GET | `/painel/shield/equipamentos.csv` |
 | GET | `/painel/shield/pessoas.csv` |
 | GET | `/painel/shield` |
@@ -273,7 +274,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (33)
+## Admin (leitura) (34)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -291,6 +292,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/configuracao` |
 | GET | `/painel/descoberta.csv` |
 | GET | `/painel/descoberta` |
+| GET | `/painel/excecoes` |
 | GET | `/painel/imagens/{id}` |
 | GET | `/painel/macs/programas/incluir` |
 | GET | `/painel/maquinas/{id}/bios/iguais` |
@@ -313,7 +315,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (167)
+## Admin (ação) (169)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -376,6 +378,8 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/descoberta/faixas` |
 | POST | `/painel/descoberta/varrer` |
 | POST | `/painel/descoberta/vizinhos/varrer` |
+| POST | `/painel/excecoes/{id}/encerrar` |
+| POST | `/painel/excecoes` |
 | POST | `/painel/imagens/{id}/voltar` |
 | POST | `/painel/imagens` |
 | POST | `/painel/implantacao/janelas` |

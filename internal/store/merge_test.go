@@ -155,6 +155,105 @@ func testMergeMachines(t *testing.T, st mergeTestStore) {
 		}
 	}
 }
+
+// As exceções na mescla (docs/excecoes.md): a da tela termina, a da BIOS segue com o equipamento.
+func testarExcecoes(t *testing.T, st interface {
+	mergeTestStore
+	GrantException(ctx context.Context, x MachineException) (int64, error)
+	EndException(ctx context.Context, id int64, by, reason string, at time.Time) (bool, error)
+	UseException(ctx context.Context, id int64, by string, at time.Time) error
+	Exceptions(ctx context.Context, f ExceptionFilter) ([]MachineException, error)
+}, novo func(id string)) {
+	ctx, t0 := context.Background(), time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
+	novo("m-tv")
+	novo("m-outro")
+	ate := t0.AddDate(0, 0, 90)
+	da := func(kind, id, reason string, until *time.Time) int64 {
+		t.Helper()
+		n, err := st.GrantException(ctx, MachineException{Kind: kind, MachineID: id, Account: `EXEMPLO\painel`, Reason: reason, By: "ana", At: t0, Until: until})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	lista := func(f ExceptionFilter) []MachineException {
+		t.Helper()
+		l, err := st.Exceptions(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	um := da(ExceptionScreen, "m-tv", "painel do saguão", &ate)
+	dois := da(ExceptionScreen, "m-tv", "painel do saguão, renovada", &ate) // renovar encerra a anterior
+	bios := da(ExceptionBIOS, "m-tv", "servidor de arquivos", nil)
+	if err := st.UseException(ctx, dois, "bia", t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	abertas := lista(ExceptionFilter{MachineID: "m-tv", Open: true})
+	if len(abertas) != 2 || abertas[0].ID != bios || abertas[1].ID != dois || abertas[1].Uses != 1 || abertas[1].UsedBy != "bia" || !abertas[1].UsedAt.Equal(t0.Add(time.Hour)) || !abertas[1].Until.Equal(ate) {
+		t.Fatalf("abertas: %+v", abertas)
+	}
+	if !abertas[1].Live(ate.Add(-time.Second)) || abertas[1].Live(ate) || !abertas[0].Live(ate.AddDate(9, 0, 0)) {
+		t.Error("prazo: vale até ele, e a sem prazo vale sempre")
+	}
+	todas := lista(ExceptionFilter{Kind: ExceptionScreen})
+	if len(todas) != 2 || todas[1].ID != um || todas[1].EndReason != "trocada por outra" || todas[1].EndedBy != "ana" || todas[1].Live(t0) {
+		t.Fatalf("histórico: %+v", todas)
+	}
+	if ok, err := st.EndException(ctx, um, "bia", "x", t0); ok || err != nil {
+		t.Errorf("encerrou a que já tinha terminado: %v %v", ok, err)
+	}
+	if ok, err := st.EndException(ctx, 9999, "bia", "x", t0); ok || err != nil {
+		t.Errorf("encerrou a que não existe: %v %v", ok, err)
+	}
+
+	if err := st.MergeMachines(ctx, "m-tv", "m-outro", "o mesmo computador", AuditEvent{At: t0.Add(2 * time.Hour), Username: "carla", Action: "maquina.mesclar", Target: "m-outro"}); err != nil {
+		t.Fatal(err)
+	}
+	abertas = lista(ExceptionFilter{MachineID: "m-outro", Open: true})
+	if len(abertas) != 1 || abertas[0].ID != bios {
+		t.Errorf("depois da mescla: %+v", abertas)
+	}
+	if l := lista(ExceptionFilter{MachineID: "m-outro", Kind: ExceptionScreen}); len(l) != 2 || l[0].EndedBy != "carla" || l[0].Uses != 1 {
+		t.Errorf("o histórico não seguiu: %+v", l)
+	}
+	if ok, err := st.EndException(ctx, bios, "bia", "encerrada no painel", t0.Add(3*time.Hour)); !ok || err != nil {
+		t.Errorf("encerrar: %v %v", ok, err)
+	}
+	if l := lista(ExceptionFilter{Open: true}); len(l) != 0 {
+		t.Errorf("sobrou: %+v", l)
+	}
+}
+
+func registraPara(t *testing.T, st mergeTestStore) func(id string) {
+	_, tokenHash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateEnrollmentToken(context.Background(), tokenHash, "teste", time.Now().Add(time.Hour), 9); err != nil {
+		t.Fatal(err)
+	}
+	return func(id string) {
+		nm, _ := novaMaquina()
+		nm.ID = id
+		if _, err := st.Enroll(context.Background(), tokenHash, nm); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestExcecoesMemoria(t *testing.T) {
+	st := NewMemory()
+	testarExcecoes(t, st, registraPara(t, st))
+}
+
+func TestExcecoesPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(context.Background(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	testarExcecoes(t, st, registraPara(t, st))
+}
+
 func TestMergeMachinesMemory(t *testing.T) { testMergeMachines(t, NewMemory()) }
 func TestMergeMachinesPostgres(t *testing.T) {
 	pool := bancoDeTeste(t)

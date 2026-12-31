@@ -29,6 +29,8 @@ var screens = []screen{
 	{Path: "/painel/inventario/sem-agente", Name: "Sem o agente", Where: "Inventário", Words: "cobertura faltam instalar parados fora do parque ad itsm"},
 	{Path: "/painel/inventario/acesso-remoto", Name: "Acesso remoto", Where: "Inventário", Words: "tela remota sessoes controle"},
 	{Path: "/painel/etiquetas", Name: "Etiquetas", Where: "Inventário", Words: "qr imprimir colar gabinete adesivo"},
+	{Path: "/painel/servidores", Name: "Servidores e VMs", Where: "Computadores", Words: "maquinas virtuais vmware hyper-v servidor fisico hospedeiro"},
+	{Path: "/painel/excecoes", Name: "Exceções", Where: "Computadores", Words: "tv painel senhas sem perguntar tela remota autorizacao bios vm servidor", Role: panel.RoleAdmin},
 	{Path: "/painel/comparar", Name: "Comparar computadores", Where: "Computadores", Words: "diferenca colega funciona dois"},
 	{Path: "/painel/aposentadas", Name: "Máquinas aposentadas", Where: "Computadores", Words: "baixa descarte antigas computadores"},
 	{Path: "/painel/lentidao", Name: "Lentidão e quedas", Where: "Computadores", Words: "lento demora ligar fecha sozinho trava programas boot"},

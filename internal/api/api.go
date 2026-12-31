@@ -256,6 +256,11 @@ type Store interface {
 	OpenSupportIncident(ctx context.Context, i store.SupportIncident) (bool, error)
 	UpdateSupportIncident(ctx context.Context, i store.SupportIncident) error
 	SupportIncidents(ctx context.Context, f store.SupportIncidentFilter) ([]store.SupportIncident, error)
+	// As exceções por computador (docs/excecoes.md).
+	GrantException(ctx context.Context, x store.MachineException) (int64, error)
+	EndException(ctx context.Context, id int64, by, reason string, at time.Time) (bool, error)
+	UseException(ctx context.Context, id int64, by string, at time.Time) error
+	Exceptions(ctx context.Context, f store.ExceptionFilter) ([]store.MachineException, error)
 	SupportUnwatched(ctx context.Context, account string) ([]string, error)
 	LocalAdminRevealedDue(ctx context.Context, now, seen time.Time) ([]string, error)
 	MacSupportPassword(ctx context.Context, account string) (store.MacSupportPassword, bool, error)
@@ -1028,6 +1033,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/bios/certificados.csv", a.panelPage(a.biosCertsPage))
 	mux.Handle("GET /painel/bios/versoes.csv", a.panelPage(a.biosVersionCSV))
 	mux.Handle("POST /painel/bios/versoes/minima", a.sameOrigin(a.adminAction(a.biosMinimumAction)))
+	mux.Handle("GET /painel/servidores", a.panelPage(a.serversPage)) // docs/excecoes.md
+	mux.Handle("GET /painel/excecoes", a.adminAction(a.exceptionsPage))
+	mux.Handle("POST /painel/excecoes", a.sameOrigin(a.adminAction(a.exceptionGrantAction)))
+	mux.Handle("POST /painel/excecoes/{id}/encerrar", a.sameOrigin(a.adminAction(a.exceptionEndAction)))
 	mux.Handle("GET /painel/bios", a.panelPage(a.biosHubPage))                 // docs/bios.md
 	mux.Handle("GET /painel/bios/inicializacao", a.panelPage(a.bootFleetPage)) // docs/bios-inicializacao.md
 	mux.Handle("POST /painel/bios/inicializacao", a.sameOrigin(a.adminAction(a.bootFleetAction)))

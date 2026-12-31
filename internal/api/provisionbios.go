@@ -66,7 +66,7 @@ func (a *api) biosDone(ctx context.Context, id string) (done map[string]string, 
 // orderBIOSView: nil quando não há o que dizer: a BIOS não se deixa ler, ou já inicia por pen drive.
 func (a *api) orderBIOSView(ctx context.Context, id string, admin bool) (*orderBIOS, error) {
 	facts, err := a.biosFacts(ctx, id)
-	if err != nil || facts.Firmware == nil || facts.Firmware.Settings == nil {
+	if err != nil || facts.Outside != "" || facts.Firmware == nil || facts.Firmware.Settings == nil {
 		return nil, err
 	}
 	changes, locked := biosstd.OpenUSBBoot(facts.Firmware.Settings)
@@ -112,6 +112,9 @@ func madeOf(done map[string]string, changes []biosconfig.Change) bool {
 func (a *api) biosItems(ctx context.Context, id string, inv protocol.InventoryReport, add func(string, string, string)) error {
 	if inv.Hardware == nil || inv.Hardware.Firmware == nil {
 		return nil
+	}
+	if facts, err := a.biosFacts(ctx, id); err != nil || facts.Outside != "" { // fora do controle da BIOS: a entrega não cobra
+		return err
 	}
 	const label = "BIOS"
 	fw := inv.Hardware.Firmware
@@ -294,7 +297,7 @@ func (a *api) biosFixable(ctx context.Context, id string) (bool, error) {
 		return false, nil
 	}
 	facts, err := a.biosFacts(ctx, id)
-	if err != nil || facts.Firmware == nil || facts.Firmware.Settings == nil {
+	if err != nil || facts.Outside != "" || facts.Firmware == nil || facts.Firmware.Settings == nil {
 		return false, err
 	}
 	old, err := a.biosBefore(ctx, id)

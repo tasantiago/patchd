@@ -16,6 +16,9 @@ import (
 // CapabilityScreen: o agente executa o job tela (o do Windows e o do Linux).
 const CapabilityScreen = "tela-v1"
 
+// CapabilityScreenNoAsk: o agente sabe abrir sem perguntar, quando a conta na tela é a que um administrador autorizou.
+const CapabilityScreenNoAsk = "tela-sem-pergunta-v1"
+
 // ScreenPath: POST ScreenPath+{sessão}. O corpo é o quadro (image/jpeg) ou vazio (sem quadro
 // novo); os cabeçalhos abaixo dizem o estado. A resposta é um ScreenReply (JSON).
 const ScreenPath = "/api/v1/agent/tela/"
@@ -27,6 +30,9 @@ const (
 	ScreenHeaderFrame  = "X-Patchd-Tela-Quadro"  // o quadro enviado, "LARGURAxALTURA"
 	ScreenHeaderDetail = "X-Patchd-Tela-Detalhe" // o motivo de recusa, erro ou fim (texto curto)
 )
+
+// ScreenUnasked: o detalhe do primeiro envio de uma sessão que abriu sem a pergunta; a conta vem depois.
+const ScreenUnasked = "sem pergunta: "
 
 // Os estados que o agente informa.
 const (

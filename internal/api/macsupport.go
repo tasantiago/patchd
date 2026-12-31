@@ -198,7 +198,7 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	reason := strings.Join(strings.Fields(r.PostFormValue("motivo")), " ")
-	if n := utf8.RuneCountInString(reason); n < minRevealReason || n > maxRevealReason {
+	if n := utf8.RuneCountInString(reason); n < minRevealReason || n > maxRevealReason || weakReason(reason, 1) {
 		stop(fmt.Sprintf("informe o motivo, de %d a %d caracteres", minRevealReason, maxRevealReason))
 		return
 	}

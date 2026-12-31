@@ -81,7 +81,8 @@ têm filtros e exportação CSV de todos os resultados. Consulte [a configuraç�
 Para o **acesso remoto**, desligado por padrão:
 
 - a **Tela remota** do próprio patchd, no Windows e no Linux: o admin vê, ou vê e controla, a tela
-  pelo painel, sem instalar nada e sempre com o aceite de quem está na máquina
+  pelo painel, sem instalar nada e com o aceite de quem está na máquina (nas TVs e nos painéis sem teclado, um
+  administrador pode dar uma [exceção](docs/excecoes.md), com motivo e prazo)
   ([docs/tela-remota.md](docs/tela-remota.md)). Cada sessão fica na auditoria.
 
 As áreas abaixo representam o **escopo e a direção do projeto**, e não uma garantia de disponibilidade integral em todas as revisões.
@@ -813,6 +814,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/bios-rotacao.md](docs/bios-rotacao.md) | A senha da BIOS que troca sozinha: por prazo, depois de vista, com um computador de cada modelo antes dos outros e a parada quando começa a falhar. |
 | [docs/bios-mudancas.md](docs/bios-mudancas.md) | O que mudou na BIOS de cada computador, e se foi o patchd ou alguém por fora; o aviso no canal quando uma proteção é tirada. |
 | [docs/bios.md](docs/bios.md) | Controle da BIOS: a entrada para parâmetros, senha e inicialização, em um computador ou em vários. |
+| [docs/excecoes.md](docs/excecoes.md) | Exceções por computador (a TV sem teclado, o servidor fora da BIOS), e a lista de servidores e VMs. |
 | [docs/bios-versoes.md](docs/bios-versoes.md) | Versões da BIOS: quem está atrasado em relação aos iguais, e a mínima que a casa exige de cada modelo. |
 | [docs/renovacao.md](docs/renovacao.md) | Qual trocar primeiro: quem não compensa consertar, quem um SSD resolve e quem está parado, com o motivo, para o pedido de compra. |
 | [docs/visita.md](docs/visita.md) | Visita ao prédio: o que precisa de mão naquele lugar, na ordem de andar, e o que levar. |

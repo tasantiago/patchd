@@ -64,7 +64,11 @@ type biosCard struct {
 	Legacy      bool   // o Registro da máquina tem a senha que o .bat deixou: em branco, o agente usa essa (seção 11)
 	Uncertain   bool   // há uma senha incerta: nada é gravado até alguém conferir
 	Seen        bool   // a senha em uso já foi revelada: convém trocar
-	Gone        int64  // a senha ativa que não está mais na BIOS: o inventário a mostra sem nenhuma
+	Outside     string // fora do controle da BIOS: por quê
+	Virtual     bool
+	Exception   *exceptionRow // a exceção dada por um administrador
+	Form        exceptionForm
+	Gone        int64 // a senha ativa que não está mais na BIOS: o inventário a mostra sem nenhuma
 }
 
 type biosRow struct {
@@ -137,13 +141,24 @@ func (a *api) biosView(r *http.Request, id string, admin bool) (*biosCard, error
 			c.Seen = false
 		}
 	}
+	facts, err := a.biosFacts(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	c.Outside, c.Virtual, c.Form = facts.Outside, facts.Virtual, newExceptionForm(store.ExceptionBIOS, id)
+	if x, err := a.openException(r.Context(), id, store.ExceptionBIOS); err != nil {
+		return nil, err
+	} else if x != nil {
+		row := a.exceptionRow(*x, "")
+		c.Exception = &row
+	}
+	if c.Outside != "" { // o que está guardado continua à vista; nada de novo é pedido
+		c.Gone, c.Seen = 0, false
+		return c, nil
+	}
 	c.CanPrepare = c.On && admin && c.Pending == 0
 	// Aula 21.5: a gravação da pendente (só admin, guarda e jobs ligados, nada incerto).
 	if c.On && admin && c.Pending != 0 {
-		facts, err := a.biosFacts(r.Context(), id)
-		if err != nil {
-			return nil, err
-		}
 		c.Blocker = facts.blocker()
 		if a.jobKey == nil {
 			c.Blocker = "o servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE)"
@@ -182,6 +197,13 @@ func (a *api) prepareBIOSAction(w http.ResponseWriter, r *http.Request, s panel.
 	}
 	if a.escrow == nil {
 		http.Redirect(w, r, biosBack(id, "bios-erro=sem-chave"), http.StatusSeeOther)
+		return
+	}
+	if facts, err := a.biosFacts(r.Context(), id); err != nil {
+		a.internalError(w, r, "conferir a BIOS", err)
+		return
+	} else if facts.Outside != "" {
+		http.Redirect(w, r, biosBack(id, "bios-erro=excecao"), http.StatusSeeOther)
 		return
 	}
 	// Aula 21.5: uma gravação que já terminou libera a pendente antes de sortear outra.
@@ -249,7 +271,7 @@ func (a *api) revealBIOSAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	reason := strings.Join(strings.Fields(r.PostFormValue("motivo")), " ")
-	if n := utf8.RuneCountInString(reason); n < minRevealReason || n > maxRevealReason {
+	if n := utf8.RuneCountInString(reason); n < minRevealReason || n > maxRevealReason || weakReason(reason, 1) {
 		http.Redirect(w, r, biosBack(id, "bios-erro=motivo"), http.StatusSeeOther)
 		return
 	}
@@ -359,11 +381,12 @@ func biosFlash(q map[string][]string, v *machineView) bool {
 	}
 	msg, ok := map[string]string{
 		"sem-chave":   "A guarda está desligada: o servidor está sem PATCHD_BIOS_ESCROW_KEY_FILE.",
-		"motivo":      fmt.Sprintf("Informe o motivo da revelação (de %d a %d caracteres): chamado, ordem de serviço, o que for.", minRevealReason, maxRevealReason),
+		"motivo":      fmt.Sprintf("Informe o motivo da revelação (de %d a %d caracteres): chamado, ordem de serviço, o que vai ser feito.", minRevealReason, maxRevealReason),
 		"outra-chave": "Esta senha foi guardada com outra chave de guarda, que o servidor não tem mais.",
 		"envelope":    "O envelope desta senha não abre com a chave de guarda: ele foi alterado ou trocado no banco. Nada foi revelado; veja o log do servidor.",
 		"auditoria":   "A senha não foi revelada porque a auditoria não gravou o pedido. Tente de novo; se continuar, veja o log do servidor.",
 		// Aula 21.5: a gravação.
+		"excecao":      "Este computador está fora do controle da BIOS: a senha dele não muda por aqui.",
 		"sem-jobs":     "A gravação usa um job assinado, e o servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE).",
 		"incerta":      "Há uma senha incerta nesta máquina: confira na BIOS qual vale e resolva antes de gravar outra.",
 		"nao-pendente": "Esta senha não está mais esperando a gravação (outro pedido chegou antes?).",

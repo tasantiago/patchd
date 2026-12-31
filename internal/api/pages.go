@@ -531,6 +531,11 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v.Tab == "bios" {
+		if text, bad := exceptionFlash(r.URL.Query()); bad {
+			v.Error = text
+		} else if text != "" {
+			v.Flash = text
+		}
 		if v.BIOS, err = a.biosView(r, id, v.Admin); err != nil {
 			a.internalError(w, r, "ler a guarda da BIOS", err)
 			return
@@ -637,7 +642,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, r, "ler a ordem de inicialização", err)
 			return
 		}
-		if v.Admin && v.JobsOn {
+		if v.Admin && v.JobsOn && v.BIOS.Outside == "" { // um servidor não para na tela da BIOS, sem ninguém na frente
 			if v.Into, err = a.rebootInto(r.Context(), id); err != nil {
 				a.internalError(w, r, "ler o que a máquina sabe fazer", err)
 				return
@@ -922,8 +927,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="nav-lista">
 <p class="grupo"><span class="rot">Navegação</span></p>
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcSistema + `<span class="rot">Início</span></a>
-<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
-{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a><a href="/painel/bios"{{if eq .Nav "bios"}} class="sub-ativo" aria-current="page"{{end}}>Controle da BIOS</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
+<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux") (eq .Nav "servidores") (eq .Nav "excecoes")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
+{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux") (eq .Nav "servidores") (eq .Nav "excecoes")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a><a href="/painel/servidores"{{if eq .Nav "servidores"}} class="sub-ativo" aria-current="page"{{end}}>Servidores e VMs</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a><a href="/painel/bios"{{if eq .Nav "bios"}} class="sub-ativo" aria-current="page"{{end}}>Controle da BIOS</a>{{if .Admin}}<a href="/painel/excecoes"{{if eq .Nav "excecoes"}} class="sub-ativo" aria-current="page"{{end}}>Exceções</a>{{end}}<a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/sistemas" title="Os sistemas da instituição estão no ar?" {{if eq .Nav "sistemas"}}class="ativo" aria-current="page"{{end}}>` + icServidores + `<span class="rot">Sistemas</span>{{with .Badges.Down.Surprise}}<span class="cont" title="sistemas fora do ar agora">{{.}}</span>{{end}}</a>
@@ -1893,7 +1898,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{end}}
 
-{{if eq .Tab "bios"}}<nav class="abas" aria-label="nesta aba">{{if and .BIOSConfig .BIOSConfig.Summary}}<a href="#bios-resumo">Resumo</a>{{end}}{{if .Boot}}<a href="#boot">Inicialização</a>{{end}}{{if .BIOS}}<a href="#bios">Senha</a>{{end}}{{if .BIOSConfig}}<a href="#bios-config">Parâmetros</a>{{end}}{{if .Into}}<a href="#parar">Abrir a BIOS</a>{{end}}{{if and .BIOSConfig .BIOSConfig.Changes}}<a href="#bios-mudancas">O que mudou</a>{{end}}</nav>
+{{if eq .Tab "bios"}}{{template "bios-excecao" .BIOS}}<nav class="abas" aria-label="nesta aba">{{if and .BIOSConfig .BIOSConfig.Summary}}<a href="#bios-resumo">Resumo</a>{{end}}{{if .Boot}}<a href="#boot">Inicialização</a>{{end}}{{if .BIOS}}<a href="#bios">Senha</a>{{end}}{{if .BIOSConfig}}<a href="#bios-config">Parâmetros</a>{{end}}{{if .Into}}<a href="#parar">Abrir a BIOS</a>{{end}}{{if and .BIOSConfig .BIOSConfig.Changes}}<a href="#bios-mudancas">O que mudou</a>{{end}}</nav>
 {{with .BIOSConfig}}{{with .Before}}<section class="card" id="bios-antes"><h2>A senha da BIOS está no registro de antes</h2><p class="muted">Este computador foi formatado e ganhou um registro novo. A placa continua com a senha, e a guarda a tem no registro <a href="/painel/maquinas/{{.From}}?aba=bios#bios">{{.Name}}</a>, da mesma série. Sem trazê-la, o patchd não consegue mudar esta BIOS.</p>
 <form class="acao" method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/herdar"><button type="submit">Trazer a senha para cá</button><span class="muted">Fica na trilha. Nada muda na placa.</span></form></section>{{end}}
 {{if .Summary}}<div class="card" id="bios-resumo"><div class="card-cab"><h2>Resumo da BIOS</h2><span class="muted">os mesmos itens para qualquer marca e modelo{{if .Vendor}} · {{.Vendor}}{{end}}</span></div>
@@ -1901,7 +1906,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <tbody>{{range .Summary}}<tr><td><b>{{.Item}}</b>{{if .Help}}<br><small class="muted">{{.Help}}</small>{{end}}</td>
 <td><span{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.State}}</span>{{if .Detail}}<br><small class="muted">{{.Detail}}{{if .Href}} · <a href="{{.Href}}">ver o modelo</a>{{end}}</small>{{end}}</td>
 <td>{{if .Standard}}<span class="nivel-{{.StdLevel}}">{{.Standard}}</span>{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if $.Admin}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use o <a href="/painel/bios/padrao">Padrão da BIOS</a>.</p>{{end}}
+{{if and $.Admin (not $.BIOS.Outside)}}<p class="muted">Para deixar o parque inteiro no padrão (senha, ligar pela rede e bloquear o pendrive), use o <a href="/painel/bios/padrao">Padrão da BIOS</a>.</p>{{end}}
 </div>{{end}}{{end}}
 ` + bootCardTmpl + `
 {{with .BIOS}}<div class="card" id="bios"><div class="card-cab"><h2>Senha</h2>{{if .On}}<span class="muted">chave de guarda <code>{{.KeyID}}</code></span>{{end}}</div>

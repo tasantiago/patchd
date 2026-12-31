@@ -43,6 +43,7 @@ const (
 	loteRunning   = "andamento" // um job de gravação está a caminho
 	loteUncertain = "incerta"   // há uma senha incerta: alguém confere na BIOS
 	lotePerson    = "pessoa"    // precisa de uma decisão (a tela da máquina)
+	loteExempt    = "excecao"   // fora do controle da BIOS: máquina virtual, ou decisão de um administrador (docs/excecoes.md)
 	loteBlocked   = "bloqueada" // o patchd não grava nesta máquina (ou ainda não sabe)
 )
 
@@ -58,6 +59,7 @@ var loteLabel = map[string]struct{ name, does string }{
 	loteRunning:   {"Gravação a caminho", "o job espera o check-in da máquina (até 24 h)"},
 	loteUncertain: {"Senha incerta", "alguém confere na BIOS qual vale, na tela da máquina"},
 	lotePerson:    {"Precisa de uma pessoa", "a tela da máquina decide"},
+	loteExempt:    {"Exceção", "máquina virtual, ou posta de fora por um administrador: nada a fazer"},
 	loteBlocked:   {"Fora do alcance", "o patchd não grava nesta máquina"},
 }
 
@@ -103,6 +105,7 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 		p.facts.BoxKey, p.facts.BoxKeyID = pub, machinebox.KeyID(pub)
 	}
 	p.facts.CopyOK, p.facts.Legacy = row.CopyOK, row.Legacy
+	p.facts.Outside, p.facts.Virtual = biosOutside(row.Manufacturer, row.Model, row.Exempt)
 
 	var active, pending *store.BIOSPassword
 	uncertain, lastSeen := false, false
@@ -131,6 +134,9 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 		return p
 	}
 	switch {
+	case p.facts.Outside != "":
+		p.Failed = false
+		return set(loteExempt, p.facts.Outside)
 	case uncertain:
 		return set(loteUncertain, "há uma senha incerta: confira na BIOS qual vale")
 	case pending != nil && pending.JobID != 0:
@@ -166,6 +172,9 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 	p.NeedTyped = !fleetVendors[row.Interface]
 	return set(loteDefault, "")
 }
+
+// out: o patchd não grava nele.
+func (p lotePlan) out() bool { return p.Situation == loteBlocked || p.Situation == loteExempt }
 
 // lot é a situação para a troca da senha: a de Situation, menos quem já está com a da guarda e teve a senha revelada, que ganha outra. Se a última troca falhou, a BIOS
 // recusou a senha que a guarda tem: repetir em lote é errar de novo, e fica para uma pessoa.
@@ -445,7 +454,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 			v.FailedCount++
 		}
 	}
-	for _, k := range []string{loteDefine, loteLost, loteMarker, loteDefault, loteSeen, loteGuard, loteRunning, loteUncertain, lotePerson, loteBlocked} {
+	for _, k := range []string{loteDefine, loteLost, loteMarker, loteDefault, loteSeen, loteGuard, loteRunning, loteUncertain, lotePerson, loteBlocked, loteExempt} {
 		l := loteLabel[k]
 		v.Counts = append(v.Counts, loteCount{Key: k, Name: l.name, Does: l.does, N: count[k], Selectable: slices.Contains(loteSelectable, k),
 			Checked: slices.Contains(f.Sits, k), Href: loteBase + "?ver=" + k})
@@ -539,7 +548,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		return
 	}
 	reason := strings.Join(strings.Fields(r.PostFormValue("motivo")), " ")
-	if n := len([]rune(reason)); n < minRevealReason || n > maxRevealReason {
+	if n := len([]rune(reason)); n < minRevealReason || n > maxRevealReason || weakReason(reason, 1) {
 		back("erro", "motivo")
 		return
 	}

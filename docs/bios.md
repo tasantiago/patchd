@@ -40,4 +40,6 @@ Na Dell e na Lenovo há um limite para a **primeira** senha, que depende do mode
 
 ## Quem pode
 
+As máquinas virtuais ficam fora de tudo isso sozinhas, e um administrador pode pôr fora um servidor físico: [excecoes.md](excecoes.md).
+
 Quem só lê vê o resumo, a ordem de inicialização e as consultas. Mudar qualquer coisa é do administrador, com motivo e registro na trilha.

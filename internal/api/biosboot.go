@@ -134,6 +134,13 @@ func (a *api) bootBlocker(ctx context.Context, id string) (able bool, why string
 	if !slices.Contains(caps, protocol.CapabilityBoot) {
 		return false, "o agente desta máquina ainda não sabe fazer isso: atualize-o", nil
 	}
+	facts, err := a.biosFacts(ctx, id)
+	if err != nil {
+		return false, "", err
+	}
+	if facts.Outside != "" {
+		return false, facts.Outside, nil
+	}
 	open, err := a.openJob(ctx, id, jobs.TypeBIOSBoot)
 	if err != nil {
 		return false, "", err

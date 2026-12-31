@@ -597,6 +597,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			}
 			ag.ScreenJob = run.Start
 			late(protocol.CapabilityScreen, can)
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityScreenNoAsk)
 		}
 	} else {
 		logger.Info("tela remota desligada nesta máquina (-no-tela)")

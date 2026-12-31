@@ -49,6 +49,9 @@ type ScreenParams struct {
 	Reason string `json:"reason"`
 	// Width: a largura máxima do quadro (0: a da tela, até 1920).
 	Width int `json:"width,omitempty"`
+	// NoAsk: com esta conta na tela, o computador não pergunta (docs/tela-remota.md, seção 13). Só vai a quem anuncia protocol.CapabilityScreenNoAsk:
+	// o agente anterior recusa o campo que não conhece.
+	NoAsk string `json:"no_ask,omitempty"`
 }
 
 // ParseScreenParams lê e confere (sem o relógio: o prazo é do agente, CheckWindow).
@@ -80,6 +83,8 @@ func (p ScreenParams) Validate() error {
 		return errors.New("quem pede a tela: de 1 a 200 caracteres, sem controle")
 	case !screenText(p.Reason, 200):
 		return errors.New("motivo da tela: de 1 a 200 caracteres, sem controle")
+	case p.NoAsk != "" && !screenText(p.NoAsk, 256):
+		return errors.New("conta da exceção: até 256 caracteres, sem controle")
 	case p.Width != 0 && !slices.Contains(ScreenWidths, p.Width):
 		return fmt.Errorf("largura %d fora das oferecidas", p.Width)
 	}

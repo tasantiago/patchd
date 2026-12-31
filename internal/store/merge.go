@@ -180,6 +180,9 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	if err := mergeSupport(ctx, tx, source, target, at); err != nil {
 		return err
 	}
+	if err := mergeExceptions(ctx, tx, source, target, event.Username, at); err != nil {
+		return err
+	}
 	if err := mergeDiskKeys(ctx, tx, source, target, at); err != nil {
 		return err
 	}
@@ -283,6 +286,7 @@ func (m *Memory) MergeMachines(ctx context.Context, source, target, reason strin
 	m.mergeTalks(source, target, e.At)
 	m.mergeLocalAdmin(source, target, e.At)
 	m.mergeSupport(source, target, e.At)
+	m.mergeExceptions(source, target, e.Username, e.At)
 	m.mergeDiskKeys(source, target, e.At)
 	m.mergeTempAdmins(source, target, e.At)
 	for i := range m.help.tickets {

@@ -108,6 +108,8 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 	c.Changes = c.Changes[:min(len(c.Changes), biosConfigRecent)]
 	fw := facts.Firmware
 	switch {
+	case facts.Outside != "":
+		c.Reason = "Nada a mudar por aqui: " + facts.Outside + "."
 	case fw == nil || fw.Interface == "":
 		c.Reason = "O inventário desta máquina não mostra a interface do fabricante na BIOS."
 	case fw.Settings == nil:
@@ -123,6 +125,11 @@ func (a *api) biosConfigView(r *http.Request, id string, admin bool) (*biosConfi
 			return nil, err
 		} else if ok {
 			summary = append(summary, v)
+		}
+		if facts.Outside != "" { // o padrão da casa não cobra dele
+			for i := range summary {
+				summary[i].Standard, summary[i].StdLevel = "", ""
+			}
 		}
 		c.Summary = summary
 	}

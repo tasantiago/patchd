@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,7 +63,9 @@ type Info struct {
 	Width                        int
 	Created, Until               time.Time
 	JobID                        int64
-	Talk                         int64 // a conversa em que foi pedida (docs/conversa.md); 0: nenhuma
+	Exception                    int64  // a exceção com que foi pedida (docs/excecoes.md); 0: a pergunta vai para a tela
+	Unasked                      string // a conta com que abriu sem a pergunta; vazio: a pessoa aceitou
+	Talk                         int64  // a conversa em que foi pedida (docs/conversa.md); 0: nenhuma
 	State, Detail                string
 	Started, Ended               time.Time // zero: ainda não
 	EndedBy                      string    // "admin", "supervisor", "pessoa", "prazo", "agente", "visualizador", "maquina"
@@ -121,6 +124,7 @@ type Request struct {
 	Duration                 time.Duration
 	Width                    int
 	Talk                     int64
+	Exception                int64
 }
 
 // Create abre a sessão (aguardando a máquina).
@@ -147,7 +151,7 @@ func (h *Hub) Create(r Request) (Info, error) {
 		return Info{}, ErrAdminLimit
 	}
 	now := h.now()
-	s := &session{Info: Info{ID: id, MachineID: r.MachineID, Admin: r.Admin, Reason: r.Reason, Source: r.Source, Remote: r.Remote, Control: r.Control, Width: r.Width, Talk: r.Talk,
+	s := &session{Info: Info{ID: id, MachineID: r.MachineID, Admin: r.Admin, Reason: r.Reason, Source: r.Source, Remote: r.Remote, Control: r.Control, Width: r.Width, Talk: r.Talk, Exception: r.Exception,
 		Created: now, Until: now.Add(r.Duration), State: StateWaiting}, lastViewer: now, changed: make(chan struct{})}
 	h.sessions[id] = s
 	return s.Info, nil
@@ -228,6 +232,9 @@ func (h *Hub) Agent(ctx context.Context, id, machineID string, up Update, hold t
 	case protocol.ScreenStateActive:
 		if s.State == StateWaiting {
 			s.State, s.Started, s.lastViewer = StateActive, now, now
+			if account, ok := strings.CutPrefix(up.Detail, protocol.ScreenUnasked); ok && s.Exception > 0 {
+				s.Unasked = account
+			}
 			s.bump()
 		}
 		if up.Frame != nil {

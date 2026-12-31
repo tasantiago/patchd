@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,8 @@ var ErrSessionGone = errors.New("o servidor não tem mais a sessão")
 type Runner struct {
 	// Ask mostra a pergunta na tela e devolve a resposta (false: não, ou sem resposta).
 	Ask func(ctx context.Context, p jobs.ScreenParams) (bool, error)
+	// User é a conta que está na tela agora; nil: sempre pergunta.
+	User func() (string, error)
 	// Open abre a fonte da tela (o auxiliar na sessão do usuário).
 	Open func(ctx context.Context, p jobs.ScreenParams) (Source, error)
 	// Post manda ao servidor (ErrSessionGone: acabou do lado de lá).
@@ -73,9 +76,13 @@ func (r *Runner) Start(ctx context.Context, p jobs.ScreenParams) (string, error)
 		r.mu.Unlock()
 	}
 	r.Logger.Warn("tela remota: pedido recebido", "sessao", p.Session, "por", p.By, "modo", p.Mode, "motivo", p.Reason)
-	actx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	ok, err := r.Ask(actx, p)
-	cancel()
+	account := r.unasked(p)
+	ok, err := account != "", error(nil)
+	if !ok {
+		actx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		ok, err = r.Ask(actx, p)
+		cancel()
+	}
 	if err != nil {
 		release()
 		r.tell(ctx, p.Session, protocol.ScreenStateError, err.Error())
@@ -97,9 +104,13 @@ func (r *Runner) Start(ctx context.Context, p jobs.ScreenParams) (string, error)
 	if base == nil {
 		base = context.Background()
 	}
-	r.Logger.Warn("tela remota: aceita na máquina", "sessao", p.Session, "por", p.By, "modo", p.Mode, "ate", p.Until)
+	how := "aceita por quem está na máquina"
+	if account != "" {
+		how = "aberta sem perguntar, pela exceção autorizada, com a conta " + account + " na tela"
+	}
+	r.Logger.Warn("tela remota: "+how, "sessao", p.Session, "por", p.By, "modo", p.Mode, "ate", p.Until)
 	go func() {
-		reason := r.loop(base, p, src)
+		reason := r.loop(base, p, src, account)
 		_ = src.Close()
 		release()
 		r.Logger.Warn("tela remota: sessão encerrada", "sessao", p.Session, "motivo", reason)
@@ -107,7 +118,20 @@ func (r *Runner) Start(ctx context.Context, p jobs.ScreenParams) (string, error)
 			r.Done(reason)
 		}
 	}()
-	return "aceita por quem está na máquina; sessão até " + p.Until.UTC().Format("02/01 15:04") + " UTC", nil
+	return how + "; sessão até " + p.Until.UTC().Format("02/01 15:04") + " UTC", nil
+}
+
+// unasked: a conta na tela, se é a que um administrador autorizou a abrir sem a pergunta. Vazio: pergunta, como sempre.
+func (r *Runner) unasked(p jobs.ScreenParams) string {
+	if p.NoAsk == "" || r.User == nil {
+		return ""
+	}
+	u, err := r.User()
+	if err != nil || !strings.EqualFold(u, p.NoAsk) {
+		r.Logger.Warn("tela remota: a exceção não vale agora, e a pergunta vai para a tela", "sessao", p.Session, "autorizada", p.NoAsk, "na_tela", u, "error", err)
+		return ""
+	}
+	return u
 }
 
 // tellPause: entre uma tentativa e outra de dizer o estado.
@@ -127,8 +151,8 @@ func (r *Runner) tell(ctx context.Context, session, state, detail string) {
 	r.Logger.Warn("tela remota: estado não enviado", "sessao", session, "estado", state, "error", err)
 }
 
-// loop: captura, manda, aplica as entradas, até o fim. Devolve o motivo.
-func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source) string {
+// loop: captura, manda, aplica as entradas, até o fim. Devolve o motivo. account: a conta da tela que abriu sem a pergunta.
+func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source, account string) string {
 	every, giveUp := r.FrameEvery, r.GiveUp
 	if every <= 0 {
 		every = 250 * time.Millisecond
@@ -168,6 +192,9 @@ func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source) stri
 			}
 		}
 		up := Upload{State: protocol.ScreenStateActive}
+		if account != "" {
+			up.Detail = protocol.ScreenUnasked + account
+		}
 		if pending != nil {
 			up.JPEG, up.W, up.H, up.ScreenW, up.ScreenH = pending, pw, ph, psw, psh
 		}
@@ -186,7 +213,7 @@ func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source) stri
 			sleep(ctx, time.Second)
 			continue
 		}
-		lastOK, pending = r.now(), nil
+		lastOK, pending, account = r.now(), nil, ""
 		if reply.End {
 			return "encerrada pelo servidor: " + reply.Reason
 		}

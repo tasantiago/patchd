@@ -97,7 +97,7 @@ func (p bootPlan) Path() string {
 	return strings.Join(l, " → ")
 }
 
-// bootFleet lê o parque inteiro, sem os Macs.
+// bootFleet lê o parque inteiro, sem os Macs e sem os que estão fora do controle da BIOS.
 func (a *api) bootFleet(ctx context.Context) ([]bootPlan, error) {
 	rows, err := a.store.BootFleet(ctx, protocol.CapabilityBoot)
 	if err != nil {
@@ -107,11 +107,19 @@ func (a *api) bootFleet(ctx context.Context) ([]bootPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	open, err := a.store.Exceptions(ctx, store.ExceptionFilter{Kind: store.ExceptionBIOS, Open: true, Limit: 5000})
+	if err != nil {
+		return nil, err
+	}
+	exempt := map[string]bool{}
+	for _, x := range open {
+		exempt[x.MachineID] = true
+	}
 	now := a.now()
 	out := make([]bootPlan, 0, len(fleet))
 	for _, e := range fleet {
 		r, ok := rows[e.ID]
-		if !ok || strings.Contains(strings.ToLower(e.Manufacturer), "apple") {
+		if !ok || exempt[e.ID] || biosSkip(store.MachineHardware{Manufacturer: e.Manufacturer, Model: e.Model}) {
 			continue
 		}
 		p := bootPlan{ID: e.ID, Name: cmp.Or(e.Name, short(e.ID)), Tombo: e.Asset.Tombo, Building: e.Loc.Building, Place: placeOrNone(cmp.Or(e.Loc.Building, visitNoPlace)), Room: texto.PlaceName(e.Loc.Room), row: r}

@@ -92,7 +92,8 @@ clicar e a área de transferência.
    real acorda o agente.
 3. O agente confere a assinatura e mostra a **pergunta na tela** de quem está logado
    (`WTSSendMessage`, por cima de tudo): "*admin* quer ver (e controlar) a tela deste
-   computador. Motivo: ... Permitir?". Sem resposta em 60 segundos, a resposta é **não**.
+   computador. Motivo: ... Permitir?". Sem resposta em 60 segundos, a resposta é **não**. Num computador com [exceção](excecoes.md), o job leva a conta autorizada; se for ela que está na
+   tela, a pergunta não aparece.
 4. Com o sim, o agente abre um **auxiliar** (o próprio `patchd-agent.exe tela-auxiliar`) com o
    token do SYSTEM, colocado na sessão do usuário. Só assim dá para ver a tela dele: o serviço
    roda na sessão 0, que não tem tela. O auxiliar não fala com a rede, só com o agente, por
@@ -118,7 +119,7 @@ clicar e a área de transferência.
 | | Decisão | Por quê |
 |---|---|---|
 | D1 | **Desligada por padrão** (`PATCHD_TELA`, Configuração › Parâmetros) | É acesso novo à tela das pessoas; liga quem decide |
-| D2 | **Aceite na tela, sempre**; sem ninguém logado, não abre | Sem exceção pelo painel. Não há acesso a máquina sem ninguém (o RustDesk com senha temporária, que fazia isso, saiu do patchd em 11/12/2026) |
+| D2 | **Aceite na tela**; sem ninguém logado, não abre | A única exceção é a da TV e do painel, sem pessoa para aceitar: por computador, com prazo e só com a conta autorizada na tela ([excecoes.md](excecoes.md), 31/12/2026). Não há acesso a máquina sem ninguém (o RustDesk com senha temporária, que fazia isso, saiu do patchd em 11/12/2026) |
 | D3 | **Só admin**, motivo obrigatório, auditoria antes | Como o terminal |
 | D4 | **Uma sessão por máquina**, três por admin ao mesmo tempo, e **dez pedidos por admin por hora** | Contra abuso e engano: cada pedido põe uma pergunta na tela de alguém |
 | D5 | **Só quem abriu vê**: a página, o vídeo e os comandos conferem o dono da sessão | Um link copiado não serve para outro admin |

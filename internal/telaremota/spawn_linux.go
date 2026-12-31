@@ -26,6 +26,18 @@ var ErrNoReader = errors.New("a sessão usa o Wayland, e falta o programa que l�
 // CanAsk: o computador tem como fazer a pergunta.
 func CanAsk() bool { return askscreen.New().Available() }
 
+// UserOnScreen: a conta da sessão que a Tela remota mostraria agora. Se a tela não se deixa ver, o erro leva à pergunta, que explica.
+func UserOnScreen() (string, error) {
+	s, err := askscreen.New().Session()
+	if err != nil {
+		return "", err
+	}
+	if b := linuxfacts.New(nil, nil).ScreenBlock(); b != "" {
+		return "", errors.New("a tela não se deixa ver: " + b)
+	}
+	return s.User, nil
+}
+
 // AskOnScreen mostra a pergunta na tela de quem está logado ("Não" como padrão) e espera a resposta por até 1 minuto. Sem resposta: não.
 func AskOnScreen(ctx context.Context, p jobs.ScreenParams) (bool, error) {
 	a := askscreen.New()
