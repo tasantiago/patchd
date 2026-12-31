@@ -74,13 +74,14 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (94)
+## Sessão (página) (95)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
 | Método | Caminho |
 |---|---|
 | GET | `/painel/ajuda` |
+| GET | `/painel/alertas/antivirus` |
 | GET | `/painel/alertas` |
 | GET | `/painel/aneis` |
 | GET | `/painel/ao-vivo` |
@@ -204,12 +205,13 @@ Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da p
 | POST | `/painel/autenticador/remover` |
 | POST | `/painel/autenticador/reserva` |
 
-## Atendimento (ação) (40)
+## Atendimento (ação) (41)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
 | Método | Caminho |
 |---|---|
+| POST | `/painel/alertas/antivirus/reconhecer` |
 | POST | `/painel/alertas/{id}/reconhecer` |
 | POST | `/painel/atendimento/lote` |
 | POST | `/painel/atendimento/novo` |

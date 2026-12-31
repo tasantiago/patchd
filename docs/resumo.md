@@ -21,6 +21,7 @@ contato, dias sem contato, versão do agente e o ID no patchd. As horas são as 
 | Agente sem contato, e cada indício | O indício, quando e quem viu o computador depois, e o que conferir ([Sem o agente](cobertura.md)) |
 | Atualizações | Quantas pendentes, quantas já exploradas e o motivo |
 | Com risco grave | Quais são os riscos ([Segurança dos dispositivos](seguranca-dispositivos.md)) |
+| Sem antivírus | Não instalado ou parado, o que se viu, desde quando e quem reconheceu ([O alerta](antivirus-servicos.md#o-alerta-computadores-sem-antivírus)) |
 | Alertas de desempenho | A medida, o valor de agora, o pior, desde quando e quem reconheceu |
 | Com erro na busca de patches | O erro e a última busca que deu certo |
 | Tarefas com falha em 24 h | A tarefa, o resultado, o detalhe, a hora e quem pediu |

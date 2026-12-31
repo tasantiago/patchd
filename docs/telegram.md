@@ -69,6 +69,8 @@ saída é `api.telegram.org:443`.
    - **Alertas de desempenho** (`desempenho`): os alertas de CPU, memória e disco que abriram
      (docs/monitoramento.md), com a máquina, a medida e o pico; um aviso por alerta. O
      reconhecido no painel não avisa.
+   - **Computadores sem antivírus** (`dispositivos`): os serviços cadastrados em Shield › Política não estão rodando; um aviso só, com os novos
+     ([antivirus-servicos.md](antivirus-servicos.md#o-alerta-computadores-sem-antivírus)).
    - **Computadores menos protegidos** (`dispositivos`): a proteção de um computador caiu
      (firewall desligado, antivírus parado, logon automático...) ou apareceu um **administrador
      novo**; no Linux, também quando mexem na [conta de suporte](admin-local.md#se-alguém-mexer-na-conta). Um aviso por passada, junto por conferência; a primeira coleta de uma máquina não

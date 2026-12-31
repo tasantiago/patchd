@@ -193,6 +193,16 @@ func (a *api) summary(ctx context.Context, admin bool) (groups []summaryGroup, u
 	}
 	add(list("risco-grave", "Com risco grave", "segurança do dispositivo", "/painel/seguranca", "v-vermelho", []string{"Riscos graves", "Quantos", "Visto em"}, rows))
 
+	avs, err := a.store.AntivirusAlerts(ctx, store.AntivirusFilter{Open: true, Limit: math.MaxInt32})
+	if err != nil {
+		return nil, nil, err
+	}
+	rows = nil
+	for _, x := range avs {
+		rows = append(rows, row(x.MachineID, "", antivirusKindLabel(x.Kind), x.Detail, local(x.Since), local(x.SeenAt), x.AckBy, x.AckNote))
+	}
+	add(list("sem-antivirus", "Sem antivírus", "os serviços cadastrados não estão rodando", antivirusURL, "v-vermelho", []string{"Situação", "O que se viu", "Desde", "Última leitura", "Reconhecido por", "Nota"}, rows))
+
 	miss, err := a.store.MissingCases(ctx, store.MissingFilter{Open: true, Limit: 5000})
 	if err != nil {
 		return nil, nil, err

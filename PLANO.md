@@ -854,3 +854,4 @@ Pedido: *"verifique se é possível fazer mais alguma melhoria"* nos menus; *"as
 - [x] EXC3 As VMs fora do controle da BIOS sozinhas, o servidor físico por decisão de um administrador, e a lista Servidores e VMs
 - [x] EXC4 Os menus: grupos que dizem o que têm dentro, a trilha do topo com os mesmos nomes, um número só em Atualizações, e nenhum texto mandando para "Automação", que não existe mais
 - [x] EXC5 Resumo e planilhas: os números do `/resumo` do Telegram no painel, cada um com a lista de computadores em Excel ou CSV, com o tipo de cada um (docs/resumo.md)
+- [x] EXC6 Alertas › Antivírus: os computadores em que os serviços cadastrados não estão rodando, separados entre parado e não instalado, com aviso no canal e planilha (docs/antivirus-servicos.md)

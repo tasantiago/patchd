@@ -63,7 +63,7 @@ func FleetCounts(ctx context.Context, st Store, opts ...Option) (robo, pagina ma
 	}
 	robo = map[string]int{"todos": s.Total, "com-contato": s.Online, "em-dia": s.Compliance["em_dia"], "com-pendencias": s.Compliance["faltando"], "aguardando-reinicio": s.Compliance["reboot_pendente"],
 		"sem-dados-recentes": s.Compliance["sem_dado_recente"], "sem-avaliacao": s.Compliance["desconhecido"], "sem-contato": s.Stalled, "risco-grave": s.SecBad, "desaparecidos": s.Missing,
-		"nao-autorizados": s.Forbidden, "desempenho": s.PerfOpen, "erro-na-busca": s.Sources, "agente-parou": s.Recovery, "sem-central": s.NoCentral, "registro-recusado": s.Refused,
+		"nao-autorizados": s.Forbidden, "desempenho": s.PerfOpen, "sem-antivirus": s.NoAntivirus, "erro-na-busca": s.Sources, "agente-parou": s.Recovery, "sem-central": s.NoCentral, "registro-recusado": s.Refused,
 		"sem-agente": s.Agentless, "tarefas-com-falha": s.JobsFailed}
 	for k, n := range s.BySignal {
 		robo["sem-contato-"+k] = n

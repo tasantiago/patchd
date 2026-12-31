@@ -928,7 +928,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <p class="grupo"><span class="rot">Visão geral</span></p>
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcSistema + `<span class="rot">Início</span></a>
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
-<a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
+<a href="/painel/alertas" title="Alertas de desempenho e antivírus" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho e de antivírus abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/sistemas" title="Os sistemas da instituição estão no ar?" {{if eq .Nav "sistemas"}}class="ativo" aria-current="page"{{end}}>` + icServidores + `<span class="rot">Sistemas</span>{{with .Badges.Down.Surprise}}<span class="cont" title="sistemas fora do ar agora">{{.}}</span>{{end}}</a>
 <a href="/painel/resumo" title="Resumo e planilhas: os números do parque, para baixar em Excel ou CSV" {{if eq .Nav "resumo"}}class="ativo" aria-current="page"{{end}}>` + icPlanilha + `<span class="rot">Resumo e planilhas</span></a>
 <a href="/painel/mes" title="Relatório do mês" {{if eq .Nav "mes"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Relatório do mês</span></a>
@@ -2338,6 +2338,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{define "alertas"}}{{template "topo" .}}
 <h1>Alertas de desempenho</h1>
+{{template "alertas-telas" .Top}}
 <div class="card"><div class="card-cab"><h2>{{if .All}}Todos{{else}}Abertos{{end}}</h2><span class="muted">{{.Open}} abertos · {{.Unacked}} sem reconhecimento</span></div>
 <nav class="abas" aria-label="filtro dos alertas">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 <form class="busca" method="get" action="/painel/alertas">{{if .All}}<input type="hidden" name="estado" value="todos">{{end}}{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}<input type="search" name="busca" value="{{.Q}}" maxlength="100" placeholder="Computador, prédio ou sala" aria-label="buscar nos alertas"><button type="submit">Buscar</button>{{if .Q}} <a href="{{.Back}}">Limpar</a>{{end}}</form>

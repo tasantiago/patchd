@@ -54,6 +54,7 @@ var screens = []screen{
 
 	{Path: "/painel/ao-vivo", Name: "Ao vivo", Words: "agora graficos mostradores tv monitor tempo real"},
 	{Path: "/painel/alertas", Name: "Alertas", Words: "desempenho cpu memoria disco cheio espaco reconhecer"},
+	{Path: "/painel/alertas/antivirus", Name: "Computadores sem antivírus", Where: "Alertas", Words: "servicos parado nao instalado trend apex defender desprotegido"},
 	{Path: "/painel/sistemas", Name: "Sistemas da instituição", Words: "no ar fora caiu manutencao programada monitor servicos site"},
 	{Path: "/painel/resumo", Name: "Resumo e planilhas", Words: "relatorio exportar baixar excel xlsx csv planilha numeros sem contato"},
 	{Path: "/painel/mes", Name: "Relatório do mês", Words: "chefia mensal numeros imprimir"},

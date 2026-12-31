@@ -135,6 +135,11 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 				v.Signals = append(v.Signals, dashboardSignal{Label: "Alertas para reconhecer", Detail: "Investigue CPU, memória e espaço em disco.", N: unacked, Href: "/painel/alertas", Color: "atencao"})
 			}
 		}
+		if open, unacked, err := a.store.AntivirusCounts(ctx); err != nil {
+			issue("Alertas do antivírus", err)
+		} else if open > 0 {
+			v.Signals = append(v.Signals, dashboardSignal{Label: "Computadores sem antivírus", Detail: fmt.Sprintf("Os serviços cadastrados não estão rodando; %d sem reconhecimento.", unacked), N: open, Href: antivirusURL, Color: "erro"})
+		}
 		if n, err := a.store.JobsFinishedSince(ctx, []string{jobs.StateFailed, jobs.StateRejected, jobs.StateExpired}, now.Add(-24*time.Hour)); err != nil {
 			issue("Resultados de jobs", err)
 			v.KPIs = append(v.KPIs, dashboardKPI("execucoes", "Jobs sem sucesso · 24 h", 0, false, "falhos, recusados ou expirados", "/painel/jobs", ""))

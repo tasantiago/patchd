@@ -172,6 +172,11 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 	} else {
 		errs = append(errs, err)
 	}
+	if _, unacked, err := a.store.AntivirusCounts(ctx); err == nil {
+		n.Alerts += unacked
+	} else {
+		errs = append(errs, err)
+	}
 	if k, err := a.store.MacCount(ctx); err == nil {
 		n.Macs = k
 	} else {

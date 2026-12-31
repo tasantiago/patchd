@@ -51,7 +51,7 @@ type alertsView struct {
 	// A busca e as páginas; List: o que os formulários mandam de volta, para voltar ao mesmo lugar.
 	Q                       string
 	List                    alertList
-	Tabs                    []alertTab
+	Top, Tabs               []alertTab
 	Shown, Prev, Next, Back string
 }
 
@@ -313,6 +313,12 @@ func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "contar alertas", err)
 		return
 	}
+	av, _, err := a.store.AntivirusCounts(ctx)
+	if err != nil {
+		a.internalError(w, r, "contar alertas", err)
+		return
+	}
+	v.Top = alertTops(false, v.Open, av)
 	a.render(w, r, http.StatusOK, "alertas", v)
 }
 

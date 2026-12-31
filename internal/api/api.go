@@ -190,6 +190,13 @@ type Store interface {
 	HostState(ctx context.Context, machineID string) (store.HostState, bool, error)
 	// Lista de Equipamentos (Aula 12.2).
 	InventoryList(ctx context.Context) ([]store.InventoryRow, error)
+	// Os serviços do antivírus (antivirusalerts.go).
+	ServiceReadings(ctx context.Context) ([]store.ServiceReading, error)
+	SoftwareNamed(ctx context.Context, machines, pieces []string) (map[string]string, error)
+	SaveAntivirusCheck(ctx context.Context, found []store.AntivirusFinding, fixed, out []string, now time.Time, confirm time.Duration) (opened, closed int, err error)
+	AntivirusAlerts(ctx context.Context, f store.AntivirusFilter) ([]store.AntivirusAlert, error)
+	AntivirusCounts(ctx context.Context) (open, unacked int, err error)
+	AckAntivirusAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error)
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	// MacPrograms: os programas da pasta Aplicativos dos Macs (incluir programa de Mac).
@@ -678,6 +685,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 	if a.bg != nil {
 		safego.Loop(a.bg, a.logger, "Shield", a.shieldLoop)                           // Atende+ Shield: sai na hora sem PostgreSQL
+		safego.Loop(a.bg, a.logger, "antivírus", a.antivirusLoop)                     // docs/antivirus-servicos.md
 		safego.Loop(a.bg, a.logger, "queda em massa", a.outageLoop)                   // para o painel e o canal
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
 		safego.Loop(a.bg, a.logger, "senha da BIOS", a.biosAutoLoop)                  // docs/bios-rotacao.md
@@ -977,26 +985,28 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/maquinas/{id}/historico", a.adminAction(a.mergedHistoryPage))
 	mux.Handle("GET /painel/maquinas/{id}/historico/{kind}/{report}", a.adminAction(a.mergedHistoryReport))
 	mux.Handle("GET /painel/jobs", a.panelPage(a.jobsPage))
-	mux.Handle("GET /painel/perguntas", a.adminAction(a.questionsPage))                                                                    // perguntas ao parque: só admin (lê registro e arquivos)
-	mux.Handle("POST /painel/perguntas", a.sameOrigin(a.adminAction(a.askAction)))                                                         // perguntas ao parque
-	mux.Handle("GET /painel/perguntas/{id}", a.adminAction(a.questionPage))                                                                // perguntas ao parque
-	mux.Handle("GET /painel/perguntas/{id}/csv", a.adminAction(a.questionCSV))                                                             // perguntas ao parque
-	mux.Handle("GET /painel/perguntas/{id}/item", a.adminAction(a.questionItemPage))                                                       // perguntas por usuário: quem tem o item
-	mux.Handle("GET /painel/shield", a.panelPage(a.shieldPage))                                                                            // Atende+ Shield (docs/shield.md)
-	mux.Handle("GET /painel/shield/equipamentos.csv", a.panelPage(a.shieldMachinesCSV))                                                    // Atende+ Shield
-	mux.Handle("GET /painel/shield/pessoas.csv", a.panelPage(a.shieldPlayersCSV))                                                          // Atende+ Shield
-	mux.Handle("POST /painel/shield/politica", a.sameOrigin(a.adminAction(a.shieldPolicyAction)))                                          // Atende+ Shield
-	mux.Handle("POST /painel/shield/missoes", a.sameOrigin(a.adminAction(a.shieldMissionAction)))                                          // Atende+ Shield
-	mux.Handle("POST /painel/shield/missoes/{id}/estado", a.sameOrigin(a.adminAction(a.shieldMissionStateAction)))                         // Atende+ Shield
-	mux.Handle("POST /painel/shield/excecoes", a.sameOrigin(a.adminAction(a.shieldExceptionAction)))                                       // Atende+ Shield
-	mux.Handle("POST /painel/shield/excecoes/{id}/revogar", a.sameOrigin(a.adminAction(a.shieldRevokeAction)))                             // Atende+ Shield
-	mux.Handle("POST /painel/shield/andares", a.sameOrigin(a.adminAction(a.shieldFloorsAction)))                                           // Atende+ Shield: nomes das faixas como andares
-	mux.Handle("POST /painel/shield/pessoas/{id}/ajuste", a.sameOrigin(a.adminAction(a.shieldAdjustAction)))                               // Atende+ Shield: a compensação do admin, auditada
-	mux.Handle("POST /painel/shield/zerar", a.sameOrigin(a.adminAction(a.shieldResetAction)))                                              // Atende+ Shield: zera o XP de todos, auditado
-	mux.Handle("POST /painel/shield/competicoes", a.sameOrigin(a.adminAction(a.shieldCompetitionAction)))                                  // Atende+ Shield: grupos de competição
-	mux.Handle("POST /painel/shield/competicoes/{id}/excluir", a.sameOrigin(a.adminAction(a.shieldCompetitionDeleteAction)))               // Atende+ Shield
-	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                                             // live.go: dashboards ao vivo
-	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                                           // docs/monitoramento.md
+	mux.Handle("GET /painel/perguntas", a.adminAction(a.questionsPage))                                                      // perguntas ao parque: só admin (lê registro e arquivos)
+	mux.Handle("POST /painel/perguntas", a.sameOrigin(a.adminAction(a.askAction)))                                           // perguntas ao parque
+	mux.Handle("GET /painel/perguntas/{id}", a.adminAction(a.questionPage))                                                  // perguntas ao parque
+	mux.Handle("GET /painel/perguntas/{id}/csv", a.adminAction(a.questionCSV))                                               // perguntas ao parque
+	mux.Handle("GET /painel/perguntas/{id}/item", a.adminAction(a.questionItemPage))                                         // perguntas por usuário: quem tem o item
+	mux.Handle("GET /painel/shield", a.panelPage(a.shieldPage))                                                              // Atende+ Shield (docs/shield.md)
+	mux.Handle("GET /painel/shield/equipamentos.csv", a.panelPage(a.shieldMachinesCSV))                                      // Atende+ Shield
+	mux.Handle("GET /painel/shield/pessoas.csv", a.panelPage(a.shieldPlayersCSV))                                            // Atende+ Shield
+	mux.Handle("POST /painel/shield/politica", a.sameOrigin(a.adminAction(a.shieldPolicyAction)))                            // Atende+ Shield
+	mux.Handle("POST /painel/shield/missoes", a.sameOrigin(a.adminAction(a.shieldMissionAction)))                            // Atende+ Shield
+	mux.Handle("POST /painel/shield/missoes/{id}/estado", a.sameOrigin(a.adminAction(a.shieldMissionStateAction)))           // Atende+ Shield
+	mux.Handle("POST /painel/shield/excecoes", a.sameOrigin(a.adminAction(a.shieldExceptionAction)))                         // Atende+ Shield
+	mux.Handle("POST /painel/shield/excecoes/{id}/revogar", a.sameOrigin(a.adminAction(a.shieldRevokeAction)))               // Atende+ Shield
+	mux.Handle("POST /painel/shield/andares", a.sameOrigin(a.adminAction(a.shieldFloorsAction)))                             // Atende+ Shield: nomes das faixas como andares
+	mux.Handle("POST /painel/shield/pessoas/{id}/ajuste", a.sameOrigin(a.adminAction(a.shieldAdjustAction)))                 // Atende+ Shield: a compensação do admin, auditada
+	mux.Handle("POST /painel/shield/zerar", a.sameOrigin(a.adminAction(a.shieldResetAction)))                                // Atende+ Shield: zera o XP de todos, auditado
+	mux.Handle("POST /painel/shield/competicoes", a.sameOrigin(a.adminAction(a.shieldCompetitionAction)))                    // Atende+ Shield: grupos de competição
+	mux.Handle("POST /painel/shield/competicoes/{id}/excluir", a.sameOrigin(a.adminAction(a.shieldCompetitionDeleteAction))) // Atende+ Shield
+	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                               // live.go: dashboards ao vivo
+	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                             // docs/monitoramento.md
+	mux.Handle("GET /painel/alertas/antivirus", a.panelPage(a.antivirusPage))
+	mux.Handle("POST /painel/alertas/antivirus/reconhecer", a.sameOrigin(a.supportAction(a.staleAfter(a.ackAntivirusAction))))
 	mux.Handle("POST /painel/alertas/lote", a.sameOrigin(a.adminAction(a.staleAfter(a.alertBatchAction))))                                 // fechar ou reconhecer em lote
 	mux.Handle("POST /painel/alertas/{id}/reconhecer", a.sameOrigin(a.supportAction(a.staleAfter(a.ackAlertAction))))                      // docs/monitoramento.md
 	mux.Handle("GET /painel/autoatendimento", a.panelPage(a.selfServiceReportPage))                                                        // Aula 17.7

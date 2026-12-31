@@ -243,6 +243,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"auditoria.conferir", "Integridade da auditoria conferida"},
 	// As que ficaram sem rótulo (a trilha mostrava a chave crua); o teste das ações confere.
 	{"alerta.reconhecer", "Alerta reconhecido"},
+	{"alerta.antivirus.reconhecer", "Alerta de computador sem antivírus reconhecido"},
 	{"bios.config.job", "Configurações da BIOS: alteração pedida"},
 	{"bios.boot.lote", "Disco primeiro na inicialização, em lote"},
 	{"bios.parametro.lote", "Um parâmetro da BIOS mudado em lote"},
