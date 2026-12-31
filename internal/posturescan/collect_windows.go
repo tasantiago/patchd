@@ -327,8 +327,11 @@ func admins(p *protocol.Posture) error {
 	defer func() { _ = windows.NetApiBufferFree(mbuf) }()
 	for _, m := range unsafe.Slice((*localGroupMember)(unsafe.Pointer(mbuf)), read) {
 		a := protocol.PostureAdmin{Name: windows.UTF16PtrToString(m.Name)}
-		if a.Name == "" && m.Sid != nil {
-			a.Name = m.Sid.String() // conta apagada: sobra o SID
+		if m.Sid != nil {
+			a.SID = m.Sid.String()
+		}
+		if a.Name == "" {
+			a.Name = a.SID // conta apagada: sobra o SID
 		}
 		a.Group = m.Usage == windows.SidTypeGroup || m.Usage == windows.SidTypeWellKnownGroup || m.Usage == windows.SidTypeAlias
 		if dom, _, ok := strings.Cut(a.Name, `\`); ok && strings.EqualFold(dom, computer) && !a.Group {

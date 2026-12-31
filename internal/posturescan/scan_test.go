@@ -25,6 +25,11 @@ func TestPosturaDeVerdade(t *testing.T) {
 		t.Errorf("sem os administradores: %v", p.Errors)
 	}
 	if runtime.GOOS == "windows" {
+		for _, a := range p.Admins {
+			if a.SID == "" || a.Name == "" || strings.HasSuffix(a.Name, `\`) {
+				t.Errorf("administrador sem o nome ou sem o SID: %+v", a)
+			}
+		}
 		if p.Firewall == nil || p.Firewall.Enabled == nil || p.RDP == nil || p.UAC == nil || p.SMB1 == nil || p.Guest == nil || !p.GuessesKnown || len(p.Errors) > 0 {
 			t.Errorf("faltou leitura: %v", p.Errors)
 		}

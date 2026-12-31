@@ -226,3 +226,41 @@ func TestTentativasDeSenhaNaTela(t *testing.T) {
 		t.Errorf("parou: não é piora: %+v", ev)
 	}
 }
+
+// Sem falar com o domínio, o Windows devolve "DOMINIO\" para cada membro do grupo: não é gente nova, nem quando os nomes voltam.
+func TestAdministradoresSemODominio(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	manda := func(nomes ...string) {
+		checkinCom(t, h, cred, posturaWin(func(p *protocol.Posture) {
+			p.Admins = nil
+			for _, n := range nomes {
+				p.Admins = append(p.Admins, protocol.PostureAdmin{Name: n})
+			}
+		}))
+	}
+	eventos := func() []store.PostureEvent {
+		ev, _ := st.PostureEvents(context.Background(), store.PostureEventFilter{Worse: true})
+		return ev
+	}
+	manda(`EXEMPLO\ana.souza`, `EXEMPLO\bia.lima`)
+	manda(`EXEMPLO\`, `EXEMPLO\`)
+	if ev := eventos(); len(ev) != 0 {
+		t.Fatalf("sem os nomes, virou alerta: %+v", ev)
+	}
+	b := pagina(h, "GET", "/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoTeste, nil).Body.String()
+	for _, quer := range []string{`EXEMPLO\ana.souza`, "não conseguiu perguntar ao domínio"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("aba sem %q", quer)
+		}
+	}
+	manda(`EXEMPLO\ana.souza`, `EXEMPLO\bia.lima`)
+	if ev := eventos(); len(ev) != 0 {
+		t.Fatalf("os nomes voltaram, e virou alerta: %+v", ev)
+	}
+	manda(`EXEMPLO\ana.souza`, `EXEMPLO\bia.lima`, `EXEMPLO\caio`)
+	if ev := eventos(); len(ev) != 1 || ev[0].Detail != `novo administrador: EXEMPLO\caio` {
+		t.Fatalf("o novo de verdade: %+v", ev)
+	}
+}

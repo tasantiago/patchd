@@ -100,6 +100,7 @@ func (a *api) savePosture(ctx context.Context, id string, p protocol.Posture) {
 		fail("ler a anterior", err)
 		return
 	}
+	p.Admins = posture.Recall(old.Data.Admins, p.Admins)
 	if had && samePosture(old.Data, p) {
 		if now.Sub(old.SeenAt) >= postureTouch {
 			if err := a.store.TouchPosture(ctx, id, now); err != nil {
@@ -122,7 +123,7 @@ func (a *api) savePosture(ctx context.Context, id string, p protocol.Posture) {
 			if c.Check == posture.Startup {
 				return slices.ContainsFunc(old.Data.Startup, func(o protocol.PostureStartup) bool { return posture.StartupName(o) == n })
 			}
-			return slices.ContainsFunc(old.Data.Admins, func(o protocol.PostureAdmin) bool { return o.Name == n && !o.Disabled })
+			return posture.WasAdmin(old.Data.Admins, p.Admins, n)
 		})
 		detail := c.Detail
 		if len(c.Added) > 0 && c.Check != posture.Guesses {
@@ -718,6 +719,12 @@ func postureTables(p protocol.Posture, pol posture.Policy) []diagTable {
 				state = "conta desligada"
 			} else if slices.Contains(unexpected, m.Name) {
 				state = "fora do esperado"
+			}
+			if _, none := posture.Nameless(m.Name); none {
+				kind, state = "—", "o Windows não soube o nome"
+			}
+			if m.Stale {
+				t.Note = "o grupo local de administradores. Na última leitura, este computador não conseguiu perguntar ao domínio quem são: os nomes do domínio são os da anterior. Se isso não passar, confira a rede e a relação de confiança em Diagnóstico"
 			}
 			t.Rows = append(t.Rows, []string{m.Name, kind, state})
 		}

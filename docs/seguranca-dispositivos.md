@@ -89,6 +89,18 @@ Em **Configuração › Parâmetros › Segurança dos dispositivos**:
 
 As regras são do servidor: mudam na hora, para todas as máquinas, sem atualizar agente.
 
+### O computador que não falou com o domínio
+
+O grupo Administradores do Windows guarda o número de cada conta (o SID), e o nome o computador
+pergunta ao domínio na hora da leitura. Fora da rede, logo depois de ligar ou com a relação de
+confiança quebrada, o Windows devolve só `EXEMPLO\`, igual para todos. O servidor não toma isso por
+gente nova: mantém os nomes da leitura anterior, diz na aba Segurança que são dela, e não avisa. O
+agente novo manda também o SID, e aí quem entrou no grupo nesse meio-tempo aparece e
+gera o aviso, com o número no lugar do nome.
+
+Se a observação não some de um computador ligado na rede, a causa está nele: a página
+**Diagnóstico** diz se a relação de confiança com o domínio se quebrou.
+
 ## Avisos
 
 Com **computadores menos protegidos** marcado (Parâmetros › Telegram › Avisos no canal, já no
