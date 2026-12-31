@@ -132,6 +132,7 @@ var kinds = map[string]kind{
 	"cli.bios.keygen":             {7, catConfig, nil, false},
 	"cli.session.":                {5, catAuth, nil, false},
 	"exportar.csv":                {3, catFile, []string{"T1213"}, false},
+	"exportar.xlsx":               {3, catFile, []string{"T1213"}, false},
 	"auditoria.":                  {4, catConfig, nil, false},
 	"parametro.":                  {5, catConfig, nil, false},
 	"cli.settings.":               {5, catConfig, nil, false},

@@ -55,6 +55,7 @@ var screens = []screen{
 	{Path: "/painel/ao-vivo", Name: "Ao vivo", Words: "agora graficos mostradores tv monitor tempo real"},
 	{Path: "/painel/alertas", Name: "Alertas", Words: "desempenho cpu memoria disco cheio espaco reconhecer"},
 	{Path: "/painel/sistemas", Name: "Sistemas da instituição", Words: "no ar fora caiu manutencao programada monitor servicos site"},
+	{Path: "/painel/resumo", Name: "Resumo e planilhas", Words: "relatorio exportar baixar excel xlsx csv planilha numeros sem contato"},
 	{Path: "/painel/mes", Name: "Relatório do mês", Words: "chefia mensal numeros imprimir"},
 
 	{Path: "/painel/pessoas", Name: "Quem está ligando?", Where: "Atendimento", Words: "pessoas usuarios telefone ligacao atender", Role: panel.RoleSupport},

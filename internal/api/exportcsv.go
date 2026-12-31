@@ -13,16 +13,20 @@ import (
 // sendCSV responde o arquivo como download. O conteúdo é montado inteiro antes: um erro
 // no meio vira 500, e não um arquivo cortado que parece completo.
 func (a *api) sendCSV(w http.ResponseWriter, r *http.Request, name string, rows int, write func(*bytes.Buffer) error) {
+	a.sendFile(w, r, name, "CSV", "exportar.csv", "text/csv; charset=utf-8", rows, write)
+}
+
+func (a *api) sendFile(w http.ResponseWriter, r *http.Request, name, format, action, contentType string, rows int, write func(*bytes.Buffer) error) {
 	var b bytes.Buffer
 	if err := write(&b); err != nil {
-		a.internalError(w, r, "montar CSV", err)
+		a.internalError(w, r, "montar "+format, err)
 		return
 	}
 	s, _ := SessionFrom(r.Context())
-	a.logger.Info("exportação CSV", "username", s.Username, "path", r.URL.Path, "rows", rows, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "exportar.csv", r.URL.Path, fmt.Sprintf("%d linha(s)", rows))
+	a.logger.Info("exportação "+format, "username", s.Username, "path", r.URL.Path, "rows", rows, "request_id", RequestID(r.Context()))
+	a.audit(r, s, action, r.URL.Path, fmt.Sprintf("%d linha(s)", rows))
 	h := w.Header()
-	h.Set("Content-Type", "text/csv; charset=utf-8")
+	h.Set("Content-Type", contentType)
 	h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")

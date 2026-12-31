@@ -177,7 +177,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"terminal.abrir", "Terminal: sessão aberta (com o motivo)"},
 	{"terminal.comando", "Terminal: comando enviado"},
 	{"terminal.fechar", "Terminal: sessão fechada"},
-	{"exportar.csv", "Exportação CSV"},
+	{"exportar.csv", "Exportação CSV"}, {"exportar.xlsx", "Exportação Excel"},
 	{"acesso.negado", "Acesso negado (perfil)"},
 	// Aula 18.1: a linha de comando (patchd-server no terminal) e a retenção da trilha.
 	{"cli.job.keygen", "Chave de jobs gerada (terminal)"},

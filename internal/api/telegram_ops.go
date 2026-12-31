@@ -433,7 +433,7 @@ func (s fleetSummary) text(publicURL string, admin bool) telegram.HTML {
 		h += telegram.Fmt("\n\n❔ <b>Não deu para ler agora:</b> %s", strings.Join(s.Unread, "; "))
 	}
 	if base != "" {
-		h += "\n\n🔗 " + link("/painel/", "Abrir o painel")
+		h += "\n\n📄 " + link(summaryURL, "Baixar em Excel ou CSV") + "\n🔗 " + link("/painel/", "Abrir o painel")
 	}
 	return h
 }

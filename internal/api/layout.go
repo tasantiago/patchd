@@ -28,6 +28,7 @@ import (
 // página não custar três consultas a mais.
 
 var (
+	icPlanilha   = ui.Icon(`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/>`)
 	icServidores = ui.Icon(`<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h1M7 17h1"/>`)
 	icGuia       = ui.Icon(`<path d="M12 6C9 4 6 4 2 4.5v14C6 18 9 18 12 20c3-2 6-2 10-1.5v-14C18 4 15 4 12 6zm0 0v14"/>`)
 	icFecharMenu = ui.Icon(`<path d="m6 6 12 12M6 18 18 6"/>`)
@@ -397,6 +398,7 @@ var navHome = map[string]struct {
 	"inventario":      {crumb{"Inventário", "/painel/inventario"}, []string{"Equipamentos"}},
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
 	"visita":          {crumb{"Visita ao prédio", "/painel/visita"}, nil},
+	"resumo":          {crumb{"Resumo e planilhas", "/painel/resumo"}, nil},
 	"mes":             {crumb{"Relatório do mês", "/painel/mes"}, nil},
 	"renovacao":       {crumb{"Renovação", "/painel/renovacao"}, nil},
 	"servidores":      {crumb{"Servidores e VMs", "/painel/servidores"}, nil},

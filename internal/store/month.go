@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -29,6 +30,15 @@ func (p *Postgres) JobTallies(ctx context.Context, from, to time.Time) ([]JobTal
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[JobTally])
+}
+
+// JobsEnded lista os jobs que terminaram num destes estados em [from, to), do último para o primeiro: as linhas que a JobTallies conta.
+func (p *Postgres) JobsEnded(ctx context.Context, states []string, from, to time.Time) ([]JobRow, error) {
+	rows, err := p.pool.Query(ctx, `SELECT `+jobRowCols+` FROM jobs WHERE finished_at >= $1 AND finished_at < $2 AND state = ANY($3) ORDER BY finished_at DESC, id DESC`, from, to, states)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanJobRow)
 }
 
 // MachinesDone: em quantos computadores algum job destes tipos foi concluído em [from, to).
@@ -81,6 +91,15 @@ func (m *Memory) JobTallies(_ context.Context, from, to time.Time) ([]JobTally, 
 	}
 	slices.SortFunc(out, func(a, b JobTally) int { return strings.Compare(a.key(), b.key()) })
 	return out, nil
+}
+
+func (m *Memory) JobsEnded(ctx context.Context, states []string, from, to time.Time) ([]JobRow, error) {
+	list, err := m.Jobs(ctx, "", math.MaxInt32)
+	list = slices.DeleteFunc(list, func(j JobRow) bool {
+		return j.FinishedAt == nil || !within(*j.FinishedAt, from, to) || !slices.Contains(states, j.State)
+	})
+	slices.SortStableFunc(list, func(a, b JobRow) int { return b.FinishedAt.Compare(*a.FinishedAt) })
+	return list, err
 }
 
 func (t JobTally) key() string {
