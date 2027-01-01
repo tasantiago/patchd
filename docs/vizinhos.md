@@ -93,6 +93,19 @@ diz "computador desligado ou equipamento de rede". O TTL 64 também é de celula
 aceita vigiar uma rede que é de uma placa dele, e nada fora da rede da instituição. Entre uma volta e outra, ele sabe quem ligou e a que horas,
 e adianta o check-in para contar. Os outros agentes só pingam quem já está na tabela ARP deles, nas leituras de costume.
 
+**As redes sem vigia.** Em **Descoberta de rede › Redes dos agentes**, o cartão **Vigias da rede** lista as redes em que ninguém vigia, com o prédio, o
+motivo e o que fazer, e as que têm vigia, com o nome de cada um. A visão consolidada avisa quantas estão sem.
+
+| Motivo | O que fazer |
+|---|---|
+| Nenhum computador com o agente | Instalar em um que costume ficar ligado |
+| Nenhum computador com o agente está ligado | Ligar um dos apontados, ou instalar em um que fique ligado |
+| Os agentes ligados são de uma versão que não vigia | Atualizar um dos apontados |
+
+A que só espera o servidor escolher (ele acabou de reiniciar) aparece à parte, sem alarme. Entram as redes em que algum agente falou nos últimos
+30 dias e as em que se viu computador sem o agente, de `/24` em `/24`. Quem fala pelo relé fica de fora: a rede da casa de alguém não é da instituição.
+À noite, com os computadores desligados, é normal a lista crescer.
+
 **O aviso.** O computador ligado, sem o agente, sai no canal do Telegram (e no e-mail, se marcado) com o nome, o endereço, o sistema,
 a hora em que ligou e o computador mais perto com o agente, com o prédio. De quando ele liga até o aviso, passam até uns 6 minutos com o vigia a
 cada 5. Os que ligam logo depois vão juntos, de 4 em 4 minutos no mínimo. Cada computador avisa **uma vez por dia**; o que só o
@@ -207,7 +220,7 @@ perfil administrador, requisição POST e as verificações de origem existentes
 - O Windows com o ping fechado e nenhuma das portas conhecidas aberta não aparece como ligado: fica "não se sabe".
 - Nem toda placa responde com o computador desligado: o silêncio quer dizer desligado ou fora da rede.
 - O vigia alcança a `/24` em volta dele. Numa rede maior, as outras partes precisam de um agente em cada uma.
-- Uma rede sem nenhum agente ligado não tem vigia.
+- Uma rede sem nenhum agente ligado não tem vigia: o painel mostra quais são. A que não tem agente e ninguém viu não aparece, porque o patchd não sabe dela.
 - A tabela ARP só tem quem já conversou com a máquina. Uma estação desligada, ou que nunca
   falou com ela, só aparece na varredura (ou na descoberta do servidor).
 - O tipo é palpite, com o motivo à vista; a etiqueta corrige. Uma estação com o firewall

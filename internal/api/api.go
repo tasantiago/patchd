@@ -181,6 +181,7 @@ type Store interface {
 	EachQuestionItem(ctx context.Context, id int64, fn func(store.QuestionItem) error) error
 	SetCheckinRelay(ctx context.Context, id string, relay bool) error // docs/rele.md
 	CheckinRelay(ctx context.Context, id string) (*bool, error)
+	MachinesOnRelay(ctx context.Context) ([]string, error)
 	SetMachineCapabilities(ctx context.Context, id string, caps []string) error                      // fechar o programa com aviso
 	MarkJobsUnblocked(ctx context.Context, machineID string, ids []int64, at time.Time) (int, error) // tentar assim que fechar
 	// CheckinTLS diz por qual canal chegou o último check-in (nil: nenhum desde a Aula 9.2).

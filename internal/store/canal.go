@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -81,6 +82,29 @@ func (p *Postgres) CheckinRelay(ctx context.Context, id string) (*bool, error) {
 		return nil, nil
 	}
 	return v, err
+}
+
+// MachinesOnRelay: as máquinas ativas que falaram pelo relé da última vez: estão fora da rede da instituição.
+func (p *Postgres) MachinesOnRelay(ctx context.Context) ([]string, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id FROM machines WHERE retired_at IS NULL AND last_checkin_relay ORDER BY id COLLATE "C"`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// MachinesOnRelay na memória.
+func (m *Memory) MachinesOnRelay(context.Context) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []string
+	for id, mm := range m.machines {
+		if mm.retiredAt.IsZero() && mm.checkinRelay != nil && *mm.checkinRelay {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // SetCheckinRelay na memória.

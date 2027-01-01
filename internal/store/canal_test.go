@@ -84,10 +84,16 @@ func TestCanalEPerguntasPostgres(t *testing.T) {
 		t.Errorf("sem check-in: %v", *v)
 	}
 	st.SetCheckinRelay(ctx, "canal-1", true)
+	if l, err := st.MachinesOnRelay(ctx); err != nil || len(l) != 1 || l[0] != "canal-1" {
+		t.Fatalf("pelo relé: %v %v", l, err)
+	}
 	if v, _ := st.CheckinRelay(ctx, "canal-1"); v == nil || !*v {
 		t.Errorf("pelo relé: %v", v)
 	}
 	st.SetCheckinRelay(ctx, "canal-1", false)
+	if l, err := st.MachinesOnRelay(ctx); err != nil || len(l) != 0 {
+		t.Fatalf("de volta à rede: %v %v", l, err)
+	}
 	if v, _ := st.CheckinRelay(ctx, "canal-1"); v == nil || *v {
 		t.Errorf("de dentro: %v", v)
 	}

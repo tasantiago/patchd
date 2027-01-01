@@ -339,5 +339,6 @@ var _ = template.Must(pages.New("vizinhos-maquina").Parse(`{{with .}}<div class=
 const neighborsCSS = `
 .ligado-ligado{color:#236048;font-weight:600}.ligado-placa{color:#7a5200}.ligado-antes{color:var(--muted)}
 .vizinhos-acoes{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 .6rem}.vizinhos-acoes form{margin:0;display:flex;gap:.4rem;align-items:center}
-#vizinhos h3{margin:1.2rem 0 .2rem;font-size:1rem}
+.vigia-sugestoes{margin:.3rem 0 0;padding-left:1.1rem}#vigias td{vertical-align:top}#vigias table{min-width:46rem}
+#vigias h3,#vizinhos h3{margin:1.2rem 0 .2rem;font-size:1rem}
 `

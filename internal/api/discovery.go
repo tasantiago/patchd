@@ -181,6 +181,7 @@ type discoveryView struct {
 	pageBase
 	Ranges    []rangeRow
 	Neighbors *neighborsView // os vizinhos vistos pelos agentes (neighbors.go)
+	Watch     *watchView     // quem vigia cada rede (watchnets.go); nil: os vizinhos estão desligados
 	Hosts     []hostRow      // só os sem agente
 	WithAgent int
 	Alive     int
@@ -296,6 +297,10 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	}
 	v.Hosts = a.discoveryHostRows(hosts, labels)
 	v.WithAgent = len(hosts) - len(v.Hosts)
+	if v.Watch, err = a.watchNets(r.Context(), v.Hosts, v.Neighbors); err != nil {
+		a.internalError(w, r, "ler os vigias da rede", err)
+		return
+	}
 
 	runs, err := a.store.DiscoveryRuns(r.Context(), 5)
 	if err != nil {
