@@ -16,7 +16,8 @@ COMPOSE="${PATCHD_COMPOSE_FILE:-deploy/compose.yaml}"
 # Aula 18.5: o compose monta deploy/secrets/smtp_password mesmo com as notificações
 # desligadas; o arquivo nasce vazio (preencha só se o SMTP pedir login). O mesmo com o token
 # do robô do Telegram (docs/telegram.md): vazio, o Telegram fica desligado.
-for _segredo in smtp_password telegram_token; do
+# E com a senha da conta de leitura do AD (docs/contas-desativadas.md).
+for _segredo in smtp_password telegram_token ldap_service_password; do
   if [ -d deploy/secrets ] && [ ! -e "deploy/secrets/$_segredo" ]; then
     ( umask 077; : > "deploy/secrets/$_segredo" )
   fi

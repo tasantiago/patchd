@@ -388,6 +388,8 @@ func (a *api) tgAccount(ctx context.Context, id int64) (l store.TelegramLink, re
 	switch {
 	case !ok:
 		return l, "Este Telegram não está vinculado. No painel, no menu da sua conta: Meu Telegram (cadastre o autenticador e gere o código).", nil
+	case l.Blocked != "":
+		return l, blockedRefusal(l.Blocked), nil
 	case !telegramLinkValid(l, now):
 		return l, fmt.Sprintf("O vínculo venceu (vale %d dias). Gere um código novo no painel, em Meu Telegram.", int(telegramLinkTTL/(24*time.Hour))), nil
 	case !l.HasTOTP:

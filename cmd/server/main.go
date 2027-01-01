@@ -280,7 +280,8 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			logger.Error("login pelo AD", "error", err)
 			return exitConfig
 		}
-		apiOpts = append(apiOpts, api.WithDirectory(dir), api.WithADInfo(adInfo(adCfg, dir)))
+		apiOpts = append(apiOpts, api.WithDirectory(dir), api.WithADInfo(adInfo(adCfg, dir)),
+			api.WithAccountCheck(accountChecker(params.Lookup, dir.Accounts, time.Now)))
 		// Sem o servidor, o domínio e os grupos: esses valores ficam no .env.
 		logger.Info("login pelo AD ligado (LDAPS, bind como o próprio usuário)",
 			"grupos_admin", len(must(adCfg.GroupLists())), "grupos_leitura", len(second(adCfg.GroupLists())), "base_explicita", adCfg.BaseDN != "")

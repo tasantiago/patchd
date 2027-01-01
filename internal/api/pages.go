@@ -1181,11 +1181,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <form class="inline" method="post" action="/painel/configuracao/telegram/canal-teste"><button type="submit">Mandar mensagem de teste</button> <span class="muted">Publica uma mensagem no canal agora (fica na auditoria).</span></form>
 </div>{{end}}
 {{template "telegram-minha-conta" .}}
-<div class="card"><div class="card-cab"><h2>Contas vinculadas</h2><span class="muted">{{.Linked}} ativa(s){{if .NeedRelink}} · {{.NeedRelink}} vencida(s){{end}}</span></div>
+<div class="card"><div class="card-cab"><h2>Contas vinculadas</h2><span class="muted">{{.Linked}} ativa(s){{if .NeedRelink}} · {{.NeedRelink}} vencida(s){{end}}{{if .NBlocked}} · {{.NBlocked}} bloqueada(s){{end}}</span></div>
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Conta do painel</th><th>Telegram</th><th>Vínculo</th><th>Autenticador</th><th>Desfazer</th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Username}} <span class="muted">({{.Source}})</span>{{if .Mine}} <span class="muted">· você</span>{{end}}</td>
 <td>{{if .Linked}}{{.Telegram}}{{else if .Pending}}<span class="muted">código esperando</span>{{else}}—{{end}}</td>
-<td>{{if .Linked}}{{if .Expired}}<span class="nivel-atencao">vencido em {{.Expires}}</span>{{else}}desde {{.LinkedAt}}, até {{.Expires}}{{end}}{{else}}—{{end}}</td>
+<td>{{if .Blocked}}<span class="nivel-atencao">bloqueado: conta {{.Blocked}} no AD desde {{.BlockedAt}}</span><br><span class="muted">volta sozinho quando a conta for reativada</span>{{else if .Linked}}{{if .Expired}}<span class="nivel-atencao">vencido em {{.Expires}}</span>{{else}}desde {{.LinkedAt}}, até {{.Expires}}{{end}}{{else}}—{{end}}</td>
 <td>{{if .LockedUntil}}<span class="nivel-atencao">travado até {{.LockedUntil}}</span>{{else if .HasTOTP}}cadastrado{{else}}<span class="muted">sem autenticador</span>{{end}}</td>
 <td><form class="inline" method="post" action="/painel/telegram/desvincular"><input type="hidden" name="source" value="{{.Source}}"><input type="hidden" name="usuario" value="{{.Username}}"><button class="perigo" type="submit">Desvincular</button></form></td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="muted">Nenhuma conta cadastrou autenticador ou vínculo ainda.</p>{{end}}
@@ -1344,6 +1344,13 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <span></span><span><button type="submit">Testar</button> <span class="muted">Confere a conexão LDAPS, a senha e os grupos, como o patchd-server ad check. Não abre sessão; a senha não vai para o log.</span></span>
 </form>
 {{with .ADResult}}<h3>Resultado para {{.User}}</h3><dl class="dados">{{range .Lines}}<dt>{{.Label}}</dt><dd{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.Value}}</dd>{{end}}</dl>{{end}}
+{{with .Accounts}}<h3 id="contas-ad">Contas desativadas no AD</h3>
+{{if .On}}<p class="muted">A cada {{.Minutes}} minutos o servidor pergunta ao AD como estão as contas com Telegram vinculado ou sessão aberta. Desativada ou vencida: o robô para de atender e o painel encerra a sessão. Reativada: volta sozinha, com o mesmo vínculo e o mesmo autenticador.</p>
+{{if .Err}}<p class="aviso atencao" role="alert"><strong>A conferência está falhando.</strong> {{.Err}}. Quem for desativado agora continua com o robô até ela voltar{{if .OKAt}} (a última que deu certo foi em {{.OKAt}}){{end}}.</p>{{else if .OKAt}}<p class="aviso ok" role="status">Última conferência em {{.OKAt}}: {{.N}} conta(s).</p>{{else}}<p class="muted">Ainda sem conferência desde que o servidor subiu.</p>{{end}}
+{{if .Hidden}}<p class="aviso atencao">A conta de leitura não enxerga a situação de: {{.Hidden}}. Dê a ela a leitura de <code>userAccountControl</code> e <code>accountExpires</code> nessas contas; sem isso, elas não são bloqueadas.</p>{{end}}
+{{if .Missing}}<p class="muted">Não achadas no AD pela conta de leitura, e por isso não bloqueadas: {{.Missing}}.</p>{{end}}
+<form class="acao" method="post" action="/painel/configuracao/acesso/conferir-contas"><button class="sec" type="submit">Conferir agora</button> <span class="muted">Use depois de reativar alguém, para não esperar.</span></form>
+{{else}}<p class="muted">Desligada: hoje, quem é desativado no AD não entra mais no painel, mas continua com o robô do Telegram até alguém desvincular. Para ligar: uma conta comum do domínio, só para leitura, em Configuração › Parâmetros › Acesso › Conta de leitura do AD, e a senha dela em <code>deploy/secrets/ldap_service_password</code>. O passo a passo está em docs/contas-desativadas.md.</p>{{end}}{{end}}
 {{else}}<p class="muted">Sem PATCHD_LDAP_HOST. Para ligar, defina as PATCHD_LDAP_* no .env e reinicie o servidor.</p>{{end}}</div>
 <div class="card"><div class="card-cab"><h2>Login pelo RHBK (OIDC)</h2><span class="muted">{{if .OIDC}}ligado{{else}}desligado{{end}}</span></div>
 {{with .OIDC}}<dl class="dados"><dt>Emissor</dt><dd><code>{{.Issuer}}</code></dd><dt>Cliente</dt><dd><code>{{.ClientID}}</code> <span class="muted">· o segredo vem de arquivo</span></dd>

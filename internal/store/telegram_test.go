@@ -13,6 +13,7 @@ type contratoTelegram interface {
 	TelegramLinkByID(ctx context.Context, id int64) (TelegramLink, bool, error)
 	SetTelegramTOTP(ctx context.Context, source, username string, sealed []byte, step int64, now time.Time) error
 	SetTelegramRole(ctx context.Context, source, username, role string) error
+	SetTelegramBlocked(ctx context.Context, source, username, reason string, at time.Time) (bool, error)
 	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
 	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (TelegramLink, error)
 	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
@@ -96,6 +97,34 @@ func testarTelegram(t *testing.T, st contratoTelegram) {
 	}
 	if l, _ := st.TelegramLinks(ctx); slices.ContainsFunc(l, func(x TelegramLink) bool { return x.Username == "ninguem" }) {
 		t.Error("anotar o perfil não cria vínculo")
+	}
+	// O bloqueio (a conta desativada no AD): o começo não muda com o motivo, o vínculo fica, e entrar no painel o tira.
+	bloqueia := func(motivo string, at time.Time, quer bool) TelegramLink {
+		t.Helper()
+		if mudou, err := st.SetTelegramBlocked(ctx, "local", "admin", motivo, at); err != nil || mudou != quer {
+			t.Errorf("bloqueio %q: mudou %v, %v", motivo, mudou, err)
+		}
+		l, _, _ := st.TelegramLinkByID(ctx, 777)
+		return l
+	}
+	if l := bloqueia("", agora, false); !l.ADSeen || l.Blocked != "" || l.BlockedAt != nil {
+		t.Errorf("ativa: %+v", l)
+	}
+	bloqueia("desativada", agora, true)
+	bloqueia("desativada", agora.Add(time.Hour), false)
+	if l := bloqueia("vencida", agora.Add(2*time.Hour), true); l.Blocked != "vencida" || l.BlockedAt == nil || !l.BlockedAt.Equal(agora) || !l.HasTOTP {
+		t.Errorf("bloqueada: %+v", l)
+	}
+	if l := bloqueia("", agora, true); l.Blocked != "" || l.BlockedAt != nil {
+		t.Errorf("liberada: %+v", l)
+	}
+	bloqueia("desativada", agora, true)
+	_ = st.SetTelegramRole(ctx, "local", "admin", "atendimento")
+	if l, _, _ := st.TelegramLinkByID(ctx, 777); l.Blocked != "" || l.BlockedAt != nil || l.ADSeen {
+		t.Errorf("entrou no painel: %+v", l)
+	}
+	if mudou, err := st.SetTelegramBlocked(ctx, "local", "ninguem", "desativada", agora); mudou || err != nil {
+		t.Errorf("sem linha: %v %v", mudou, err)
 	}
 	_ = st.SetTelegramTOTP(ctx, "local", "admin", []byte("selado-2"), 50, agora)
 	if got, _, _ := st.TelegramLinkByID(ctx, 777); got.LockedUntil != nil || string(got.TOTPSecret) != "selado-2" || got.TOTPStep != 50 || got.TOTPAt == nil {

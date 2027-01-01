@@ -94,6 +94,13 @@ if [ ! -e "$DIR/telegram_token" ]; then
   echo "Telegram: $DIR/telegram_token criado vazio (cole o token do @BotFather para ligar)."
 fi
 
+# 2b3. Senha da conta de leitura do AD (docs/contas-desativadas.md): existe vazia até alguém ligar
+# a conferência das contas desativadas.
+if [ ! -e "$DIR/ldap_service_password" ]; then
+  ( umask 077; : > "$DIR/ldap_service_password" )
+  echo "AD: $DIR/ldap_service_password criado vazio (opcional; docs/contas-desativadas.md)."
+fi
+
 # 2c. Chave da guarda da senha da BIOS (Aula 21.4): como a do RHBK, o compose monta o arquivo
 # mesmo com a guarda desligada; ele existe vazio até o bios keygen gravar a chave nele. A guarda
 # só liga com PATCHD_BIOS_ESCROW_KEY_FILE no deploy/.env.

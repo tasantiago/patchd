@@ -26,6 +26,10 @@ type TelegramLink struct {
 	LockedUntil      *time.Time
 	LinkedAt         *time.Time
 	Role             string // o perfil no último login da conta (na local, vale o do cadastro)
+	// A conta desativada no AD (docs/contas-desativadas.md): panel.AccountState, ou vazio. ADSeen: já foi achada lá.
+	Blocked   string
+	BlockedAt *time.Time
+	ADSeen    bool
 }
 
 // ErrTelegramCode: código desconhecido, vencido ou já usado.
@@ -34,14 +38,15 @@ var ErrTelegramCode = errors.New("código de vínculo inválido ou vencido")
 // ErrTelegramTaken: o Telegram já está vinculado a outra conta.
 var ErrTelegramTaken = errors.New("este Telegram já está vinculado a outra conta do painel")
 
-const tgCols = `source, username, coalesce(telegram_id, 0), telegram_name, totp_secret, totp_step, totp_at, code_expires, failures, locked_until, linked_at, role`
+const tgCols = `source, username, coalesce(telegram_id, 0), telegram_name, totp_secret, totp_step, totp_at, code_expires, failures, locked_until, linked_at, role, blocked, blocked_at, ad_seen`
 
 func scanTelegram(r pgx.Row) (TelegramLink, error) {
 	var l TelegramLink
 	err := r.Scan(&l.Source, &l.Username, &l.TelegramID, &l.TelegramName, &l.TOTPSecret, &l.TOTPStep, &l.TOTPAt, &l.CodeExpires, &l.Failures,
-		&l.LockedUntil, &l.LinkedAt, &l.Role)
+		&l.LockedUntil, &l.LinkedAt, &l.Role, &l.Blocked, &l.BlockedAt, &l.ADSeen)
 	l.HasTOTP = len(l.TOTPSecret) > 0
 	l.CodeExpires, l.LockedUntil, l.LinkedAt, l.TOTPAt = utc(l.CodeExpires), utc(l.LockedUntil), utc(l.LinkedAt), utc(l.TOTPAt)
+	l.BlockedAt = utc(l.BlockedAt)
 	return l, err
 }
 
@@ -72,10 +77,25 @@ func (p *Postgres) SetTelegramTOTP(ctx context.Context, source, username string,
 	return err
 }
 
-// SetTelegramRole anota o perfil da conta, se ela tem linha (o login no painel e o cadastro chamam).
+// SetTelegramRole anota o perfil da conta, se ela tem linha (o login no painel e o cadastro chamam). Quem acabou de entrar
+// está ativo: o bloqueio sai, e a próxima conferência do AD parte do zero.
 func (p *Postgres) SetTelegramRole(ctx context.Context, source, username, role string) error {
-	_, err := p.pool.Exec(ctx, `UPDATE telegram_links SET role = $3 WHERE source = $1 AND username = $2 AND role <> $3`, source, username, role)
+	_, err := p.pool.Exec(ctx, `UPDATE telegram_links SET role = $3, ad_seen = ad_seen AND blocked = '', blocked = '', blocked_at = NULL
+		WHERE source = $1 AND username = $2 AND (role <> $3 OR blocked <> '')`, source, username, role)
 	return err
+}
+
+// SetTelegramBlocked grava o que o AD disse da conta: o motivo do bloqueio, ou vazio (ativa). Devolve se o bloqueio mudou.
+func (p *Postgres) SetTelegramBlocked(ctx context.Context, source, username, reason string, at time.Time) (bool, error) {
+	var changed bool
+	err := p.pool.QueryRow(ctx, `UPDATE telegram_links l SET blocked = $3, ad_seen = true,
+		blocked_at = CASE WHEN $3 = '' THEN NULL WHEN o.blocked = '' THEN $4 ELSE o.blocked_at END
+		FROM (SELECT source, username, blocked, blocked_at FROM telegram_links WHERE source = $1 AND username = $2 FOR UPDATE) o
+		WHERE l.source = o.source AND l.username = o.username RETURNING o.blocked <> $3`, source, username, reason, at).Scan(&changed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return changed, err
 }
 
 // NewTelegramCode guarda o hash do código de vínculo da conta, válido até expires (um código
@@ -224,9 +244,28 @@ func (m *Memory) SetTelegramRole(_ context.Context, source, username, role strin
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if l := m.tgLinks[tgKey(source, username)]; l != nil {
-		l.Role = role
+		l.Role, l.ADSeen = role, l.ADSeen && l.Blocked == ""
+		l.Blocked, l.BlockedAt = "", nil
 	}
 	return nil
+}
+
+func (m *Memory) SetTelegramBlocked(_ context.Context, source, username, reason string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l := m.tgLinks[tgKey(source, username)]
+	if l == nil {
+		return false, nil
+	}
+	changed := l.Blocked != reason
+	switch at := at.UTC(); {
+	case reason == "":
+		l.BlockedAt = nil
+	case l.Blocked == "":
+		l.BlockedAt = &at
+	}
+	l.Blocked, l.ADSeen = reason, true
+	return changed, nil
 }
 
 func (m *Memory) NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error {

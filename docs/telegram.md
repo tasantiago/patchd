@@ -436,7 +436,7 @@ Qualquer pessoa do Telegram acha um robô e escreve para ele. O que ela consegue
 | **Quem está num grupo ou no canal** | Nada: o robô só lê a conversa privada. O botão do canal confere a conta de quem toca e continua no privado |
 | **Quem pega o celular desbloqueado** | Lê o que a pessoa leria e usa um terminal que já esteja aberto. Para aprovar, executar ou abrir terminal, precisa do código; cinco erros travam por 15 minutos, e sai aviso. Ponha senha no Telegram (Configurações › Privacidade › Senha do app) e no autenticador |
 | **Quem tem o código do autenticador de outra pessoa** | Nada, fora do Telegram dela: o código só vale na conta e na conversa de quem confirmou, uma vez |
-| **Quem saiu da equipe** | Conta local: perde na hora. Conta do AD ou do RHBK: vale o perfil do último login no painel, por até 90 dias: **desvincule** em Configuração › Telegram ao tirar a pessoa do grupo |
+| **Quem saiu da equipe** | Conta local: perde na hora. Conta **desativada** no AD: perde em até 5 minutos e, reativada, volta sozinha, com a [conta de leitura](contas-desativadas.md) ligada. Só tirada do grupo, ou sem a conta de leitura: vale o perfil do último login, por até 90 dias: **desvincule** em Configuração › Telegram |
 | **Quem descobre o token do robô** | Lê o que for mandado ao robô e escreve em nome dele; não dá ordens ao servidor. Troque o token no @BotFather |
 
 Duas proteções do terminal (`/ps`, `/cmd` e `/sh`): a mesma mensagem roda **uma vez só**, mesmo que o Telegram a entregue de

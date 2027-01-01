@@ -91,6 +91,7 @@ var kinds = map[string]kind{
 	"login.codigo_recusado":  {6, catAuth, []string{"T1078", "T1110"}, true},
 	"login.codigo_bloqueado": {8, catAuth, []string{"T1078", "T1110"}, true},
 	"login.codigo_reserva":   {5, catAuth, []string{"T1078"}, false},
+	"conta.":                 {3, catAuth, nil, false},
 	"sessao.":                {1, catAuth, nil, false},
 	"acesso.negado":          {5, catIAM, []string{"T1078"}, true},
 	OtherOrigin:              {6, catAuth, nil, true},

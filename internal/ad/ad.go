@@ -1,7 +1,8 @@
 // Package ad confere o login do painel no Active Directory por LDAPS (Aula 7.3).
 //
-// O bind é feito como o próprio usuário (UPN implícito "usuario@dominio"): o patchd
-// não tem conta de serviço nem guarda senha do AD. Com a mesma conexão autenticada, o
+// O bind é feito como o próprio usuário (UPN implícito "usuario@dominio"): o login
+// não usa conta de serviço nem guarda senha do AD (só a conferência das contas
+// desativadas, opcional, usa uma conta de leitura: accounts.go). Com a mesma conexão autenticada, o
 // patchd acha o DN do usuário e pergunta ao AD se ele é membro, direto ou por grupos
 // aninhados, do grupo do perfil admin ou do perfil leitura.
 package ad

@@ -45,7 +45,14 @@ func (a *api) helpColleagues(ctx context.Context, me string) ([]string, error) {
 		return nil, err
 	}
 	for _, l := range links {
-		if l.Source != panel.SourceLocal && attends(l.Role) {
+		if l.Source == panel.SourceLocal {
+			continue
+		}
+		if l.Blocked != "" { // desativada no AD: também não volta por ter atendido há pouco
+			if _, known := local[strings.ToLower(l.Username)]; !known {
+				local[strings.ToLower(l.Username)] = false
+			}
+		} else if attends(l.Role) {
 			add(l.Username)
 		}
 	}

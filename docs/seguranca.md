@@ -149,7 +149,8 @@ quem resolve.
 | | Ameaça | Controle | Lacuna |
 |---|---|---|---|
 | S | Alguém com o celular do plantonista desbloqueado | Toda ação que muda algo pede o código do autenticador, de uso único; cinco erros travam o vínculo por 15 minutos | O que só consulta não pede o código |
-| S | Quem saiu da equipe continua no robô | Conta local: conferida a cada pedido, e o vínculo sai com ela; AD e RHBK: o perfil do último login, com fim em 90 dias | Ao tirar alguém do grupo, desvincule também (Configuração › Telegram) |
+| S | Quem saiu da equipe continua no robô | Conta local: conferida a cada pedido, e o vínculo sai com ela; AD e RHBK: desativada no AD, para em até 5 minutos, com a conta de leitura ligada ([contas-desativadas.md](contas-desativadas.md)); senão, o perfil do último login, com fim em 90 dias | Ao tirar alguém só do grupo, desvincule também (Configuração › Telegram) |
+| I | A senha da conta de leitura do AD, guardada no servidor | Opcional; só em arquivo, fora do log e da tela; a conta é comum, sem grupo; uma senha recusada não é repetida a cada 5 minutos | Quem tomar o servidor lê o AD como um usuário comum leria |
 | T | Nome de máquina ou de programa com HTML na mensagem | `telegram.Fmt` escapa tudo | — |
 | I | Token do robô vazado | Só em arquivo, nunca no log nem na tela; o robô só atende conversa privada de quem está vinculado | Quem tem o token lê o que for mandado ao robô: troque-o no BotFather |
 | S | Estranho, botão copiado, conversa alheia, grupo | A conta é conferida em cada toque e em cada mensagem; nega por padrão ([telegram.md](telegram.md#quem-tenta-atacar-o-robô)) | — |

@@ -87,7 +87,8 @@ type accessView struct {
 	OIDCResult string
 	OIDCOK     bool
 	Users      []localUserRow
-	Local      string // o papel dos usuários locais: contingência ou o login principal
+	Accounts   *accountsView // a conferência das contas desativadas (accounts.go)
+	Local      string        // o papel dos usuários locais: contingência ou o login principal
 }
 
 type adResultView struct {
@@ -98,7 +99,7 @@ type adResultView struct {
 
 // accessView monta a aba Acesso.
 func (a *api) accessView(r *http.Request, s panel.Session, v *settingsView) error {
-	acc := &accessView{AD: a.adInfo}
+	acc := &accessView{AD: a.adInfo, Accounts: a.accountsViewNow()}
 	if a.oidc != nil {
 		c := a.oidc.Public()
 		acc.OIDC = &oidcView{Issuer: c.Issuer, ClientID: c.ClientID, Claim: c.RolesClaim, AdminRole: c.AdminRole, ReadRole: dash(c.ReadRole)}
@@ -499,6 +500,12 @@ func accessFlash(q url.Values, b *pageBase) {
 		b.Error = "Essa é a conta da sua sessão: troque a senha ou remova por outra conta (ou pela linha de comando)."
 	case q.Get("erro") == "ultimo-admin":
 		b.Error = "É o único admin local: a contingência ficaria sem admin. Crie outro antes de remover."
+	case q.Get("contas") == "ok":
+		b.Flash = "Contas conferidas no AD agora."
+	case q.Get("contas") == "falhou":
+		b.Error = "Não deu para conferir as contas no AD: o motivo está no cartão do AD. Ninguém mudou de situação."
+	case q.Get("contas") == "desligada":
+		b.Error = "A conferência das contas está desligada: falta a conta de leitura."
 	case q.Has("encerrada"):
 		b.Flash = fmt.Sprintf("Sessão de %s encerrada: no próximo clique, o painel pede login.", q.Get("encerrada"))
 	case q.Has("encerradas"):

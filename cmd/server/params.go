@@ -741,6 +741,20 @@ func settingDefs(look config.Lookup) []settings.Def {
 		{Key: "PATCHD_LDAP_READ_GROUP", Group: "Acesso", Label: "Grupos de leitura do AD",
 			Help:   "Perfil leitura: veem tudo, não mudam nada. O sAMAccountName, separados por vírgula. Vazio: só os admins entram pelo AD. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
 			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum: só admins entram pelo AD)"), Locked: adOff(look), Sessions: panel.SourceAD},
+		{Key: adServiceUser, Group: "Acesso", Label: "Conta de leitura do AD",
+			Help:   "Para o servidor saber quem foi desativado: enquanto a conta da pessoa estiver desativada no AD, o robô do Telegram não a atende e a sessão dela no painel acaba; reativada, volta sozinha. Uma conta comum do domínio, só para isto, sem grupo de administrador: o sAMAccountName. A senha vai só no arquivo deploy/secrets/ldap_service_password, no servidor. Vazio: desligado. docs/contas-desativadas.md.",
+			Effect: "em até 5 minutos", Check: func(v string) (string, error) {
+				v = panel.NormalizeUsername(v)
+				if v != "" && !panel.ValidUsername(v) {
+					return "", errors.New("use só o nome da conta (sAMAccountName), sem o domínio")
+				}
+				return v, nil
+			}, Show: func(v string) string {
+				if v == "" {
+					return "(vazio: desligado)"
+				}
+				return v
+			}, Locked: adOff(look)},
 		{Key: "PATCHD_OIDC_ADMIN_ROLES", Group: "Acesso", Label: "Papéis admin do RHBK, além do garantido",
 			Help:   oidcGuaranteed(look) + " Outros grupos ou papéis (como vêm no claim) com o perfil admin, separados por vírgula. Tirar um encerra as sessões abertas pelo RHBK (a sua continua).",
 			Effect: "no próximo login", Check: checkRoles, Show: showList("(nenhum além do garantido)"), Locked: oidcOff(look), Sessions: panel.SourceOIDC},

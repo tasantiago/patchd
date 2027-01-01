@@ -511,6 +511,7 @@ type Store interface {
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
 	SetTelegramTOTP(ctx context.Context, source, username string, sealed []byte, step int64, now time.Time) error
 	SetTelegramRole(ctx context.Context, source, username, role string) error
+	SetTelegramBlocked(ctx context.Context, source, username, reason string, at time.Time) (bool, error)
 	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
 	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (store.TelegramLink, error)
 	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
@@ -660,6 +661,7 @@ type api struct {
 	enrolling    chan struct{}                        // registros de computador simultâneos
 	system       *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
 	agentCA      []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
+	accounts     accountsState                        // quem foi desativado no AD (accounts.go)
 	adInfo       *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
 	notifier     *notifierState                       // e-mail para a equipe (Aula 18.5); nil: desligado
 	chrome       chromeCache                          // contadores do menu e logotipo (Aula 19.1)
@@ -692,6 +694,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "FileVault", a.fileVaultLoop)                     // docs/filevault.md
 		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
 		safego.Loop(a.bg, a.logger, "envio ao SIEM", a.siemLoop)                      // docs/siem.md
+		safego.Loop(a.bg, a.logger, "contas do AD", a.accountsLoop)                   // docs/contas-desativadas.md
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
@@ -1124,6 +1127,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/telegram/desvincular", a.sameOrigin(a.supportAction(a.telegramUnlinkAction)))                 // idem
 	mux.Handle("POST /painel/configuracao/autoatendimento", a.sameOrigin(a.adminAction(a.selfServiceOfferAction)))         // Aula 17.1
 	mux.Handle("POST /painel/configuracao/acesso/testar-ad", a.sameOrigin(a.adminAction(a.testADAction)))
+	mux.Handle("POST /painel/configuracao/acesso/conferir-contas", a.sameOrigin(a.adminAction(a.checkAccountsAction)))
 	mux.Handle("POST /painel/configuracao/acesso/testar-oidc", a.sameOrigin(a.adminAction(a.testOIDCAction)))
 	mux.Handle("POST /painel/configuracao/acesso/usuarios", a.sameOrigin(a.adminAction(a.createLocalUserAction)))
 	mux.Handle("POST /painel/configuracao/acesso/usuarios/{name}/senha", a.sameOrigin(a.adminAction(a.resetLocalPasswordAction)))

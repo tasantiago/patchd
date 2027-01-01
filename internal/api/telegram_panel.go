@@ -58,6 +58,7 @@ const (
 
 type telegramRow struct {
 	Source, Username, Telegram, LinkedAt, Expires, LockedUntil, TOTPAt string
+	Blocked, BlockedAt                                                 string // a conta sem valer no AD (accounts.go)
 	Linked, Expired, HasTOTP, Pending, Mine                            bool
 }
 
@@ -81,6 +82,7 @@ type telegramView struct {
 	CodeMinutes        int
 	LinkDays           int
 	Linked, NeedRelink int
+	NBlocked           int
 	Channel            *telegramChannelView // o canal dos avisos (nil: sem canal)
 }
 
@@ -202,11 +204,16 @@ func (a *api) telegramTab(r *http.Request, s panel.Session, v *settingsView) err
 		if l.TOTPAt != nil {
 			row.TOTPAt = a.stamp(*l.TOTPAt)
 		}
+		if row.Blocked = l.Blocked; l.BlockedAt != nil {
+			row.BlockedAt = a.stamp(*l.BlockedAt)
+		}
 		row.Pending = !row.Linked && l.CodeExpires != nil && now.Before(*l.CodeExpires)
 		if l.LockedUntil != nil && now.Before(*l.LockedUntil) {
 			row.LockedUntil = a.stamp(*l.LockedUntil)
 		}
 		switch {
+		case row.Blocked != "":
+			tv.NBlocked++
 		case row.Linked && row.Expired:
 			tv.NeedRelink++
 		case row.Linked:

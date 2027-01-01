@@ -83,6 +83,7 @@ servidor_env() {
   padrao PATCHD_LDAP_BASE_DN ""
   padrao PATCHD_LDAP_ADMIN_GROUP ""
   padrao PATCHD_LDAP_READ_GROUP ""
+  fixo PATCHD_LDAP_SERVICE_PASSWORD_FILE /run/secrets/ldap_service_password
   padrao PATCHD_OIDC_ISSUER ""
   padrao PATCHD_OIDC_CLIENT_ID patchd-painel
   fixo PATCHD_OIDC_CLIENT_SECRET_FILE /run/secrets/oidc_client_secret

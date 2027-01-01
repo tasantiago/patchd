@@ -32,6 +32,8 @@ type User struct {
 	MemberOf    []string // DNs dos grupos dos quais é membro direto
 	Disabled    bool
 	Locked      bool
+	Expires     string // accountExpires, como o AD o devolve; vazio: "0"
+	HideState   bool   // quem busca não tem permissão de ler a situação: os atributos não vêm
 }
 
 // Group é um grupo do diretório; MemberOf faz o aninhamento.
@@ -71,6 +73,17 @@ func Start(t testing.TB, dir Directory) *Server {
 	t.Cleanup(func() { _ = ln.Close() })
 	go s.serve()
 	return s
+}
+
+// SetUser troca uma conta com o servidor no ar; nil apaga.
+func (s *Server) SetUser(sam string, u *User) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u == nil {
+		delete(s.dir.Users, strings.ToLower(sam))
+		return
+	}
+	s.dir.Users[strings.ToLower(sam)] = *u
 }
 
 // Addr é o endereço IP:porta.
@@ -152,7 +165,9 @@ func (s *Server) bind(name, pw string) (int, string) {
 	if !ok || !strings.EqualFold(domain, s.dir.Domain) {
 		return ldap.ResultInvalidCredentials, adBindError("52e")
 	}
+	s.mu.Lock()
 	u, ok := s.dir.Users[strings.ToLower(local)]
+	s.mu.Unlock()
 	switch {
 	case !ok || pw == "" || u.Password != pw:
 		return ldap.ResultInvalidCredentials, adBindError("52e")
@@ -169,16 +184,28 @@ type object struct {
 	class    []string
 	sam      string
 	memberOf []string
-	display  string
+	attrs    map[string]string
 }
 
 func (s *Server) objects() []object {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var out []object
 	for sam, u := range s.dir.Users {
-		out = append(out, object{u.DN, []string{"top", "person", "organizationalPerson", "user"}, sam, u.MemberOf, u.DisplayName})
+		attrs := map[string]string{"displayName": u.DisplayName}
+		if !u.HideState {
+			attrs["userAccountControl"], attrs["accountExpires"] = "512", "0"
+			if u.Disabled {
+				attrs["userAccountControl"] = "514"
+			}
+			if u.Expires != "" {
+				attrs["accountExpires"] = u.Expires
+			}
+		}
+		out = append(out, object{u.DN, []string{"top", "person", "organizationalPerson", "user"}, sam, u.MemberOf, attrs})
 	}
 	for sam, g := range s.dir.Groups {
-		out = append(out, object{g.DN, []string{"top", "group"}, sam, g.MemberOf, ""})
+		out = append(out, object{g.DN, []string{"top", "group"}, sam, g.MemberOf, nil})
 	}
 	return out
 }
@@ -272,10 +299,10 @@ func (s *Server) search(c net.Conn, id int64, op *ber.Packet) {
 	scope, _ := op.Children[1].Int()
 	limit, _ := op.Children[3].Int()
 	filter := op.Children[6]
-	wantDisplay := false
+	var want []string
 	if len(op.Children) > 7 {
 		for _, a := range op.Children[7].Children {
-			wantDisplay = wantDisplay || strings.EqualFold(a.String(), "displayName")
+			want = append(want, a.String())
 		}
 	}
 	s.mu.Lock()
@@ -294,9 +321,10 @@ func (s *Server) search(c net.Conn, id int64, op *ber.Packet) {
 			return
 		}
 		var attrs [][]byte
-		if wantDisplay && o.display != "" {
-			attrs = append(attrs, ber.Cons(ber.TagSequence, ber.Str(ber.TagOctetString, "displayName"),
-				ber.Cons(ber.TagSet, ber.Str(ber.TagOctetString, o.display))))
+		for _, a := range want {
+			if v := o.attrs[a]; v != "" {
+				attrs = append(attrs, ber.Cons(ber.TagSequence, ber.Str(ber.TagOctetString, a), ber.Cons(ber.TagSet, ber.Str(ber.TagOctetString, v))))
+			}
 		}
 		reply(c, id, ber.Cons(ber.ClassApplication|ber.Constructed|4, ber.Str(ber.TagOctetString, o.dn), ber.Cons(ber.TagSequence, attrs...)))
 		n++
