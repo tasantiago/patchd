@@ -182,7 +182,7 @@ func codigoAgora(segredo []byte, delta int64) string {
 
 func msgPriv(id, updateID int64, from int64, text string) telegram.Update {
 	return telegram.Update{UpdateID: updateID, Message: &telegram.Message{MessageID: id, From: &telegram.User{ID: from, FirstName: "Ana"},
-		Chat: telegram.Chat{ID: from, Type: "private"}, Text: text}}
+		Chat: telegram.Chat{ID: from, Type: "private"}, Date: time.Now().Unix(), Text: text}}
 }
 
 func botao(updateID, from int64, data string, msgID int64, privado bool) telegram.Update {
@@ -348,7 +348,7 @@ func TestRoboDeAprovacao(t *testing.T) {
 	}
 	n := 0
 	for _, c := range f.todas() {
-		if c.P["chat_id"] == "@alertas_exemplo" {
+		if c.Metodo == "sendMessage" && c.P["chat_id"] == "@alertas_exemplo" {
 			n++
 		}
 	}

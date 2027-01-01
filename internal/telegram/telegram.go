@@ -105,8 +105,9 @@ type User struct {
 
 // Chat: a conversa (private, group, supergroup, channel).
 type Chat struct {
-	ID   int64  `json:"id"`
-	Type string `json:"type"`
+	ID       int64  `json:"id"`
+	Type     string `json:"type"`
+	Username string `json:"username,omitempty"` // só no público
 }
 
 // Message: uma mensagem.
@@ -229,6 +230,13 @@ func (c *Client) GetMe(ctx context.Context) (User, error) {
 	var u User
 	err := c.call(ctx, "getMe", struct{}{}, &u)
 	return u, err
+}
+
+// GetChat lê um chat. Com Username, ele é público: qualquer pessoa do Telegram o encontra e lê.
+func (c *Client) GetChat(ctx context.Context, chat string) (Chat, error) {
+	var out Chat
+	err := c.call(ctx, "getChat", map[string]any{"chat_id": chat}, &out)
+	return out, err
 }
 
 // GetUpdates espera novidades a partir de offset por até wait (long polling).

@@ -109,6 +109,13 @@ type tgState struct {
 	// sent: o que saiu e o banco ainda não guardou. held: o mesmo, dos resultados e do "avise quando
 	// ligar", que o banco guarda apagando o pedido.
 	sent, held alerts.Unsaved
+	strangers  tgStrangers
+	// reader e offset: até onde o robô deste cliente já leu. O laço que recomeça (a rede caiu) não trata de novo o
+	// que o Telegram ainda não soube que foi lido.
+	reader *telegram.Client
+	offset int64
+	// public: o canal dos avisos é público (tgChannelPublic).
+	public bool
 }
 
 func (a *api) tgStateNow() *tgState {
@@ -204,7 +211,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 	if c == nil {
 		return nil
 	}
-	var offset int64
+	offset := a.tgStateNow().resume(c)
 	var lastAlert, lastResults, lastWeekly, lastCamps time.Time
 	connected, menuLen := false, 0
 	// O resultado de um job pedido pelo robô sai assim que o agente responde (a saída do
@@ -266,6 +273,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			// só mostrava a falha anterior (docs/telegram.md, Operação).
 			connected = true
 			a.logger.Info("robô do Telegram conectado: o Telegram respondeu")
+			a.tgChannelPublic(ctx, c, a.tg.Chat())
 		}
 		if menu := a.tgMenu(); len(menu) != menuLen { // a primeira vez, ou os pedidos foram ligados ou desligados
 			menuLen = len(menu)
@@ -275,6 +283,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 		}
 		for _, u := range ups {
 			offset = max(offset, u.UpdateID+1)
+			a.tgStateNow().read(c, offset)
 			// Uma mensagem que derrubasse o robô voltaria na próxima leitura, e o derrubaria para sempre.
 			safego.Do(a.logger, "mensagem ao robô", func() { a.tgHandle(ctx, c, u) })
 		}
@@ -335,9 +344,13 @@ func (a *api) tgKickResults() {
 func (a *api) tgHandle(ctx context.Context, c *telegram.Client, u telegram.Update) {
 	switch {
 	case u.CallbackQuery != nil:
-		a.tgCallback(ctx, c, *u.CallbackQuery)
+		if a.tgHears(ctx, u.CallbackQuery.From.ID, false) {
+			a.tgCallback(ctx, c, *u.CallbackQuery)
+		}
 	case u.Message != nil && u.Message.Chat.Type == "private" && u.Message.From != nil && !u.Message.From.IsBot:
-		a.tgMessage(ctx, c, *u.Message)
+		if a.tgHears(ctx, u.Message.From.ID, strings.HasPrefix(strings.ToLower(strings.TrimSpace(u.Message.Text)), "/vincular")) {
+			a.tgMessage(ctx, c, *u.Message)
+		}
 	}
 }
 
@@ -410,7 +423,14 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 	switch {
 	case cmd == "/start" || cmd == "/ajuda" || cmd == "/help":
 		h := telegram.HTML(tgHelp)
-		if l, refusal, err := a.tgAccount(ctx, from.ID); err == nil && refusal == "" && l.Role != panel.RoleAdmin {
+		switch l, refusal, err := a.tgAccount(ctx, from.ID); {
+		case err != nil:
+			a.tgRefuse(ctx, c, m.Chat.ID, "", err)
+			return
+		case refusal != "": // o que o robô sabe fazer não é da conta de quem está de fora
+			a.tgSend(ctx, c, m.Chat.ID, tgHelpStranger, nil)
+			return
+		case l.Role != panel.RoleAdmin:
 			h = tgHelpSupport
 		}
 		a.tgSend(ctx, c, m.Chat.ID, a.tgHelpText(h), nil)

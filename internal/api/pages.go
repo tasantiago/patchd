@@ -1171,8 +1171,9 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "telegram-codigo" .}}
 </div>
 {{if and .BotOn (not .ChatOn)}}<div class="card" id="canal-telegram"><div class="card-cab"><h2>Canal dos avisos</h2><span class="muted">sem canal</span></div>
-<p class="aviso atencao">Sem canal, as aprovações novas, o resumo das pendências e os alertas não saem. Crie o canal (ou grupo) da equipe, ponha o robô como <strong>administrador</strong> e informe o ID (<code>-100…</code>) ou o <code>@nome</code> em Configuração › Parâmetros › Telegram › Canal dos avisos.</p></div>{{end}}
+<p class="aviso atencao">Sem canal, as aprovações novas, o resumo das pendências e os alertas não saem. Crie o canal (ou grupo) da equipe, ponha o robô como <strong>administrador</strong> e informe o ID (<code>-100…</code>) em Configuração › Parâmetros › Telegram › Canal dos avisos.</p></div>{{end}}
 {{with .Channel}}<div class="card" id="canal-telegram"><div class="card-cab"><h2>Canal dos avisos</h2><span class="muted"><code>{{.Target}}</code></span></div>
+{{if .Public}}<p class="aviso atencao" role="alert"><strong>Este canal é público.</strong> Qualquer pessoa do Telegram o encontra e lê os nomes dos computadores e o que falta corrigir neles. No Telegram, abra o canal › Editar › Tipo de canal › <strong>Privado</strong>, e informe aqui o ID (<code>-100…</code>) no lugar do <code>@nome</code>.</p>{{end}}
 {{if .Failing}}<p class="aviso atencao" role="alert"><strong>O canal não está recebendo.</strong> {{.Hint}}<br><span class="muted">Última falha em {{.ErrAt}}: {{.Err}}</span></p>{{else if .OKAt}}<p class="aviso ok" role="status">Última entrega ao canal em {{.OKAt}}.</p>{{else}}<p class="muted">Nenhuma mensagem mandada ao canal desde que o servidor subiu: use o teste abaixo para conferir.</p>{{end}}
 <dl class="resumo"><dt>Avisos</dt><dd>{{if .Kinds}}{{.Kinds}}{{else}}—{{end}}; as aprovações novas (correções graves e versões de terceiros) vão sempre, com o botão Aprovar</dd>
 <dt>Resumo das pendências</dt><dd>{{if eq .Digest "desligado"}}desligado{{else}}às {{.Digest}} (no fuso do painel), quando houver o que aprovar{{end}}</dd></dl>

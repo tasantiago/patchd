@@ -70,3 +70,16 @@ func FleetCounts(ctx context.Context, st Store, opts ...Option) (robo, pagina ma
 	}
 	return robo, pagina, err
 }
+
+// SetTelegramStrangersAll troca o limite de respostas a todos os estranhos juntos.
+func SetTelegramStrangersAll(n int) (volta func()) {
+	antes := tgStrangersAll
+	tgStrangersAll = n
+	return func() { tgStrangersAll = antes }
+}
+
+// NewTelegramStrangers: o limite de respostas a quem não tem vínculo.
+func NewTelegramStrangers() func(id int64, linking bool, now time.Time) bool {
+	var s tgStrangers
+	return func(id int64, linking bool, now time.Time) bool { ok, _ := s.allow(id, linking, now); return ok }
+}

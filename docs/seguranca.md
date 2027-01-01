@@ -152,6 +152,10 @@ quem resolve.
 | S | Quem saiu da equipe continua no robô | Conta local: conferida a cada pedido, e o vínculo sai com ela; AD e RHBK: o perfil do último login, com fim em 90 dias | Ao tirar alguém do grupo, desvincule também (Configuração › Telegram) |
 | T | Nome de máquina ou de programa com HTML na mensagem | `telegram.Fmt` escapa tudo | — |
 | I | Token do robô vazado | Só em arquivo, nunca no log nem na tela; o robô só atende conversa privada de quem está vinculado | Quem tem o token lê o que for mandado ao robô: troque-o no BotFather |
+| S | Estranho, botão copiado, conversa alheia, grupo | A conta é conferida em cada toque e em cada mensagem; nega por padrão ([telegram.md](telegram.md#quem-tenta-atacar-o-robô)) | — |
+| T | Comando do terminal entregue duas vezes ou horas depois | Cada mensagem roda uma vez; com mais de 5 minutos na fila, não roda | — |
+| I | Canal dos avisos público | O painel e o log avisam | Quem decide é o dono do canal |
+| D | Enxurrada de quem não tem vínculo | 10 respostas a cada 15 minutos por pessoa, 60 por minuto no total; depois, silêncio | Ler a mensagem ainda custa uma consulta |
 | D | Mensagem que derruba o robô a cada leitura | Cada mensagem é tratada à parte ([seguranca-owasp.md](seguranca-owasp.md), W12) | — |
 
 ### 4.8 Relé na internet ↔ servidor (docs/rele.md)

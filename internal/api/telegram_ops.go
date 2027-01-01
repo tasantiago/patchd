@@ -140,11 +140,11 @@ func (a *api) tgReturns(ctx context.Context, c *telegram.Client) error {
 		if !back && now.Before(w.ExpiresAt) {
 			continue
 		}
-		l, linked, err := a.store.TelegramLinkByID(ctx, w.TelegramID)
+		_, refusal, err := a.tgAccount(ctx, w.TelegramID)
 		if err != nil {
 			return err
 		}
-		if linked && telegramLinkValid(l, now) {
+		if refusal == "" {
 			name, kb := short(w.MachineID), telegram.Keyboard(nil)
 			if e, ok, err := a.tgMachine(ctx, w.MachineID); err != nil {
 				return err

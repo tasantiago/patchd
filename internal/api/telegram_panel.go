@@ -90,6 +90,7 @@ type telegramChannelView struct {
 	OKAt, ErrAt, Err      string // a última entrega e a última falha (desde que o servidor subiu)
 	Hint                  string // o que fazer com a falha
 	Failing               bool   // a última tentativa falhou
+	Public                bool   // qualquer pessoa do Telegram o lê
 }
 
 // telegramCodeHash: o que o banco guarda do código (maiúsculas, sem espaços).

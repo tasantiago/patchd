@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 )
@@ -82,11 +83,13 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 			}
 		}
 		if ok && text != "" {
-			l, linked, err := a.store.TelegramLinkByID(ctx, w.TelegramID)
+			// A conta de agora: quem perdeu o perfil não recebe nem o que tinha pedido, e o terminal é só do admin.
+			l, refusal, err := a.tgAccount(ctx, w.TelegramID)
 			if err != nil {
 				return err
 			}
-			if linked && telegramLinkValid(l, now) {
+			shell := j.Type == jobs.TypeTerminalAsk || j.Type == jobs.TypeCommand
+			if refusal == "" && (!shell || l.Role == panel.RoleAdmin) {
 				_, err := c.SendMessage(ctx, fmt.Sprint(w.TelegramID), text, kb)
 				var api *telegram.APIError
 				switch {

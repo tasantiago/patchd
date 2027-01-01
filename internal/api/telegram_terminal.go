@@ -207,6 +207,10 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 		return
 	}
 	now := a.now()
+	if why := tgStale(m, now); why != "" {
+		reply(why)
+		return
+	}
 	t, ok, err := a.store.ActiveTelegramTerminal(ctx, m.From.ID, now)
 	switch {
 	case err != nil:
@@ -237,6 +241,15 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 	}
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
 	defer cancel()
+	// A mesma mensagem não roda duas vezes: o Telegram entrega de novo o que o servidor não chegou a confirmar.
+	if first, err := a.tgFirstTime(actx, m, now); err != nil {
+		a.logger.Error("Telegram: comando não enviado, não deu para saber se é repetido", "error", err)
+		reply("Não deu para conferir o comando agora: nada foi enviado. Tente de novo.")
+		return
+	} else if !first {
+		a.logger.Warn("Telegram: comando repetido ignorado", "username", l.Username, "message_id", m.MessageID)
+		return
+	}
 	// 1. A auditoria, com o texto: sem ela, nada sai.
 	if err := a.store.RecordAudit(actx, store.AuditEvent{At: now, Username: l.Username, Source: l.Source, Action: "terminal.comando", Target: t.MachineID,
 		Detail: texto.Clip(fmt.Sprintf("sessão #%d · %s · %d s · %s · %s", t.SessionID, shellLabel(shell), p.TimeoutSec, tgViaTelegram, p.Command), 2000),

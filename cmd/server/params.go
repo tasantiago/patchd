@@ -624,7 +624,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 			Default: "50", Help: "O limite do que o patchd muda sozinho na BIOS em 24 horas. Para trocar as senhas de 3.500 computadores em 180 dias bastam 20 por dia. docs/bios-rotacao.md.",
 			Effect: "em até 10 minutos", Check: checkChoice(biosLimitChoices, "use 10, 25, 50, 100 ou 200"), Show: showChoice(biosLimitChoices)},
 		{Key: "PATCHD_TELEGRAM_CHAT", Group: "Telegram", Label: "Canal dos avisos",
-			Help:   "O canal (ou grupo) da equipe: o ID numérico, ex.: -1001234567890, ou o @nome público. O robô tem de ser administrador do canal. Vazio: só o robô de aprovação, sem avisos no canal.",
+			Help:   "O canal (ou grupo) da equipe, privado: o ID numérico, ex.: -1001234567890. Um canal com @nome é público, e qualquer pessoa lê os avisos. O robô tem de ser administrador do canal. Vazio: só o robô de aprovação, sem avisos no canal.",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
 				if strings.TrimSpace(v) == "" {
 					return "", nil

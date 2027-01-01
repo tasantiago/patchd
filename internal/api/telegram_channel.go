@@ -145,7 +145,7 @@ func (a *api) tgDigest(ctx context.Context, c *telegram.Client, chat string) err
 
 // telegramChannelView: o quadro do canal na aba Telegram.
 func (a *api) telegramChannelView() *telegramChannelView {
-	cv := &telegramChannelView{Target: a.tg.Chat(), Digest: FormatTelegramDigest(a.tgDigestTimes())}
+	cv := &telegramChannelView{Target: a.tg.Chat(), Digest: FormatTelegramDigest(a.tgDigestTimes()), Public: a.tgIsPublic()}
 	if k, ok := a.tg.(interface{ Kinds() []string }); ok {
 		var labels []string
 		for _, kind := range k.Kinds() {
@@ -244,6 +244,7 @@ func (a *api) telegramChannelTestAction(w http.ResponseWriter, r *http.Request, 
 	_, err := c.SendMessage(r.Context(), chat, telegram.Fmt("🔔 <b>patchd: mensagem de teste</b>\n\nPedida por %s no painel em %s. Se chegou, os avisos e o resumo das pendências chegam a este canal.",
 		s.Username, a.stamp(a.now())), nil)
 	a.tgNoteChannel(err)
+	a.tgChannelPublic(r.Context(), c, chat)
 	a.audit(r, s, "telegram.canal_teste", chat, map[bool]string{true: "publicada", false: "recusada"}[err == nil])
 	if err != nil {
 		a.logger.Warn("Telegram: o canal recusou a mensagem de teste", "error", err, "canal", chat)

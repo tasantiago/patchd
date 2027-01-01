@@ -46,7 +46,8 @@ saída é `api.telegram.org:443`.
    - A saída para `api.telegram.org:443` precisa estar liberada (direto ou pelo `HTTPS_PROXY`).
 3. Canal dos avisos (opcional): crie o canal (ou grupo) da equipe, ponha o robô como
    **administrador** e informe em Configuração › Parâmetros › Telegram › **Canal dos avisos**
-   (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
+   (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`). Deixe o canal **privado**: o que tem `@nome` é
+   público, e qualquer pessoa do Telegram lê os nomes dos computadores e o que falta corrigir neles. O painel avisa.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
    (`pedidos,aprovacoes,sugestoes,campanhas,fontes,registros,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: todos
@@ -422,6 +423,24 @@ própria pessoa fez não volta para ela. O `/resumo` conta as campanhas pausadas
 
 O segredo e os códigos do autenticador, o código de vínculo e o token não vão para o log, a
 trilha, o banco em claro nem o painel (o segredo só aparece no QR do cadastro).
+
+## Quem tenta atacar o robô
+
+Qualquer pessoa do Telegram acha um robô e escreve para ele. O que ela consegue, e o que foi testado
+(`internal/api/telegram_ataque_test.go`, contra um Telegram de mentira):
+
+| Quem | O que consegue |
+|---|---|
+| **Um estranho** | Nada: todos os comandos, os botões de verdade copiados do canal e da conversa de um administrador, e dados inventados são recusados, sem ler nem mudar nada. O `/ajuda` dele não diz o que o robô faz |
+| **Um estranho que insiste** | 10 respostas a cada 15 minutos; todos os estranhos juntos, 60 por minuto. Depois, silêncio, e uma linha no log. A equipe continua atendida, e o `/vincular` não entra na conta de todos juntos |
+| **Quem está num grupo ou no canal** | Nada: o robô só lê a conversa privada. O botão do canal confere a conta de quem toca e continua no privado |
+| **Quem pega o celular desbloqueado** | Lê o que a pessoa leria e usa um terminal que já esteja aberto. Para aprovar, executar ou abrir terminal, precisa do código; cinco erros travam por 15 minutos, e sai aviso. Ponha senha no Telegram (Configurações › Privacidade › Senha do app) e no autenticador |
+| **Quem tem o código do autenticador de outra pessoa** | Nada, fora do Telegram dela: o código só vale na conta e na conversa de quem confirmou, uma vez |
+| **Quem saiu da equipe** | Conta local: perde na hora. Conta do AD ou do RHBK: vale o perfil do último login no painel, por até 90 dias: **desvincule** em Configuração › Telegram ao tirar a pessoa do grupo |
+| **Quem descobre o token do robô** | Lê o que for mandado ao robô e escreve em nome dele; não dá ordens ao servidor. Troque o token no @BotFather |
+
+Duas proteções do terminal (`/ps`, `/cmd` e `/sh`): a mesma mensagem roda **uma vez só**, mesmo que o Telegram a entregue de
+novo depois de uma queda da rede; e a que ficou mais de 5 minutos na fila **não roda**: o robô pede para mandar de novo.
 
 ## Operação
 
