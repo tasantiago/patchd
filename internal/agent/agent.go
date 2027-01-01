@@ -196,7 +196,7 @@ type Agent struct {
 	ScreenJob func(ctx context.Context, p jobs.ScreenParams) (string, error)
 	// NeighborsOn recebe o liga/desliga dos vizinhos do check-in (docs/vizinhos.md) e se o
 	// servidor entende o detalhe (CheckinResponse.NeighborDetail). nil: o agente não manda vizinhos.
-	NeighborsOn func(ctx context.Context, on, detail bool)
+	NeighborsOn func(ctx context.Context, resp protocol.CheckinResponse)
 	// NeighborsJob executa o job vizinhos (a varredura da rede da máquina). nil: recusa.
 	NeighborsJob func(ctx context.Context) (string, error)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
@@ -268,6 +268,9 @@ func (a *Agent) wakeChan() chan struct{} {
 // qualquer goroutine, antes ou durante o Run. Se um check-in estiver em andamento, o
 // seguinte vem logo depois dele (respeitando o MinWakeGap).
 func (a *Agent) Wake() { a.wakeFor(ReasonSelfService) }
+
+// WakeNeighbors adianta o check-in: o vigia da rede viu alguém ligar (docs/vizinhos.md).
+func (a *Agent) WakeNeighbors() { a.wakeFor(ReasonNeighbors) }
 
 // wakeFor é o Wake com o motivo.
 func (a *Agent) wakeFor(reason string) {
@@ -746,7 +749,7 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		a.DesktopShortcuts(ctx, *resp.DesktopShortcuts)
 	}
 	if a.NeighborsOn != nil {
-		a.NeighborsOn(ctx, resp.Neighbors, resp.NeighborDetail)
+		a.NeighborsOn(ctx, resp)
 	}
 
 	// Limpeza de temporários: depois das instalações (os instaladores dos jobs já saíram).

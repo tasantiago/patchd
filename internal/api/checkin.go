@@ -48,6 +48,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	a.noteUSB(r, id, drives)
 	a.noteTempAdmins(r, id, req.Capabilities, temps, told)
 	a.noteSupport(r, id, state)
+	a.noteUp(id, state)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}
@@ -93,6 +94,8 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.NoRecovery = a.noRecovery()           // docs/recuperacao.md
 	resp.Talk = a.talkCall(r.Context(), id, req.Capabilities)
 	resp.NeighborDetail = resp.Neighbors // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
+	resp.NeighborTTL = resp.Neighbors    // e se está ligado
+	resp.NeighborWatch = a.watchOrder(r, id, req.Capabilities, state)
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		a.deliverApproved(r, id, len(req.Unblocked) > 0) // o que foi aprovado vai nesta resposta
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Kind: o tipo do equipamento.
@@ -81,6 +83,7 @@ type Input struct {
 	Services []string          // tipos anunciados no mDNS (_ipp._tcp...)
 	Model    string            // o modelo anunciado no mDNS (_device-info)
 	NetBIOS  string
+	TTL      int // o da resposta ao ping com o sistema ligado; 0: não se sabe
 }
 
 // Result: o palpite.
@@ -260,6 +263,22 @@ func Classify(in Input) Result {
 				break
 			}
 		}
+	}
+
+	// O ping. O TTL do Windows é quase só dele; o do Linux é também o de celular, TV e câmera, e só confirma o que já se sabe.
+	some := func(kinds ...Kind) bool {
+		return slices.ContainsFunc(ev, func(e evidence) bool { return slices.Contains(kinds, e.kind) })
+	}
+	switch {
+	case in.TTL >= protocol.TTLCard:
+	case in.TTL > protocol.TTLWindows:
+		add(Windows, 3, "responde ao ping como o Windows (TTL %d)", in.TTL)
+	case in.TTL > protocol.TTLUnix && some(Mac, Apple):
+		add(Apple, 1, "responde ao ping como o macOS (TTL %d)", in.TTL)
+	case in.TTL > protocol.TTLUnix && some(Windows): // a 445 aberta é do Samba
+		add(Linux, 8, "responde ao ping como o Linux (TTL %d), e não como o Windows", in.TTL)
+	case in.TTL > protocol.TTLUnix && some(Computer, Linux):
+		add(Linux, 1, "responde ao ping como o Linux (TTL %d)", in.TTL)
 	}
 
 	// O nome (DNS reverso), fraco: depende do padrão da instituição.

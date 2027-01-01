@@ -418,7 +418,7 @@ func Build(in Input) Report {
 	}
 	r.Missing = gone.rows()
 	for i := range r.Missing {
-		r.Missing[i].Exempt = exemptBy(in.Exempt, r.Missing[i].Name)
+		r.Missing[i].Exempt = ExemptBy(in.Exempt, r.Missing[i].Name)
 	}
 	slices.SortFunc(r.Stalled, func(a, b Stalled) int {
 		return cmp.Or(b.Signs[0].At.Compare(a.Signs[0].At), strings.Compare(a.Name, b.Name))
@@ -451,7 +451,8 @@ func Pattern(s string) (string, error) {
 	return s, nil
 }
 
-func exemptBy(list []string, name string) string {
+// ExemptBy: o nome dispensado (Pattern) que pega este; vazio: nenhum.
+func ExemptBy(list []string, name string) string {
 	key := nameKey(name)
 	for _, p := range list {
 		if ok, err := path.Match(p, key); err == nil && ok && key != "" {

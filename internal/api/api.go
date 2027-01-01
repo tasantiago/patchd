@@ -661,6 +661,7 @@ type api struct {
 	enrolling    chan struct{}                        // registros de computador simultâneos
 	system       *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
 	agentCA      []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
+	netWatch     netWatch                             // quem está ligado, e sem o agente (netwatch.go)
 	accounts     accountsState                        // quem foi desativado no AD (accounts.go)
 	adInfo       *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
 	notifier     *notifierState                       // e-mail para a equipe (Aula 18.5); nil: desligado
@@ -695,6 +696,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
 		safego.Loop(a.bg, a.logger, "envio ao SIEM", a.siemLoop)                      // docs/siem.md
 		safego.Loop(a.bg, a.logger, "contas do AD", a.accountsLoop)                   // docs/contas-desativadas.md
+		a.netWatch.wake = make(chan struct{}, 1)
+		safego.Loop(a.bg, a.logger, "vigia da rede", a.netWatchLoop) // docs/vizinhos.md
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções

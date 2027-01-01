@@ -37,6 +37,7 @@ type neighborRow struct {
 	Hints                                       []hintRow
 	SeenAt                                      time.Time
 	deviceInfo                                  // o que é (devclass.go)
+	powerInfo                                   // está ligado? (netwatch.go)
 }
 
 type neighborSubnet struct {
@@ -143,8 +144,10 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 				g = &agg{n: n}
 				byIP[n.IP] = g
 			} else if n.SeenAt.After(g.n.SeenAt) {
-				seen := g.seenBy
-				g.n, g.seenBy = n, seen
+				p := newerPing(n, g.n)
+				g.n, g.n.Ping = n, p
+			} else {
+				g.n.Ping = newerPing(g.n, n)
 			}
 			g.seenBy = append(g.seenBy, neighborSeen{ID: id, Name: nameOf(id)})
 		}
@@ -165,9 +168,12 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 		dev := classify(neighborInput(g.n), ipText, labels)
 		name := neighborSighting(g.n, dev).Name // o que ele diz de si, antes do nome do DNS, que pode ser do dono anterior do endereço
 		row := neighborRow{IP: ipText, Name: name, MAC: g.n.MAC, OSLabel: dev.KindLabel, Ports: descoberta.PortsText(g.n.Ports),
-			SeenAt: g.n.SeenAt, Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy, deviceInfo: dev}
-		if g.n.Source == protocol.NeighborSweep {
+			SeenAt: g.n.SeenAt, Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy, deviceInfo: dev, powerInfo: a.powerOf(g.n.Ping, dev)}
+		switch g.n.Source {
+		case protocol.NeighborSweep:
 			row.Source = "varredura"
+		case protocol.NeighborWatch:
+			row.Source = "vigia da rede"
 		}
 		if dev.Installable {
 			for _, h := range descoberta.InstallHints(ipText, name, installOS(dev.Kind, g.n.Ports)) {
@@ -309,6 +315,8 @@ func (a *api) neighborsMachineCard(ctx context.Context, id string, admin bool) (
 	return v, nil
 }
 
+var _ = template.Must(pages.New("vizinho-ligado").Parse(`{{if .Power}}<small class="descoberta-linha ligado-{{.Power}}">{{.PowerLabel}}</small>{{end}}`))
+
 var _ = template.Must(pages.New("vizinhos").Parse(`{{with .}}<div class="card" id="vizinhos"><div class="card-cab"><h2>Vizinhos vistos pelos agentes</h2><span class="muted">{{if .On}}{{.Total}} sem agente{{if .Known}} · {{.Known}} já com agente{{end}} · informados por {{.Machines}} máquina(s){{else}}desligado{{end}}</span></div>
 {{if not .On}}<p class="muted">Desligado: as máquinas não mandam mais os vizinhos (a lista abaixo é a última que mandaram). Liga em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros</a> (Vizinhos na rede).</p>{{end}}
 <p class="muted">Cada agente conta quem está em volta dele: a tabela ARP da máquina (sem tráfego a mais), sondada nas portas 445, 3389, 5986 e 22. Aparecem também as redes que o servidor não alcança. Para achar quem ainda não conversou com a máquina, use <strong>Varrer a rede</strong> (docs/vizinhos.md).</p>
@@ -316,7 +324,7 @@ var _ = template.Must(pages.New("vizinhos").Parse(`{{with .}}<div class="card" i
 <div class="acoes vizinhos-acoes">{{if .Registered}}<span class="muted">Faixa já na descoberta do servidor.</span>{{else}}<form method="post" action="/painel/descoberta/faixas"><input type="hidden" name="faixa" value="{{.Prefix}}"><input type="hidden" name="nota" value="vizinhos vistos pelos agentes"><button type="submit">Incluir a faixa na descoberta</button></form>{{end}}
 {{if .SweepID}}<form method="post" action="/painel/descoberta/vizinhos/varrer"><input type="hidden" name="maquina" value="{{.SweepID}}"><button type="submit">Varrer a rede</button> <span class="muted">por {{.SweepName}}</span></form>{{end}}</div>
 <details class="descoberta-ajuda"><summary>Ver os {{len .Rows}} endereços desta rede</summary><div class="tabela"><table><thead><tr><th>IP</th><th>Nome</th><th>MAC</th><th>Tipo</th><th>Portas</th><th>Visto por</th><th>Quando</th><th></th></tr></thead>
-<tbody>{{range .Rows}}<tr><td><code>{{.IP}}</code></td><td>{{if .Name}}{{.Name}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.KindLabel}}{{if .Manual}} <span class="tipo-conf manual">etiqueta</span>{{else if .Vendor}}<small class="descoberta-linha muted">{{.Vendor}}</small>{{end}}</td><td>{{if .Ports}}{{.Ports}}{{else}}<span class="muted">nenhuma</span>{{end}}</td>
+<tbody>{{range .Rows}}<tr><td><code>{{.IP}}</code></td><td>{{if .Name}}{{.Name}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.KindLabel}}{{if .Manual}} <span class="tipo-conf manual">etiqueta</span>{{else if .Vendor}}<small class="descoberta-linha muted">{{.Vendor}}</small>{{end}}{{template "vizinho-ligado" .}}</td><td>{{if .Ports}}{{.Ports}}{{else}}<span class="muted">nenhuma</span>{{end}}</td>
 <td>{{range $i, $m := .SeenBy}}{{if $i}}, {{end}}<a href="/painel/maquinas/{{$m.ID}}">{{$m.Name}}</a>{{end}}</td><td>{{.Seen}} <span class="muted">({{.Source}})</span></td>
 <td>{{if .Installable}}<details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details>{{else}}<span class="muted">sem agente</span>{{end}}</td></tr>{{end}}</tbody></table></div></details>
 {{else}}{{if .On}}<p class="vazio">Nenhum vizinho sem agente por enquanto. Os agentes mandam a lista a cada poucas horas; para uma rede inteira, use Varrer a rede na página de uma máquina dela.</p>{{end}}{{end}}
@@ -329,6 +337,7 @@ var _ = template.Must(pages.New("vizinhos-maquina").Parse(`{{with .}}<div class=
 
 // neighborsCSS: os botões de cada rede lado a lado.
 const neighborsCSS = `
+.ligado-ligado{color:#236048;font-weight:600}.ligado-placa{color:#7a5200}.ligado-antes{color:var(--muted)}
 .vizinhos-acoes{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 .6rem}.vizinhos-acoes form{margin:0;display:flex;gap:.4rem;align-items:center}
 #vizinhos h3{margin:1.2rem 0 .2rem;font-size:1rem}
 `

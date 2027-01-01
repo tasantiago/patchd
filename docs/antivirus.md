@@ -41,6 +41,8 @@ O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso est
 ## Para a equipe de segurança
 
 - A exceção mais estável é a pasta `C:\Program Files\patchd\`: só os administradores e o SYSTEM escrevem nela, e o hash muda a cada versão.
+- Com o [vigia da rede](vizinhos.md#2b-está-ligado) ligado, dois agentes por rede pingam os endereços da `/24` deles, um a cada 0,1 s, pela biblioteca do Windows (`iphlpapi`), sem
+  abrir o `ping.exe` nem o `arp.exe`. Um sensor de rede pode registrar como varredura: avise antes, ou desligue em **Parâmetros › Agentes**.
 - São dois serviços: o `patchd-agent` e o `patchd-recovery`, que olha a cada minuto se o primeiro está funcionando e o inicia ou põe de volta quando não está. É o mesmo arquivo publicado, na
   subpasta `recuperacao`, com nome e descrição que dizem o que ele é. Não se esconde, não tira permissão de ninguém, e `patchd-agent service uninstall` remove os dois ([recuperacao.md](recuperacao.md)).
 - Os arquivos são iguais em todos os computadores da mesma versão: nada é montado nem alterado na máquina.

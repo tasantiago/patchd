@@ -65,6 +65,9 @@ func classify(in devclass.Input, ip string, labels map[string]store.DeviceLabel)
 // neighborInput: o vizinho, como o classificador quer.
 func neighborInput(n protocol.Neighbor) devclass.Input {
 	in := devclass.Input{MAC: n.MAC, Name: n.Name, Ports: n.Ports}
+	if n.Ping != nil {
+		in.TTL = n.Ping.OnTTL
+	}
 	if d := n.Detail; d != nil {
 		in.Banners, in.Services, in.Model, in.NetBIOS = d.Banners, d.Services, d.Model, d.NetBIOS
 	}

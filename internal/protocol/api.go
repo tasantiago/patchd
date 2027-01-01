@@ -256,6 +256,11 @@ type CheckinResponse struct {
 	// (NeighborDetailPorts e Neighbor.Detail). Ausente (servidor anterior): o agente sonda só
 	// as portas de NeighborPorts e não manda o detalhe, que o servidor anterior descartaria.
 	NeighborDetail bool `json:"neighbor_detail,omitempty"`
+	// NeighborTTL (docs/vizinhos.md): com Neighbors, o servidor entende o Neighbor.Ping e a fonte NeighborWatch.
+	NeighborTTL bool `json:"neighbor_ttl,omitempty"`
+	// NeighborWatch: este agente vigia a rede dele, de tempos em tempos, e avisa quando alguém liga. Só vai a quem anuncia
+	// CapabilityNeighborPing, e a poucos por rede. Ausente: não vigia.
+	NeighborWatch *NeighborWatchOrder `json:"neighbor_watch,omitempty"`
 	// Bait (docs/isca.md): as iscas contra sequestro de arquivos. Só vai a quem anuncia
 	// CapabilityBait. Ausente: desligado.
 	Bait *BaitPolicy `json:"bait,omitempty"`

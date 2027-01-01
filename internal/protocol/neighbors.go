@@ -18,6 +18,9 @@ import (
 // CapabilityNeighbors: o agente executa o job vizinhos (a varredura da rede dele).
 const CapabilityNeighbors = "vizinhos-v1"
 
+// CapabilityNeighborPing: o agente sabe pingar e ler o TTL da resposta (docs/vizinhos.md, "Está ligado?").
+const CapabilityNeighborPing = "vizinhos-ttl-v1"
+
 // MaxNeighbors: quantos vizinhos vão num estado.
 const MaxNeighbors = 256
 
@@ -34,6 +37,53 @@ var NeighborDetailPorts = []int{445, 3389, 5986, 22, 135, 23, 80, 443, 515, 548,
 const (
 	NeighborARP   = "arp"       // estava na tabela ARP da máquina (sem pacote a mais na rede)
 	NeighborSweep = "varredura" // respondeu na varredura pedida pelo painel (job vizinhos)
+	NeighborWatch = "vigia"     // o vigia da rede o viu (CheckinResponse.NeighborWatch)
+)
+
+// O TTL da resposta ao ping diz quem respondeu. Na mesma rede ele chega como saiu: 255 é a própria placa (a gerência da
+// Intel, o Wake on LAN), ou um equipamento de rede; 128, o Windows; 64, o Linux e o macOS.
+const (
+	TTLCard    = 240 // deste para cima, a placa
+	TTLWindows = 120 // acima deste, o Windows
+	TTLUnix    = 60  // acima deste, o Linux ou o macOS
+)
+
+// NeighborPing: o vizinho respondeu. Só quando o servidor entende (CheckinResponse.NeighborTTL).
+type NeighborPing struct {
+	TTL int       `json:"ttl,omitempty"` // o da última resposta; 0: não responde ao ping, e uma porta de computador abriu
+	At  time.Time `json:"at"`            // a última resposta
+	// OnTTL: o TTL de quando o sistema respondeu por último. Com TTL de placa, diz que isto é um computador, e qual o sistema.
+	OnTTL int `json:"on_ttl,omitempty"`
+	// UpAt: quando o vigia o viu ligar. Ausente: já estava ligado quando o vigia chegou.
+	UpAt *time.Time `json:"up_at,omitempty"`
+}
+
+// On: na última resposta, havia um sistema ligado, e não só a placa.
+func (p *NeighborPing) On() bool { return p != nil && p.TTL < TTLCard }
+
+// Check confere a resposta.
+func (p *NeighborPing) Check() error {
+	switch {
+	case p == nil:
+		return nil
+	case p.TTL < 0 || p.TTL > 255 || p.OnTTL < 0 || p.OnTTL >= TTLCard:
+		return errors.New("vizinho: TTL fora do intervalo")
+	case p.At.IsZero() || p.UpAt != nil && p.UpAt.IsZero():
+		return errors.New("vizinho: resposta sem data")
+	}
+	return nil
+}
+
+// NeighborWatchOrder: o servidor pediu a este agente para vigiar a própria rede.
+type NeighborWatchOrder struct {
+	Minutes int    `json:"minutes"`
+	Net     string `json:"net"` // uma das redes do próprio agente, como ele a informou (192.0.2.10/24); outra, ele recusa
+}
+
+// Os limites do vigia.
+const (
+	MinWatchMinutes = 5
+	MaxWatchMinutes = 60
 )
 
 // Neighbor: uma máquina vista em volta.
@@ -47,6 +97,8 @@ type Neighbor struct {
 	// Detail (docs/vizinhos.md, "O que é cada vizinho"): o que o próprio equipamento disse, só
 	// quando o servidor pede (CheckinResponse.NeighborDetail). Ausente no agente anterior.
 	Detail *NeighborDetail `json:"detail,omitempty"`
+	// Ping: está ligado? Ausente no agente anterior, e em quem nunca respondeu.
+	Ping *NeighborPing `json:"ping,omitempty"`
 }
 
 // NeighborDetail: o que o vizinho diz de si, para o servidor dar o palpite do que ele é
@@ -146,7 +198,7 @@ func (n Neighbor) Check() error {
 		return fmt.Errorf("vizinho: MAC inválido %q", n.MAC)
 	case n.Name != "" && !hostPattern.MatchString(n.Name):
 		return fmt.Errorf("vizinho: nome inválido %q", n.Name)
-	case n.Source != NeighborARP && n.Source != NeighborSweep:
+	case n.Source != NeighborARP && n.Source != NeighborSweep && n.Source != NeighborWatch:
 		return fmt.Errorf("vizinho: fonte %q desconhecida", n.Source)
 	case n.SeenAt.IsZero():
 		return errors.New("vizinho: seen_at ausente")
@@ -158,7 +210,7 @@ func (n Neighbor) Check() error {
 			return fmt.Errorf("vizinho: porta %d fora da lista", p)
 		}
 	}
-	return n.Detail.Check()
+	return errors.Join(n.Detail.Check(), n.Ping.Check())
 }
 
 // GuessOS: o palpite de sistema pelas portas que responderam ("windows", "ssh" ou "").

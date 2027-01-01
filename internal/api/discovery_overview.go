@@ -22,6 +22,7 @@ type discoveryObservation struct {
 	SeenBy                             []neighborSeen
 	Hints                              []hintRow
 	deviceInfo                         // o que é (devclass.go)
+	powerInfo                          // está ligado? (netwatch.go)
 
 	ServerSeenAt, AgentSeenAt time.Time
 }
@@ -34,6 +35,8 @@ type discoveryOverview struct {
 	Query, Source, Network, Sort, Error, Previous, Next    string
 	Kind                                                   string // o filtro de tipo: "", "computadores", "outros" ou um devclass.Kind
 	Kinds                                                  []kindChoice
+	State                                                  string // o filtro de situação: "", powerOn ou powerCard
+	On                                                     int    // do total: os que aceitam o agente e estão ligados
 	Back                                                   string // esta página, para o formulário da etiqueta voltar a ela
 	LabelFlash, LabelError                                 string // o resultado da etiqueta
 	NeighborsOn                                            bool
@@ -42,7 +45,7 @@ type discoveryOverview struct {
 }
 
 func (v discoveryOverview) ExportURL() string {
-	return "/painel/descoberta.csv?" + url.Values{"q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "tipo": {v.Kind}}.Encode()
+	return "/painel/descoberta.csv?" + url.Values{"q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "tipo": {v.Kind}, "situacao": {v.State}}.Encode()
 }
 
 func discoveryTab(q url.Values) string {
@@ -55,7 +58,10 @@ func discoveryTab(q url.Values) string {
 
 func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Values) discoveryOverview {
 	v := discoveryOverview{Query: strings.TrimSpace(q.Get("q")), Source: q.Get("origem"), Network: q.Get("rede"), Sort: q.Get("ordem"), Page: 1,
-		Kind: q.Get("tipo"), Kinds: kindChoices()}
+		Kind: q.Get("tipo"), Kinds: kindChoices(), State: q.Get("situacao")}
+	if v.State != powerOn && v.State != powerCard {
+		v.State = ""
+	}
 	switch q.Get("etiqueta") {
 	case "gravada":
 		v.LabelFlash = "Etiqueta gravada: o endereço passa a aparecer com o tipo escolhido."
@@ -96,7 +102,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 				}
 				// O tipo do agente vale mais que o do servidor: o agente vê o MAC (o fabricante) e,
 				// no agente novo, o que o equipamento diz de si; a etiqueta manual vem junto.
-				row.deviceInfo = n.deviceInfo
+				row.deviceInfo, row.powerInfo = n.deviceInfo, n.powerInfo
 			}
 		}
 	}
@@ -110,6 +116,9 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		}
 		if row.Installable {
 			v.Computers++
+			if row.Power == powerOn {
+				v.On++
+			}
 		} else {
 			v.Others++
 		}
@@ -144,6 +153,10 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 	query := foldText(v.Query)
 	rows = slices.DeleteFunc(rows, func(row discoveryObservation) bool {
 		if v.Error != "" || (v.Source != "" && row.Source != v.Source) || (prefix.IsValid() && !prefix.Contains(netip.MustParseAddr(row.IP))) {
+			return true
+		}
+		// Os ligados e os desligados são os que aceitam o agente: a impressora ligada não interessa a quem vai instalar.
+		if v.State != "" && (row.Power != v.State || !row.Installable) {
 			return true
 		}
 		switch v.Kind {
@@ -196,7 +209,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		v.From, v.To = start+1, end
 	}
 	link := func(page int) string {
-		values := url.Values{"aba": {"geral"}, "q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "tipo": {v.Kind}, "pagina": {strconv.Itoa(page)}}
+		values := url.Values{"aba": {"geral"}, "q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "tipo": {v.Kind}, "situacao": {v.State}, "pagina": {strconv.Itoa(page)}}
 		return "/painel/descoberta?" + values.Encode() + "#resultados"
 	}
 	v.Back = strings.TrimSuffix(link(v.Page), "#resultados")

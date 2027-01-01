@@ -48,6 +48,10 @@ type Watcher struct {
 	Banner  func(ctx context.Context, ip netip.Addr, port int) map[string]string
 	NetBIOS func(ctx context.Context, ip netip.Addr) string
 	MDNS    func(ctx context.Context) map[netip.Addr]MDNSInfo
+	// Ping pergunta a cada endereço se está ligado e devolve o TTL de quem respondeu (watch.go). nil: não sabe.
+	Ping func(ctx context.Context, ips []netip.Addr) (map[netip.Addr]int, error)
+	// OnUp: o vigia viu alguém ligar. O agente manda a lista logo, porque o computador pode ser desligado em seguida.
+	OnUp func()
 	// Away: a máquina está fora da rede (fala com o servidor pelo relé: em casa, num hotel).
 	// Então o que está em volta não é da instituição: não coleta, não varre, não manda, e
 	// esquece o que leu (nil: sempre na rede).
@@ -56,21 +60,29 @@ type Watcher struct {
 	mu      sync.Mutex
 	on      bool
 	detail  bool // o servidor entende o detalhe (CheckinResponse.NeighborDetail)
+	ttl     bool // o servidor entende o Ping (CheckinResponse.NeighborTTL)
 	started bool
 	kick    chan struct{}
 	list    map[netip.Addr]*known
+	watch   watchState
 }
 
 type known struct {
 	n        protocol.Neighbor
 	probedAt time.Time
 	detailed bool // a sondagem foi a detalhada
+	up       bool // havia um sistema ligado na última volta
+	misses   int  // as voltas seguidas do vigia sem resposta
+	again    bool // ligou agora: as portas são lidas de novo
 }
+
+// cardOnly: só a placa responde. Sondar as portas agora não diz nada, e apagaria o que se sabe do sistema.
+func (k *known) cardOnly() bool { return k.n.Ping != nil && !k.n.Ping.On() }
 
 // New cria o vigia com a rede, a tabela ARP e a sondagem de verdade.
 func New() *Watcher {
 	return &Watcher{Nets: systemNets, ARP: readARP, Dial: dialTCP, Lookup: lookupName, Now: time.Now,
-		Banner: grabBanners, NetBIOS: netbiosName, MDNS: queryMDNS}
+		Banner: grabBanners, NetBIOS: netbiosName, MDNS: queryMDNS, Ping: pingAll}
 }
 
 func (w *Watcher) now() time.Time {
@@ -128,7 +140,8 @@ func (w *Watcher) Report() []protocol.Neighbor {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if away {
-		w.list = nil // o que foi lido fora da rede (antes de a rota mudar) não fica para depois
+		w.list = nil               // o que foi lido fora da rede (antes de a rota mudar) não fica para depois
+		w.watch.last = time.Time{} // de volta, ninguém "ligou agora" só porque o vigia chegou
 		return nil
 	}
 	if !w.on || len(w.list) == 0 {
@@ -146,6 +159,11 @@ func (w *Watcher) Report() []protocol.Neighbor {
 			// O servidor anterior não entende o detalhe nem as portas novas (descartaria o
 			// vizinho inteiro): vai como antes.
 			n.Detail, n.Ports = nil, basePorts(n.Ports)
+		}
+		if !w.ttl {
+			if n.Ping = nil; n.Source == protocol.NeighborWatch {
+				n.Source = protocol.NeighborARP
+			}
 		}
 		out = append(out, n)
 	}
@@ -198,7 +216,24 @@ func (w *Watcher) Refresh(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	w.absorb(ctx, entries, protocol.NeighborARP, nil)
+	w.observe(ctx, entries, protocol.NeighborARP, nil)
+}
+
+// take acha o vizinho na lista, ou o põe nela. Com outra placa no endereço, é outro aparelho: o que se sabia do anterior
+// não vale para ele. Com w.mu.
+func (w *Watcher) take(e Entry) *known {
+	if w.list == nil {
+		w.list = map[netip.Addr]*known{}
+	}
+	k := w.list[e.IP]
+	if k == nil || e.MAC != "" && k.n.MAC != "" && e.MAC != k.n.MAC {
+		k = &known{n: protocol.Neighbor{IP: e.IP.String()}}
+		w.list[e.IP] = k
+	}
+	if e.MAC != "" { // quem só respondeu nas portas (sem MAC) não apaga o que a tabela ARP deu
+		k.n.MAC = e.MAC
+	}
+	return k
 }
 
 // absorb põe na lista as entradas da tabela ARP que estão na rede da máquina, sondando as que
@@ -208,28 +243,21 @@ func (w *Watcher) absorb(ctx context.Context, entries []Entry, source string, po
 	now := w.now()
 	var todo []Entry
 	w.mu.Lock()
-	if w.list == nil {
-		w.list = map[netip.Addr]*known{}
-	}
 	for _, e := range entries {
 		if self[e.IP] || !inNets(e.IP, nets) {
 			continue
 		}
-		k := w.list[e.IP]
-		if k == nil {
-			k = &known{n: protocol.Neighbor{IP: e.IP.String()}}
-			w.list[e.IP] = k
-		}
+		k := w.take(e)
 		k.n.SeenAt, k.n.Source = now.UTC().Truncate(time.Second), source
-		if e.MAC != "" { // quem só respondeu nas portas (sem MAC) não apaga o que a tabela ARP deu
-			k.n.MAC = e.MAC
-		}
 		if p, ok := ports[e.IP]; ok && !(w.detail && k.detailed) { // a sondagem detalhada já tem mais portas
 			k.n.Ports, k.probedAt = p, now
 		}
 		// A varredura sonda só as portas de antes (para achar quem está ligado); o detalhe vem
 		// aqui, só para quem respondeu, uma vez por dia.
-		if now.Sub(k.probedAt) > probeAgain || (w.detail && !k.detailed) {
+		if k.cardOnly() && !k.probedAt.IsZero() {
+			continue
+		}
+		if k.again || now.Sub(k.probedAt) > probeAgain || (w.detail && !k.detailed) {
 			todo = append(todo, e)
 		}
 	}
@@ -240,6 +268,7 @@ func (w *Watcher) absorb(ctx context.Context, entries []Entry, source string, po
 	for ip, r := range results {
 		if k := w.list[ip]; k != nil {
 			k.n.Ports, k.n.Name, k.n.Detail, k.probedAt, k.detailed = r.ports, r.name, r.detail, now, detail
+			k.again = false
 		}
 	}
 	w.mu.Unlock()
@@ -425,7 +454,7 @@ func (w *Watcher) Sweep(ctx context.Context) (string, error) {
 // absorbSweep: como o absorb, mas aceita a entrada sem MAC (quem só respondeu nas portas), e
 // não sonda de novo quem a varredura acabou de sondar (probed: todos os sondados).
 func (w *Watcher) absorbSweep(ctx context.Context, entries []Entry, probed, ports map[netip.Addr][]int) {
-	w.absorb(ctx, entries, protocol.NeighborSweep, probed)
+	w.observe(ctx, entries, protocol.NeighborSweep, probed)
 	// O nome de quem a varredura achou nas portas (o absorb só sonda quem nunca foi sondado).
 	w.mu.Lock()
 	var todo []netip.Addr

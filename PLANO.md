@@ -857,3 +857,4 @@ Pedido: *"verifique se é possível fazer mais alguma melhoria"* nos menus; *"as
 - [x] EXC6 Alertas › Antivírus: os computadores em que os serviços cadastrados não estão rodando, separados entre parado e não instalado, com aviso no canal e planilha (docs/antivirus-servicos.md)
 - [x] EXC7 Ataque ao robô do Telegram: estranho, botão copiado, celular do admin, outra conta, repetição, enxurrada e quem saiu da equipe; quatro correções (docs/telegram.md, "Quem tenta atacar o robô")
 - [x] EXC8 Conta desativada no AD fica sem o robô e sem a sessão do painel; reativada, volta sozinha, com o mesmo vínculo (docs/contas-desativadas.md)
+- [x] EXC9 Está ligado? O TTL do ping separa o computador ligado (Windows, Linux ou Mac) do desligado em que só a placa responde; o ligado sem o agente avisa no canal na hora (docs/vizinhos.md, "Está ligado?")

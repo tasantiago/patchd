@@ -195,6 +195,8 @@ func tgKindLabel(kind string) string {
 		return "pedidos de ajuda (com o botão)"
 	case "sistemas":
 		return "sistemas fora do ar"
+	case "ligou":
+		return "computadores ligados sem o agente"
 	case "provisionamento":
 		return "computadores para formatar e entregar"
 	}

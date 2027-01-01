@@ -6,7 +6,9 @@ package vizinhos
 
 import (
 	"bufio"
+	"encoding/binary"
 	"io"
+	"net"
 	"net/netip"
 	"regexp"
 	"strconv"
@@ -98,6 +100,27 @@ func ParseArpA(text string) []Entry {
 			continue
 		}
 		if e, ok := entry(m[1], m[2]); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// parseIPNet lê a tabela ARP como a biblioteca do Windows a entrega (MIB_IPNETTABLE): a contagem e, de 24 em 24 bytes, a
+// placa, o tamanho do MAC, o MAC, o endereço e o tipo.
+func parseIPNet(b []byte) []Entry {
+	const row, macLen, invalid = 24, 6, 2
+	if len(b) < 4 {
+		return nil
+	}
+	n := binary.LittleEndian.Uint32(b)
+	b = b[4:]
+	var out []Entry
+	for ; n > 0 && len(b) >= row; n, b = n-1, b[row:] {
+		if binary.LittleEndian.Uint32(b[4:]) != macLen || binary.LittleEndian.Uint32(b[20:]) == invalid {
+			continue
+		}
+		if e, ok := entry(netip.AddrFrom4([4]byte(b[16:20])).String(), net.HardwareAddr(b[8:14]).String()); ok {
 			out = append(out, e)
 		}
 	}

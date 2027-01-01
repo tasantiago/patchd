@@ -21,6 +21,7 @@ servidor não alcance aquela rede.
 | Modo | Quando | O que faz | Barulho na rede |
 |---|---|---|---|
 | **Tabela ARP** (passivo) | Com o parâmetro ligado, a cada poucas horas | Lê a tabela ARP da máquina (quem ela já viu na rede: o servidor de arquivos, a impressora, os colegas) e sonda **só esses**, em 4 portas (445, 3389, 5986 e 22), com o nome pelo DNS reverso | Quase nenhum: os endereços já conversaram com a máquina |
+| **Vigia** (dois agentes por rede) | A cada 5 minutos, com **Vigia da rede** ligado (seção 2b) | Um ping em cada endereço da `/24` em volta dele, um a cada 0,1 s | Baixo e constante: avise a equipe de rede |
 | **Varredura** (ativo) | Só quando um admin pede, para uma máquina | Sonda a rede da máquina inteira, nas mesmas portas: até 1.024 endereços em volta dela (a `/24`, ou a própria rede se for menor) | Uma varredura curta: avise a equipe de rede |
 
 O resultado vai no próximo check-in da máquina, no estado dela, sem tabela nova no banco.
@@ -69,6 +70,52 @@ Os APs 3Com: só com o agente atual, aparecem como **Equipamento de rede**, pelo
 MAC. Com o agente novo, o título da página de administração ou o telnet costumam dizer que é
 um AP. Os que não disserem: uma etiqueta resolve. Modelos posteriores à compra da 3Com pela HP
 podem vir com MAC da HP/HPE ou da H3C (a H3C está na tabela como equipamento de rede).
+
+## 2b. Está ligado?
+
+Pedido de 01/01/2027: separar o computador desligado, em que só a placa de rede responde (Wake on LAN), do
+ligado, e avisar na hora quando aparece um ligado sem o agente, "porque ele pode ser desligado caso demore".
+
+Toda resposta ao ping traz um número, o TTL, e cada sistema começa de um valor. Na mesma rede ele chega inteiro:
+
+| TTL | Quem responde | No painel |
+|---|---|---|
+| **240 ou mais** | Só a placa de rede: o computador está desligado (ou dormindo), à espera do Wake on LAN | **Desligado: só a placa de rede responde** |
+| **121 a 239** | Windows | **Ligado · Windows** |
+| **61 a 120** | Linux ou Mac | **Ligado · Linux ou Mac** |
+| Não responde, mas uma porta de computador abre | Um computador com o ping fechado no firewall, como o Windows vem de fábrica | **Ligado · não responde ao ping** |
+
+Impressora, switch e access point também respondem com 255 ligados. Por isso o TTL da placa só vira "desligado" em quem já se sabe
+que é computador (pelo nome, pelas portas, pelo fabricante ou pelo sistema que ele tinha antes). No que não se sabe, o painel
+diz "computador desligado ou equipamento de rede". O TTL 64 também é de celular, TV e câmera: sozinho, não diz que é computador.
+
+**Quem vigia.** Em cada `/24`, o servidor escolhe dois agentes entre os que estão ligados, e troca quem para de falar. O agente só
+aceita vigiar uma rede que é de uma placa dele, e nada fora da rede da instituição. Entre uma volta e outra, ele sabe quem ligou e a que horas,
+e adianta o check-in para contar. Os outros agentes só pingam quem já está na tabela ARP deles, nas leituras de costume.
+
+**O aviso.** O computador ligado, sem o agente, sai no canal do Telegram (e no e-mail, se marcado) com o nome, o endereço, o sistema,
+a hora em que ligou e o computador mais perto com o agente, com o prédio. De quando ele liga até o aviso, passam até uns 6 minutos com o vigia a
+cada 5. Os que ligam logo depois vão juntos, de 4 em 4 minutos no mínimo. Cada computador avisa **uma vez por dia**; o que só o
+TTL 64 identifica avisa uma vez e pronto. Não avisam:
+
+- quem está no inventário, mesmo com o agente calado (esse está em [Quem está sem o agente](cobertura.md));
+- quem foi dispensado do agente em [Quem está sem o agente](cobertura.md);
+- impressora, equipamento de rede, câmera, telefone e celular, pelo palpite ou pela etiqueta. Um aviso que não era de computador se cala
+  com a etiqueta certa, em **Ver detalhes**.
+
+O aviso não instala sozinho: a instalação automática manda a credencial de administrador a quem responder no endereço, e isso segue
+restrito às faixas que alguém habilitou.
+
+**Onde ver.** Na Descoberta de rede, cada linha diz se está ligado, o filtro **Situação** separa os ligados e os desligados, e o resumo conta os
+**ligados agora**. O CSV ganhou `situacao`, `ttl` e `respondeu_em_utc`. No robô, `/ligados` (só administrador).
+
+**Ligar.** Em **Configuração › Parâmetros**:
+
+1. **Agentes › Vizinhos na rede**: ligado.
+2. **Agentes › Vigia da rede: quem está ligado** (`PATCHD_VIZINHOS_VIGIA`): a cada 5 minutos, de fábrica; `0` desliga.
+3. **Telegram › Avisos no canal**: se a lista já foi mudada, marque **computador sem o agente ligado na rede**.
+
+Precisa do agente desta versão em pelo menos um computador de cada rede.
 
 ## 3. O que o painel mostra
 
@@ -139,7 +186,7 @@ perfil administrador, requisição POST e as verificações de origem existentes
 | | Decisão | Por quê |
 |---|---|---|
 | D1 | **Desligado por padrão** (`PATCHD_VIZINHOS`, Configuração › Parâmetros) | É coleta nova sobre a rede; liga quem decide |
-| D2 | **O passivo não varre**: só sonda quem já está na tabela ARP | Sem barulho na rede e sem alarme no IDS |
+| D2 | **O passivo não varre**: só sonda (e pinga) quem já está na tabela ARP | Sem barulho na rede e sem alarme no IDS |
 | D3 | **A varredura é por pedido**, uma máquina por vez, só na rede dela (até 1.024 endereços), e fica na auditoria (`vizinhos.varrer`) | O servidor não manda faixa para o agente varrer: o agente não vira scanner de rede alheia |
 | D4 | **O agente não instala em outra máquina** | Isso exigiria a senha de administrador em cada estação. A instalação segue pelos caminhos que já existem: os comandos e a instalação automática pelo servidor |
 | D5 | **O agente não usa o pacote da descoberta do servidor** | Ele traria a biblioteca de WinRM para dentro do agente. A sondagem do agente é um pacote próprio, pequeno (`internal/vizinhos`) |
@@ -150,8 +197,17 @@ perfil administrador, requisição POST e as verificações de origem existentes
 | D10 | **Na varredura, as portas novas só em quem respondeu** (quem apareceu na tabela ARP depois dela) | Os 1.024 endereços recebem as mesmas 4 tentativas de antes; o resto só vai para os equipamentos ligados |
 | D11 | **Sem SNMP por enquanto** | Testar comunidades (`public`) é tentar senha: o IDS registra como ataque. Se for preciso, uma próxima etapa pode ler do Zabbix da instituição (pela API, com um token só de leitura) o que a equipe de rede já cadastrou, sem pacote novo para os equipamentos |
 
+| D12 | **Só dois agentes por rede vigiam**, com um ping a cada 0,1 s, e o servidor só diz qual das redes do próprio agente | Uma rede com 200 agentes não pode ter 200 vigias; e o agente não vira scanner de rede alheia |
+| D13 | **O ping é o do sistema** (no Windows, a mesma função do `ping.exe`, pela biblioteca `iphlpapi`; no Linux e no Mac, um soquete ICMP), sem abrir outro programa | O `ping.exe` chamado 250 vezes a cada 5 minutos é o que um antivírus estranha |
+| D14 | **As portas não são sondadas enquanto só a placa responde** | Nada abriria, e se perderia o que se sabe do sistema |
+
 ## 5. Limites
 
+- O TTL é o padrão de cada sistema, e quem administra pode mudá-lo. Um roteador no caminho tira 1 de cada vez; na mesma rede, nenhum.
+- O Windows com o ping fechado e nenhuma das portas conhecidas aberta não aparece como ligado: fica "não se sabe".
+- Nem toda placa responde com o computador desligado: o silêncio quer dizer desligado ou fora da rede.
+- O vigia alcança a `/24` em volta dele. Numa rede maior, as outras partes precisam de um agente em cada uma.
+- Uma rede sem nenhum agente ligado não tem vigia.
 - A tabela ARP só tem quem já conversou com a máquina. Uma estação desligada, ou que nunca
   falou com ela, só aparece na varredura (ou na descoberta do servidor).
 - O tipo é palpite, com o motivo à vista; a etiqueta corrige. Uma estação com o firewall
@@ -166,7 +222,7 @@ perfil administrador, requisição POST e as verificações de origem existentes
 
 ## 6. O que foi testado
 
-- A leitura da tabela ARP do Linux (`/proc/net/arp`), do Windows (`arp -a`, em português e em
+- A leitura da tabela ARP do Linux (`/proc/net/arp`), do Windows (a da biblioteca do sistema; sem ela, o `arp -a`, em português e em
   inglês) e do macOS (`arp -an`), com os MAC normalizados e sem broadcast nem multicast.
 - O vigia com uma rede falsa: só a rede da máquina (sem ela mesma, a rede e o broadcast), a
   sondagem que não se repete antes de um dia, o esquecimento depois de uma semana, e a
@@ -184,5 +240,9 @@ perfil administrador, requisição POST e as verificações de origem existentes
   contra servidores locais de verdade (SSH, telnet com negociação, HTTP com e sem título,
   HTTPS com o certificado), a resposta do NetBIOS e a do mDNS montadas byte a byte. De ponta a
   ponta (`TestTipoDePontaAPonta`): o AP 3Com, a impressora e o Windows com o tipo na tela.
-- **Não testado aqui:** numa rede de verdade. Não há outra máquina neste ambiente. A leitura
+- O vigia: quem liga aparece na volta seguinte, com a hora; um pacote perdido não é desligar; outra placa no mesmo endereço não herda o
+  passado; o computador que dormiu não inventa hora; só a rede dele. O ping de verdade no próprio computador e, no Linux, numa rede
+  isolada respondendo com 255, 128 e 64. De ponta a ponta (`TestLigouDePontaAPonta`): o agente vê ligar, o servidor avisa, a tela e o
+  robô mostram.
+- **Não testado aqui:** numa rede de verdade, nem com uma placa de rede respondendo pelo computador desligado. Não há outra máquina neste ambiente. A leitura
   do `arp -a` do Windows e do macOS foi testada com saídas de exemplo.

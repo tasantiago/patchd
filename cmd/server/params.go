@@ -322,6 +322,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(neighborsChoices)},
+		{Key: api.NeighborWatchKey, Group: "Agentes", Label: "Vigia da rede: quem está ligado", Kind: settings.Select, Options: watchChoices,
+			Default: "5", Help: "Com Vizinhos na rede ligado, dois agentes de cada rede pingam os endereços em volta deles, um por vez. O TTL da resposta diz se é o Windows (128), o Linux ou o Mac (64), ou só a placa de rede de um computador desligado (255). Um computador ligado e sem o agente avisa no canal do Telegram na hora, para instalar antes que desliguem. A equipe de rede vai ver esses pings: avise-a antes. Só agentes desta versão em diante. docs/vizinhos.md.",
+			Effect: "no próximo check-in dos agentes escolhidos", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(watchChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use 0 (desligado), 5, 10, 15 ou 30 minutos")
+				}
+				return v, nil
+			}, Show: showChoice(watchChoices)},
 		{Key: api.ScreenKey, Group: "Acesso remoto", Label: "Tela remota do patchd", Kind: settings.Select, Options: screenChoices,
 			Default: "0", Help: "Ligada: o admin ganha, na página de cada computador com Windows ou Linux, o cartão Tela remota, para ver (ou ver e controlar) a tela pelo próprio painel, sem instalar nada. Sempre com o aceite de quem está na máquina (a pergunta mostra quem pede e o motivo; sem ninguém logado, não abre), com motivo obrigatório, até 60 minutos e tudo na auditoria (o texto digitado, não). Só agentes desta versão em diante, e não os instalados com -no-tela. docs/tela-remota.md.",
 			Effect: "na hora: o cartão aparece (ou some) para os administradores; uma sessão aberta continua até o fim", Check: func(v string) (string, error) {
@@ -800,6 +809,9 @@ const defaultWinCacheDays = 60
 
 var neighborsChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado: os agentes mandam as máquinas em volta"}}
 
+var watchChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "5", Label: "a cada 5 minutos"}, {Value: "10", Label: "a cada 10 minutos"},
+	{Value: "15", Label: "a cada 15 minutos"}, {Value: "30", Label: "a cada 30 minutos"}}
+
 var screenChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada: ver a tela das máquinas Windows, com o aceite de quem está nela"}}
 
 var provisionN1Choices = []settings.Option{{Value: "0", Label: "só o administrador"}, {Value: "1", Label: "também o atendimento (N1)"}}
@@ -919,6 +931,7 @@ var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindHelp, Label: "pedidos de ajuda pela Central (com o botão, no canal)"},
 	{Value: alerts.KindSystems, Label: "sistemas da instituição que caíram ou voltaram"},
 	{Value: alerts.KindProvision, Label: "provisionamento: computador que espera autorização, voltou formatado ou foi entregue"},
+	{Value: alerts.KindArrivals, Label: "computador sem o agente ligado na rede, para instalar na hora (precisa do Vigia da rede)"},
 	{Value: alerts.KindPrograms, Label: "programas não autorizados que apareceram"},
 	{Value: alerts.KindDevices, Label: "computadores sem antivírus ou menos protegidos (firewall, administrador novo)"},
 }

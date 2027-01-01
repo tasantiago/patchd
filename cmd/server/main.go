@@ -379,11 +379,12 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	}
 	// O que não espera a passada de 5 minutos (uma isca mexida, docs/isca.md) toca a campainha.
 	bell := alerts.NewBell(2)
-	apiOpts = append(apiOpts, api.WithAlarm(bell.Ring))
+	arrivals := &alerts.ArrivalSource{} // quem está ligado e sem o agente (docs/vizinhos.md)
+	apiOpts = append(apiOpts, api.WithAlarm(bell.Ring), api.WithArrivals(arrivals))
 	// Avisos automáticos (Aula 18.6): só com o PostgreSQL (as chaves mandadas ficam nele). O
 	// laço roda sempre e pula a passada enquanto as notificações estiverem desligadas.
 	if pg, ok := st.(*store.Postgres); ok {
-		watcher := &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[0]}
+		watcher := &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[0], Arrivals: arrivals.List}
 		safego.Loop(ctx, logger, "avisos por e-mail", func(ctx context.Context) { notifyLoop(ctx, logger, pg, live, watcher) })
 	}
 	// O Telegram (docs/telegram.md): os mesmos avisos no canal da equipe, com as chaves
@@ -402,7 +403,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	// O robô de aprovação (docs/telegram.md): também só com o PostgreSQL (a trava e os vínculos).
 	var tgServe func(run func(context.Context) error)
 	if pg, ok := st.(*store.Postgres); ok {
-		watcher := &alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[1]}
+		watcher := &alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[1], Arrivals: arrivals.List}
 		safego.Loop(ctx, logger, "avisos no Telegram", func(ctx context.Context) {
 			alertLoop(ctx, logger, pg, store.LockTelegram, "Telegram", tg.channel, watcher)
 		})

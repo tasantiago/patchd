@@ -56,14 +56,14 @@ const (
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems, KindProvision}
+var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems, KindProvision, KindArrivals}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
 // é da equipe que atende: vão também quem aprovou o quê, quem não consegue se registrar, as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems, KindProvision}
+var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems, KindProvision, KindArrivals}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -124,6 +124,10 @@ type Watcher struct {
 	PublicURL string // para os links; vazio: sem links
 	Logger    *slog.Logger
 	Now       func() time.Time
+
+	// Arrivals: quem está ligado e sem o agente (arrivals.go). nil: não se sabe.
+	Arrivals    func(context.Context) ([]Arrival, error)
+	lastArrival time.Time
 
 	// Wake adianta a próxima passada (Bell): o que não espera os 5 minutos. nil: nunca.
 	Wake chan struct{}
@@ -196,6 +200,9 @@ func (w *Watcher) Step(ctx context.Context) (sent int, err error) {
 		if err := w.send(ctx, m); err != nil {
 			errs = append(errs, fmt.Errorf("aviso de %s: %w", m.kind, err))
 			continue
+		}
+		if m.kind == KindArrivals {
+			w.lastArrival = now
 		}
 		if err := w.sent.Mark(ctx, w.Store, m.keys, now); err != nil {
 			// Mandado e não guardado: fica na memória e não sai de novo (só depois de reiniciar o servidor).
@@ -320,6 +327,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindProvision) {
 		m, err := w.provisioning(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindArrivals) {
+		m, err := w.arrivals(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

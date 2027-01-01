@@ -80,7 +80,7 @@ func TestDiscoveryCSV(t *testing.T) {
 		return rows
 	}
 	rows := read("?pagina=2")
-	if len(rows) != 126 || len(rows[0]) != 17 || rows[0][13] != "fabricante" || rows[0][16] != "etiqueta" || rows[1][0] != "192.0.2.1" || rows[1][1] != "'=1+1" || rows[2][1] != hosts[1].Hostname || rows[len(rows)-1][0] != "203.0.113.10" {
+	if len(rows) != 126 || len(rows[0]) != 20 || rows[0][17] != "situacao" || rows[0][13] != "fabricante" || rows[0][16] != "etiqueta" || rows[1][0] != "192.0.2.1" || rows[1][1] != "'=1+1" || rows[2][1] != hosts[1].Hostname || rows[len(rows)-1][0] != "203.0.113.10" {
 		t.Fatalf("pagination, order or CSV escaping: %d records, first %v", len(rows), rows[1])
 	}
 	seen := map[string]bool{}

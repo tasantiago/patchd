@@ -209,6 +209,7 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
 /fichas [TOMBO]  os computadores para formatar e entregar: autorizar, desfazer, registrar a entrega (provisionamento.md)
 /visita PRÉDIO  o que precisa de mão num prédio, e o que levar; sem o nome, todos os prédios (visita.md)
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
+/ligados        os computadores sem o agente que estão ligados agora (vizinhos.md)
 /campanhas [X]  as campanhas em andamento; X é o número ou um pedaço do nome; "nova" cria uma
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver

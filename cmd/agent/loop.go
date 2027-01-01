@@ -576,12 +576,20 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	} else {
 		logger.Info("terminal do administrador desligado nesta máquina (-no-terminal)")
 	}
-	ag.NeighborsOn = func(_ context.Context, on, detail bool) {
-		neighbors.SetDetail(detail) // antes de ligar: a primeira atualização já sai com o detalhe
-		neighbors.SetEnabled(ctx, on)
+	ag.NeighborsOn = func(_ context.Context, resp protocol.CheckinResponse) {
+		neighbors.SetDetail(resp.NeighborDetail) // antes de ligar: a primeira atualização já sai com o detalhe
+		neighbors.SetTTL(resp.NeighborTTL)
+		neighbors.SetEnabled(ctx, resp.Neighbors)
+		neighbors.SetWatch(ctx, resp.NeighborWatch)
 	}
+	neighbors.OnUp = ag.WakeNeighbors
 	ag.NeighborsJob = neighbors.Sweep
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityNeighbors)
+	if vizinhos.CanPing() {
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityNeighborPing)
+	} else {
+		neighbors.Ping = nil // sem o ping, os vizinhos seguem como antes
+	}
 	// Tela remota (docs/tela-remota.md): no Windows e no Linux, sempre com a pergunta a quem está na
 	// máquina; com -no-tela, o agente não anuncia e recusa.
 	if !opts.NoScreen {

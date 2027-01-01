@@ -2669,6 +2669,9 @@ os comandos de instalação. Cada rede tem **Incluir a faixa na descoberta** (pa
 automática pelo servidor) e **Varrer a rede** (o job `vizinhos`, que a página de cada máquina
 também oferece). Detalhes em [docs/vizinhos.md](vizinhos.md).
 
+Com os vizinhos ligados, o **Vigia da rede** (`PATCHD_VIZINHOS_VIGIA`, a cada 5 minutos de fábrica) diz quem está ligado e avisa no
+canal quando um computador sem o agente liga: [Está ligado?](vizinhos.md#2b-está-ligado). Avise a equipe de rede: são pings constantes.
+
 ### Acompanhar e diagnosticar a descoberta
 
 A página se atualiza a cada três segundos enquanto houver execução neste processo do servidor.
