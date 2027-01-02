@@ -910,7 +910,7 @@ func (a *api) restoreAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 
 // --- Modelos -----------------------------------------------------------------------
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel, "abasProvisionamento": provisionTabs}).Parse(`
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel, "abasProvisionamento": provisionTabs, "instaladoresPendentes": pendingInstallersHref}).Parse(`
 {{define "leia-mais"}}{{if .Long}}<details class="leia-mais"><summary><span class="curto">{{.Short}}</span> <span class="mais">leia mais</span><span class="menos">mostrar menos</span></summary><div class="todo">{{.Full}}</div></details>{{else}}{{.Full}}{{end}}{{template "que-erro" .Full}}{{end}}
 {{define "que-erro"}}{{with codigo .}} <a class="que-erro" href="{{.}}">o que quer dizer?</a>{{end}}{{end}}
 {{define "topo"}}<!doctype html>
@@ -934,7 +934,23 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/mes" title="Relatório do mês" {{if eq .Nav "mes"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Relatório do mês</span></a>
 <p class="grupo"><span class="rot">Parque</span></p>
 <a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux") (eq .Nav "servidores") (eq .Nav "excecoes")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
-{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux") (eq .Nav "servidores") (eq .Nav "excecoes")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a><a href="/painel/servidores"{{if eq .Nav "servidores"}} class="sub-ativo" aria-current="page"{{end}}>Servidores e VMs</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a><a href="/painel/bios"{{if eq .Nav "bios"}} class="sub-ativo" aria-current="page"{{end}}>Controle da BIOS</a>{{if .Admin}}<a href="/painel/excecoes"{{if eq .Nav "excecoes"}} class="sub-ativo" aria-current="page"{{end}}>Exceções</a>{{end}}<a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
+{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "bios") (eq .Nav "macs") (eq .Nav "linux") (eq .Nav "servidores") (eq .Nav "excecoes")}}<div class="nav-context" role="group" aria-label="Computadores">
+<span class="nav-section">Todos os sistemas</span>
+<a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a>
+<a href="/painel/inventario"{{if and (eq .Nav "inventario") (ne .Sub "windows")}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>
+<a href="/painel/servidores"{{if eq .Nav "servidores"}} class="sub-ativo" aria-current="page"{{end}}>Servidores e VMs</a>
+<span class="nav-section">Por sistema</span>
+<a href="/painel/inventario?so=windows"{{if and (eq .Nav "inventario") (eq .Sub "windows")}} class="sub-ativo" aria-current="page"{{end}}>Windows</a>
+{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}
+{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}
+<span class="nav-section">Manutenção</span>
+<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>
+{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}
+<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a>
+<a href="/painel/bios"{{if eq .Nav "bios"}} class="sub-ativo" aria-current="page"{{end}}>Controle da BIOS</a>
+{{if .Admin}}<a href="/painel/excecoes"{{if eq .Nav "excecoes"}} class="sub-ativo" aria-current="page"{{end}}>Exceções</a>{{end}}
+<a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a>
+</div>{{end}}
 <a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
 {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a><a href="/painel/desaparecidos"{{if eq .Nav "desaparecidos"}} class="sub-ativo" aria-current="page"{{end}}>Desaparecidos</a>{{if .Support}}<a href="/painel/seguranca/pen-drives"{{if eq .Nav "pen-drives"}} class="sub-ativo" aria-current="page"{{end}}>Pen drives</a>{{end}}{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
 {{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcDescoberta + `<span class="rot">Descoberta de rede</span></a>{{end}}
@@ -945,7 +961,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/erros" title="O que quer dizer este erro? Os códigos do Windows, dos instaladores, da impressora, da VPN e do navegador" {{if eq .Nav "erros"}}class="ativo" aria-current="page"{{end}}>` + ui.IcErros + `<span class="rot">Códigos de erro</span></a>
 <a href="/painel/ajuda" title="Ajuda e primeiros passos" {{if eq .Nav "ajuda"}}class="ativo" aria-current="page"{{end}}>` + icGuia + `<span class="rot">Ajuda e primeiros passos</span></a>
 <p class="grupo"><span class="rot">Gerenciar</span></p>
-<a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcAtualizar + `<span class="rot">Atualizações</span>{{with .Badges.Updates}}<span class="cont" title="{{$.Badges.UpdatesText}}">{{.}}</span>{{end}}</a>
+<a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcAtualizar + `<span class="rot">Atualizações</span></a>
+{{if or .Badges.Sources .Badges.ThirdParty}}<div class="nav-context nav-pendencias" role="group" aria-label="Pendências de atualizações">
+{{with .Badges.Sources}}<a href="/painel/patch?aba=fontes"{{if and (eq $.Nav "patch") (eq $.Sub "fontes")}} class="sub-ativo" aria-current="page"{{end}}>Falhas na busca<span class="cont" title="{{$.Badges.SourcesText}}">{{.}}</span></a>{{end}}
+{{with .Badges.ThirdParty}}<a href="{{instaladoresPendentes}}"{{if and (eq $.Nav "patch") (eq $.Sub "pendentes")}} class="sub-ativo" aria-current="page"{{end}}>Instaladores<span class="cont" title="{{$.Badges.ThirdPartyText}}">{{.}}</span></a>{{end}}
+</div>{{end}}
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
 <a href="/painel/jobs" title="Execuções" {{if eq .Nav "jobs"}}class="ativo" aria-current="page"{{end}}>` + ui.IcJobs + `<span class="rot">Execuções</span></a>
 <a href="/painel/implantacao" title="Prédios e horários" {{if eq .Nav "aneis"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAneis + `<span class="rot">Prédios e horários</span></a>
@@ -1021,8 +1041,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "inventario"}}{{template "topo" .}}
+{{if eq .Sub "windows"}}
+<h1>Windows <span class="muted">› Equipamentos</span></h1>
+<nav class="abas" aria-label="Windows"><a class="ativa" aria-current="page" href="/painel/inventario?so=windows">Equipamentos</a><a href="/painel/inventario/programas?so=windows">Programas instalados</a><a href="/painel/patch?sistema=windows">Atualizações do Windows</a><a href="/painel/inventario">Todos os sistemas</a></nav>
+{{else}}
 <h1>Inventário <span class="muted">› Equipamentos</span></h1>
-{{template "inventario-abas" "equipamentos"}}{{template "telas-achadas" .}}
+{{template "inventario-abas" "equipamentos"}}{{end}}{{template "telas-achadas" .}}
 <ul class="kpis">
 <li><a class="kpi{{if not .Status}} ativo{{end}}" href="{{.KPIAll}}"><span class="kpi-rot">Equipamentos</span><span class="kpi-val">{{.Total}}</span></a></li>
 <li><a class="kpi{{if eq .Status "online"}} ativo{{end}}" href="{{.KPIOnline}}"><span class="kpi-rot">Online</span><span class="kpi-val {{cor "v-verde" .Online}}">{{.Online}}</span><span class="kpi-sub">check-in nas últimas 2 h</span></a></li>
@@ -1034,16 +1058,17 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </ul>
 <div class="card"><div class="card-cab"><h2>Equipamentos</h2><span class="grupo-btn"><a class="btn" href="{{.Labels}}" title="Etiquetas com QR para imprimir, dos computadores deste filtro">Etiquetas</a><a class="btn" href="{{.CSV}}">CSV</a></span></div>
 <form class="busca" method="get" action="/painel/inventario">
+{{if eq .Sub "windows"}}<input type="hidden" name="so" value="windows">{{end}}
 {{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}{{if .Firmware}}<input type="hidden" name="firmware" value="{{.Firmware}}">{{end}}
 {{if .Buildings}}<select name="predio" aria-label="prédio"><option value="">Todos os prédios</option>{{range .Buildings}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{else if .Building}}<input type="hidden" name="predio" value="{{.Building}}">{{end}}
 {{if ne .Order "nome"}}<input type="hidden" name="ordem" value="{{.Order}}">{{end}}{{if .Dir}}<input type="hidden" name="dir" value="{{.Dir}}">{{end}}
 <select name="campo" aria-label="campo da busca">{{range .Fields}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Buscar" aria-label="texto da busca">
 <label>Por página <select name="por">{{range .Pers}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-<button type="submit">Buscar</button>{{if .HasFilter}} <a href="/painel/inventario">Limpar</a>{{end}}
+<button type="submit">Buscar</button>{{if .HasFilter}} <a href="/painel/inventario{{if eq .Sub "windows"}}?so=windows{{end}}">Limpar</a>{{end}}
 </form>
 <p class="muted nota">No campo IP, a busca aceita uma faixa: <code>10.1.2.0/24</code>, <code>10.1.2.10-10.1.2.50</code>, <code>10.1.2.10-50</code> ou <code>10.1.2.*</code>.{{if .Range}} Mostrando a {{.Range}}.{{end}}</p>
-{{with .Retire}}<details class="excluir"><summary>Aposentar {{if eq .Offline .N}}as {{.N}} encontradas{{else}}as {{.Offline}} encontradas que estão offline{{end}}</summary><form class="lote" method="post" action="/painel/inventario/aposentar">{{if .Q}}<input type="hidden" name="q" value="{{.Q}}"><input type="hidden" name="campo" value="{{.Field}}">{{end}}{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}{{if .Firmware}}<input type="hidden" name="firmware" value="{{.Firmware}}">{{end}}{{if .Building}}<input type="hidden" name="predio" value="{{.Building}}">{{end}}<input type="hidden" name="n" value="{{.N}}">
+{{with .Retire}}<details class="excluir"><summary>Aposentar {{if eq .Offline .N}}as {{.N}} encontradas{{else}}as {{.Offline}} encontradas que estão offline{{end}}</summary><form class="lote" method="post" action="/painel/inventario/aposentar">{{if .OS}}<input type="hidden" name="so" value="{{.OS}}">{{end}}{{if .Q}}<input type="hidden" name="q" value="{{.Q}}"><input type="hidden" name="campo" value="{{.Field}}">{{end}}{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}{{if .Firmware}}<input type="hidden" name="firmware" value="{{.Firmware}}">{{end}}{{if .Building}}<input type="hidden" name="predio" value="{{.Building}}">{{end}}<input type="hidden" name="n" value="{{.N}}">
 <input name="motivo" required minlength="3" maxlength="200" placeholder="Motivo, ex.: registro sem inventário, agente não volta" aria-label="motivo"> <button class="perigo" type="submit">Aposentar {{.Offline}}</button>
 <span class="muted">todas as do filtro que estão offline, não só as desta página; as online ficam. Saem do parque, a credencial deixa de valer e dá para restaurar em <a href="/painel/aposentadas">Aposentadas</a> (onde também se excluem de vez).</span></form></details>{{end}}
 {{if .Rows}}<div class="tabela"><table>
@@ -1062,7 +1087,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}
 {{range .Pages}}{{if .Gap}}<span>…</span>{{else if .Current}}<span class="atual" aria-current="page">{{.N}}</span>{{else}}<a href="{{.Href}}">{{.N}}</a>{{end}}{{end}}
 {{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
-{{else if .HasFilter}}<p class="vazio"><strong>Nenhum equipamento com esse filtro.</strong> Confira a grafia ou troque o campo da busca. <a href="/painel/inventario">Limpar os filtros</a></p>
+{{else if .HasFilter}}<p class="vazio"><strong>Nenhum equipamento com esse filtro.</strong> Confira a grafia ou troque o campo da busca. <a href="/painel/inventario{{if eq .Sub "windows"}}?so=windows{{end}}">Limpar os filtros</a></p>
+{{else if eq .Sub "windows"}}<p class="vazio"><strong>Nenhum equipamento Windows identificado.</strong> <a href="/painel/inventario">Ver todos os sistemas</a></p>
 {{else}}<p class="vazio"><strong>Nenhum equipamento ainda.</strong> O inventário chega no primeiro contato de cada agente.{{if .Admin}} O token de registro fica em <a href="/painel/configuracao?aba=agente">Configuração › Agente</a>.{{end}}</p>{{end}}
 </div>
 {{template "fim"}}{{end}}
@@ -1120,7 +1146,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </form></div>{{end}}{{end}}
 {{template "fim"}}{{end}}
 
-{{define "patch-abas"}}<nav class="abas" aria-label="abas de Patch"><a href="/painel/patch?aba=geral"{{if eq . "geral"}} class="ativa" aria-current="page"{{end}}>Visão geral</a><a href="/painel/patch"{{if eq . "so"}} class="ativa" aria-current="page"{{end}}>Sistema operacional</a><a href="/painel/patch?aba=terceiros"{{if eq . "terceiros"}} class="ativa" aria-current="page"{{end}}>Programas de terceiros</a></nav>{{end}}
+{{define "patch-abas"}}<nav class="abas" aria-label="abas de Patch"><a href="/painel/patch?aba=geral"{{if eq . "geral"}} class="ativa" aria-current="page"{{end}}>Visão geral</a><a href="/painel/patch"{{if eq . "so"}} class="ativa" aria-current="page"{{end}}>Sistema operacional</a><a href="/painel/patch?aba=terceiros"{{if eq . "terceiros"}} class="ativa" aria-current="page"{{end}}>Programas de terceiros</a><a href="/painel/patch?aba=fontes"{{if eq . "fontes"}} class="ativa" aria-current="page"{{end}}>Falhas na busca</a></nav>{{end}}
 
 {{/* As telas que andam juntas: o que se manda, o que saiu e a janela de cada prédio. */}}
 {{define "automacao-abas"}}<nav class="abas" aria-label="telas ligadas a esta">{{if or (eq . "scripts") (eq . "perguntas")}}<a href="/painel/scripts"{{if eq . "scripts"}} class="ativa" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if eq . "perguntas"}} class="ativa" aria-current="page"{{end}}>Perguntas ao parque</a>{{else}}<a href="/painel/campanhas"{{if eq . "campanhas"}} class="ativa" aria-current="page"{{end}}>Campanhas</a><a href="/painel/jobs"{{if eq . "jobs"}} class="ativa" aria-current="page"{{end}}>Execuções</a><a href="/painel/implantacao"{{if eq . "aneis"}} class="ativa" aria-current="page"{{end}}>Prédios e horários</a>{{end}}</nav>{{end}}
@@ -1404,8 +1430,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="conf-barra">{{template "segbar" .Fleet}}{{template "estados-legenda"}}</div></div></div>{{end}}
 <ul class="kpis">{{range .KPIs}}<li><a class="kpi" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Color .Value}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
 <div class="card"><div class="card-cab"><h2>Precisa de atenção</h2><span class="muted">avaliado em {{.EvaluatedAt}}</span></div>
+{{if or .Badges.Sources .Badges.ThirdParty}}<div class="grupo-btn patch-atalhos">
+{{with .Badges.Sources}}<a class="btn" href="/painel/patch?aba=fontes">Falhas na busca · {{.}} {{if eq . 1}}computador{{else}}computadores{{end}}</a>{{end}}
+{{with .Badges.ThirdParty}}<a class="btn" href="{{instaladoresPendentes}}">Instaladores pendentes · {{.}} {{if eq . 1}}programa{{else}}programas{{end}}</a>{{end}}
+</div>{{end}}
 {{if .Attention}}<ul class="atencao-lista">{{range .Attention}}<li class="{{.Level}}"><a href="{{.Href}}">{{.Text}}</a></li>{{end}}</ul>
-{{else}}<p class="muted">Nada pede atenção agora.</p>{{end}}</div>
+{{else if not (or .Badges.Sources .Badges.ThirdParty)}}<p class="muted">Nada pede atenção agora.</p>{{end}}</div>
 <div class="duas-col">
 <div class="card"><div class="card-cab"><h2>Por prédio</h2><a class="muted" href="/painel/implantacao">Prédios e horários</a></div>
 {{if .Buildings}}<ul class="seg-linhas empilhada">{{range .Buildings}}<li><span class="seg-nome">{{.Building}}<small>{{.Machines}} máquina(s)</small></span>{{template "segbar" .Bar}}<span class="seg-fim">{{.Pct}}% em dia</span></li>{{end}}</ul>
@@ -1527,16 +1557,21 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <h1>Atualizações <span class="muted">› Programas de terceiros</span>{{if .Admin}} <a class="btn" href="/painel/patch/terceiros/incluir">Incluir programa</a>{{end}}</h1>
 {{template "patch-abas" "terceiros"}}
 {{if .Unavailable}}<p class="aviso erro">{{.Unavailable}}</p>{{else}}
-<ul class="kpis">
+<ul class="kpis{{if .ByInstaller}} tp-resumo{{end}}">
+{{if .ByInstaller}}
+<li><a class="kpi{{if eq .Inst "pendentes"}} ativo{{end}}" href="{{.PendingHref}}"><span class="kpi-rot">Programas pendentes</span><span class="kpi-val">{{.Pending}}</span><span class="kpi-sub">Cada programa conta uma vez</span></a></li>
+{{else}}
 <li><div class="kpi"><span class="kpi-rot">Programas com problema</span><span class="kpi-val">{{.Programs}}</span><span class="kpi-sub">em {{.Hosts}} sistemas</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Instalações desatualizadas</span><span class="kpi-val {{cor "v-laranja" .Outdated}}">{{.Outdated}}</span><span class="kpi-sub">abaixo da referência ou do mínimo</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Instalações fora de suporte</span><span class="kpi-val {{cor "v-vermelho" .EOL}}">{{.EOL}}</span><span class="kpi-sub">sem correção do fabricante</span></div></li>
-<li><a class="kpi{{if eq .Inst "aguardando"}} ativo{{end}}" href="{{.WaitingHref}}"><span class="kpi-rot">Instaladores aguardando aprovação</span><span class="kpi-val {{cor "v-laranja" .Waiting}}">{{.Waiting}}</span><span class="kpi-sub">versão guardada mais nova</span></a></li>
-<li><a class="kpi{{if eq .Inst "baixar"}} ativo{{end}}" href="{{.DownloadHref}}"><span class="kpi-rot">Versões novas para baixar</span><span class="kpi-val {{cor "v-laranja" .Download}}">{{.Download}}</span><span class="kpi-sub">a referência passou a guardada</span></a></li>
+{{end}}
+<li><a class="kpi{{if eq .Inst "aguardando"}} ativo{{end}}" href="{{.WaitingHref}}"><span class="kpi-rot">Instaladores aguardando aprovação</span><span class="kpi-val {{cor "v-laranja" .Waiting}}">{{.Waiting}}</span><span class="kpi-sub">Última versão guardada no servidor</span></a></li>
+<li><a class="kpi{{if eq .Inst "baixar"}} ativo{{end}}" href="{{.DownloadHref}}"><span class="kpi-rot">Versões novas para baixar</span><span class="kpi-val {{cor "v-laranja" .Download}}">{{.Download}}</span><span class="kpi-sub">Versão mais recente no catálogo</span></a></li>
 </ul>
-{{if or .Download .Waiting}}<p class="aviso atencao">{{if .Download}}<a href="{{.DownloadHref}}"><b>{{.Download}}</b> programa(s) com versão nova para baixar</a>{{if .Waiting}} · {{end}}{{end}}{{if .Waiting}}<a href="{{.WaitingHref}}"><b>{{.Waiting}}</b> com instalador guardado aguardando aprovação</a>{{end}}. Baixe na página do programa (ou ligue "baixar sozinho" na Fonte do instalador) e aprove, aqui em lote ou lá.</p>{{end}}
-<div class="card"><div class="card-cab"><h2>Programas{{if not .All}} com problema{{end}}</h2><span class="muted">{{if .All}}<a href="{{.ProblemsHref}}">só os com problema</a>{{else}}<a href="{{.AllHref}}">mostrar todos os identificados</a>{{end}}</span></div>
-<p class="muted">Os programas com regra de instalação o patchd atualiza: baixe a versão na página do programa, aprove (aqui em lote, ou lá) e crie a campanha ou o job. Os outros, a lista diz o que distribuir e onde. A referência vem do catálogo de terceiros (winget e feeds dos fabricantes).{{if .NoRef}} Em ordem alfabética; {{.NoRef}} programa(s) com problema sem versão de referência (fora de suporte, como o Visual C++ antigo) ficam em <a href="{{.AllHref}}">mostrar todos os identificados</a>.{{end}}</p>
+{{if and .Pending (not .ByInstaller)}}<p class="aviso atencao"><a href="{{.PendingHref}}"><strong>Instaladores pendentes ({{.Pending}})</strong></a> · {{if .Download}}<a href="{{.DownloadHref}}">{{.Download}} para baixar</a>{{if .Waiting}} · {{end}}{{end}}{{if .Waiting}}<a href="{{.WaitingHref}}">{{.Waiting}} aguardando aprovação</a>{{end}}. Cada programa conta uma vez, mesmo se precisar das duas ações.</p>{{end}}
+<div class="card{{if .ByInstaller}} tp-foco{{end}}"><div class="card-cab"><h2>{{if .ByInstaller}}Instaladores pendentes{{else}}Programas{{if not .All}} com problema{{end}}{{end}}</h2><span class="muted">{{if .All}}<a href="{{.ProblemsHref}}">só os com problema</a>{{else}}<a href="{{.AllHref}}">mostrar todos os identificados</a>{{end}}</span></div>
+{{if .ByInstaller}}<p class="muted">Um programa pode ter uma versão aguardando aprovação e outra mais recente para baixar.</p>
+{{else}}<p class="muted">Os programas com regra de instalação o patchd atualiza: baixe a versão na página do programa, aprove (aqui em lote, ou lá) e crie a campanha ou o job. Os outros, a lista diz o que distribuir e onde. A referência vem do catálogo de terceiros (winget e feeds dos fabricantes).{{if .NoRef}} Em ordem alfabética; {{.NoRef}} programa(s) com problema sem versão de referência (fora de suporte, como o Visual C++ antigo) ficam em <a href="{{.AllHref}}">mostrar todos os identificados</a>.{{end}}</p>{{end}}
 <form class="busca" method="get" action="/painel/patch"><input type="hidden" name="aba" value="terceiros">{{if .All}}<input type="hidden" name="todos" value="1">{{end}}
 <select name="instalador" aria-label="instalador">{{range .Insts}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Programa (chrome, 7-zip…)" aria-label="buscar programa">
@@ -1544,14 +1579,18 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <button type="submit">Buscar</button>{{if .HasFilter}} <a href="{{.ClearHref}}">Limpar</a>{{end}}</form>
 {{if .Rows}}{{if .CanBatch}}<form method="post" action="/painel/patch/terceiros/aprovar-lote">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}{{end}}
 <div class="tabela"><table>
-<thead><tr>{{if .CanBatch}}<th class="col-lote">Lote</th>{{end}}<th>Programa</th><th>Referência</th><th>Instalações</th><th>Desatualizadas</th><th>Fora de suporte</th><th>Versões instaladas</th><th>Instalador</th><th>Origem</th></tr></thead>
-<tbody>{{range .Rows}}<tr>{{if $.CanBatch}}<td class="col-lote">{{if .Sel}}<input type="checkbox" name="sel" value="{{.Sel}}" aria-label="marcar {{.Program}}">{{end}}</td>{{end}}<td><a href="{{.Href}}">{{.Program}}</a></td><td><code>{{.Reference}}</code></td><td class="num">{{.Installs}}</td>
+<thead><tr>{{if .CanBatch}}<th class="col-lote">Lote</th>{{end}}<th>Programa</th>{{if .ByInstaller}}<th>Pendência</th><th>Instalações</th><th>Revisão</th>{{else}}<th>Referência</th><th>Instalações</th><th>Desatualizadas</th><th>Fora de suporte</th><th>Versões instaladas</th><th>Instalador</th><th>Origem</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}<tr>{{if $.CanBatch}}<td class="col-lote">{{if .Sel}}<input type="checkbox" name="sel" value="{{.Sel}}" aria-label="marcar {{.Program}}">{{end}}</td>{{end}}<td><a href="{{.Href}}">{{.Program}}</a>{{if not .Installs}}<br><small class="muted">Sem instalações no parque{{if $.Admin}} · revisão individual{{end}}</small>{{end}}</td>
+{{if not $.ByInstaller}}<td><code>{{.Reference}}</code></td><td class="num">{{.Installs}}</td>
 <td class="num">{{if .Outdated}}<span class="v-laranja">{{.Outdated}}</span>{{else}}0{{end}}</td><td class="num">{{if .EOL}}<span class="expl">{{.EOL}}</span>{{else}}0{{end}}</td>
-<td><code>{{.Versions}}</code></td><td>{{if .Installer}}<span class="estado {{.InstallerClass}}">{{.Installer}}</span>{{end}}{{if .InstallerNote}} <span class="muted">{{.InstallerNote}}</span>{{end}}{{if .Download}} <a class="estado reboot_pendente" href="{{.Href}}#instaladores" title="a versão de referência é mais nova que a guardada">baixar {{.Download}}</a>{{end}}</td><td class="muted">{{.Origin}}</td></tr>{{end}}</tbody></table></div>
+<td><code>{{.Versions}}</code></td>{{end}}
+<td>{{if .Installer}}<span class="estado {{.InstallerClass}}">{{.Installer}}</span>{{end}}{{if .InstallerNote}} <span class="muted">{{.InstallerNote}}</span>{{end}}{{if .Download}} <a class="estado reboot_pendente" href="{{.Href}}#instaladores" title="a versão de referência é mais nova que a guardada">baixar {{.Download}}</a>{{end}}</td>
+{{if $.ByInstaller}}<td class="num"><span class="tp-quantidade">Instalações · </span>{{.Installs}}</td><td><a class="btn" href="{{.Href}}#instaladores" aria-label="Ver instalador de {{.Program}}">Ver instalador</a></td>{{else}}<td class="muted">{{.Origin}}</td>{{end}}</tr>{{end}}</tbody></table></div>
 {{if .CanBatch}}<div class="lote"><button type="submit">Conferir marcados</button>
 <button class="sec" type="submit" name="filtro" value="1">Conferir todos os {{.FilterWaiting}} aguardando{{if .HasFilter}} deste filtro{{end}}</button>
 <span class="muted">Aprova a versão guardada mais nova de cada programa. Nada é aprovado antes da conferência.{{if gt .FilterWaiting .MaxBatch}} Um lote leva até {{.MaxBatch}} programas.{{end}}</span></div></form>{{end}}
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
+{{else if and .ByInstaller (not .Q)}}<p class="muted">Nenhum instalador pendente neste filtro.</p>
 {{else}}<p class="muted">Nenhum programa de terceiros {{if .HasFilter}}com esse filtro{{else if .All}}identificado{{else}}com problema{{end}} no parque.</p>{{end}}
 </div>{{end}}
 {{template "fim"}}{{end}}

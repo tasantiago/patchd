@@ -8,6 +8,7 @@ import (
 func TestBuscaDeTelas(t *testing.T) {
 	all := func(screen) bool { return true }
 	for q, want := range map[string]string{
+		"windows": "/painel/inventario?so=windows", "falhas na busca": patchSourcesHref, "instaladores pendentes": pendingInstallersHref(),
 		"campanhas": "/painel/campanhas", "Campanha": "/painel/campanhas", "linux": "/painel/linux", "Macs": "/painel/macs", "duplicados": "/painel/inventario/duplicados",
 		"senha da BIOS em lote": "/painel/bios/lote", "rotação de senhas": "/painel/bios/rotacao", "por onde iniciam": "/painel/bios/inicializacao",
 		"impressora": "/painel/atendimento/impressoras", "impressoras": "/painel/atendimento/impressoras", "quem fez": "/painel/configuracao?aba=auditoria",

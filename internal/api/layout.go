@@ -55,18 +55,12 @@ type navCounts struct {
 	Linux      int        // idem, os computadores com Linux (linuxfleet.go)
 }
 
-// Updates: o número ao lado de Atualizações, um só. Eram dois, lado a lado, e ninguém sabia qual era qual: o texto separa.
-func (n navCounts) Updates() int { return n.Sources + n.ThirdParty }
+func (n navCounts) SourcesText() string {
+	return counted(n.Sources, "máquina com a fonte de busca falhando", "máquinas com a fonte de busca falhando")
+}
 
-func (n navCounts) UpdatesText() string {
-	var out []string
-	if n.Sources > 0 {
-		out = append(out, counted(n.Sources, "máquina com a fonte de busca falhando", "máquinas com a fonte de busca falhando"))
-	}
-	if n.ThirdParty > 0 {
-		out = append(out, counted(n.ThirdParty, "programa com versão nova para baixar ou aguardando aprovação", "programas com versão nova para baixar ou aguardando aprovação"))
-	}
-	return strings.Join(out, "; ")
+func (n navCounts) ThirdPartyText() string {
+	return counted(n.ThirdParty, "programa com versão nova para baixar ou aguardando aprovação", "programas com versão nova para baixar ou aguardando aprovação")
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
@@ -152,13 +146,7 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 		errs = append(errs, err)
 	}
 	if l, err := a.store.SourceFailures(ctx, ""); err == nil {
-		seen := map[string]bool{}
-		for _, f := range l {
-			if !auxSource(f.Source) {
-				seen[f.MachineID] = true
-			}
-		}
-		n.Sources = len(seen)
+		n.Sources = countSourceMachines(l)
 	} else {
 		errs = append(errs, err)
 	}
@@ -188,12 +176,7 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 		errs = append(errs, err)
 	}
 	if inst, err := a.tpInstallers(ctx); err == nil {
-		n.ThirdParty = 0
-		for _, in := range inst {
-			if in.Download || in.State == tpInstWaiting {
-				n.ThirdParty++
-			}
-		}
+		n.ThirdParty = countPendingInstallers(inst).Pending
 	} else {
 		errs = append(errs, err)
 	}
@@ -452,13 +435,19 @@ func (b pageBase) Parent() *crumb {
 	return &h.crumb
 }
 
-// Leaf: o nome da página na trilha. As três telas do Patch têm o mesmo título e se
-// distinguem pela aba, como no menu.
+// Leaf: o nome da página na trilha, distinguindo as abas do Patch.
 func (b pageBase) Leaf() string {
+	if b.Nav == "inventario" && b.Sub == "windows" && b.Title == "Equipamentos" {
+		return "Windows"
+	}
 	if b.Nav == "patch" && (b.Title == "Patch" || b.Title == "Patch · Terceiros") {
 		switch b.Sub {
 		case "geral":
 			return "Visão geral"
+		case "fontes":
+			return "Falhas na busca"
+		case tpInstPending:
+			return "Instaladores pendentes"
 		case "terceiros":
 			return "Programas de terceiros"
 		}

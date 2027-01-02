@@ -36,6 +36,7 @@ var screens = []screen{
 	{Path: "/painel/lentidao", Name: "Lentidão e quedas", Where: "Computadores", Words: "lento demora ligar fecha sozinho trava programas boot"},
 	{Path: "/painel/visita", Name: "Visita ao prédio", Where: "Computadores", Words: "ida presencial andar disco bateria", Role: panel.RoleSupport},
 	{Path: "/painel/renovacao", Name: "Renovação", Where: "Computadores", Words: "trocar primeiro compra velhos garantia windows 11 substituir"},
+	{Path: "/painel/inventario?so=windows", Name: "Computadores Windows", Where: "Computadores", Words: "inventario equipamentos microsoft"},
 	{Path: "/painel/macs", Name: "Macs", Where: "Computadores", Words: "apple macos imac macbook", Need: "macs"},
 	{Path: "/painel/macs/programas", Name: "Programas dos Macs", Where: "Macs", Words: "apple macos software aprovar", Need: "macs"},
 	{Path: "/painel/macs/programas/incluir", Name: "Incluir programa de Mac", Where: "Macs", Words: "apple macos installomator", Role: panel.RoleAdmin, Need: "macs"},
@@ -85,6 +86,8 @@ var screens = []screen{
 
 	{Path: "/painel/patch?aba=geral", Name: "Atualizações", Where: "Gerenciar", Words: "patch visao geral pendentes"},
 	{Path: "/painel/patch", Name: "Atualizações do sistema", Where: "Atualizações", Words: "patch windows update kb wsus pacotes aprovar cve"},
+	{Path: patchSourcesHref, Name: "Falhas na busca", Where: "Atualizações", Words: "patch fonte erro busca wua"},
+	{Path: pendingInstallersHref(), Name: "Instaladores pendentes", Where: "Atualizações", Words: "patch terceiros programas baixar download aprovacao"},
 	{Path: "/painel/patch?aba=terceiros", Name: "Programas de terceiros", Where: "Atualizações", Words: "patch chrome firefox adobe java aprovar versao nova"},
 	{Path: "/painel/patch/terceiros/incluir", Name: "Incluir programa", Where: "Atualizações", Words: "patch terceiros winget catalogo novo", Role: panel.RoleAdmin, Need: "terceiros"},
 	{Path: "/painel/campanhas", Name: "Campanhas", Where: "Gerenciar", Words: "distribuir lote piloto repetir agendar reiniciar instalar em varios"},

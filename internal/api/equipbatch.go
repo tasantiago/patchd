@@ -12,6 +12,9 @@ import (
 // describeEquipFilter: o filtro em palavras, para a auditoria e o log.
 func describeEquipFilter(q equipQuery) string {
 	var parts []string
+	if q.OS != "" {
+		parts = append(parts, "sistema "+q.OS)
+	}
 	if r, ok := q.ipRange(); ok {
 		parts = append(parts, fmt.Sprintf("IP de %s a %s", r.lo, r.hi))
 	} else if q.Q != "" {

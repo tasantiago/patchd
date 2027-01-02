@@ -18,7 +18,27 @@ const panelGuidanceCSS = `
 .lado nav a.ativo{background:#285dd5;box-shadow:inset 0 1px 0 #ffffff27,0 2px 5px #05152d24}
 .lado nav a:not(.ativo) .ic,.nav-tools>summary .ic{color:#acc0dd}
 .lado .cont{flex:none;font-size:.69rem;padding:.09rem .38rem;font-variant-numeric:tabular-nums}
-.lado .cont+.cont{margin-left:-.5rem}
+.lado .nav-section{display:flex;align-items:center;gap:.55rem;margin:.6rem .6rem .12rem;color:#adc3e2;font-size:.66rem;font-weight:650;letter-spacing:.075em;text-transform:uppercase}
+.lado .nav-section:first-child{margin-top:.25rem}
+.lado .nav-section::after{content:"";flex:1;border-top:1px solid #ffffff20}
+.lado nav .nav-pendencias a{gap:.4rem}
+.lado .nav-pendencias a[href*="instalador="] .cont{color:#512806;background:#ffd795}
+.patch-atalhos{margin-bottom:.75rem}
+.tp-quantidade{display:none}
+@media(max-width:760px){
+.kpis.tp-resumo{grid-template-columns:1fr;gap:.5rem}
+.tp-resumo .kpi{display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;gap:.5rem}
+.tp-resumo .kpi-val{margin:0;font-size:1.2rem}
+.tp-resumo .kpi-sub{display:none}
+.tp-foco table,.tp-foco tbody{display:block}
+.tp-foco thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.tp-foco tr{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.9rem 1.1rem;border-top:1px solid var(--borda)}
+.tp-foco td{padding:0;border:0;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.tp-foco td:not(.col-lote):first-child,.tp-foco td.col-lote+td{flex:1;font-size:1rem}
+.tp-foco td:nth-last-child(3){flex-basis:100%}
+.tp-foco td.num{margin-right:auto}
+.tp-foco .tp-quantidade{display:inline}
+}
 .lado nav .nav-context{display:grid;gap:.1rem;margin:.2rem .7rem .35rem 1.95rem;padding-left:.5rem;border-left:1px solid #ffffff35}
 .lado nav .nav-context a{margin:0;padding:.32rem .6rem;min-height:1.85rem;font-size:.8rem;white-space:normal;line-height:1.4}
 .lado nav .nav-context a.sub-ativo,.lado nav .nav-context a.ativo{background:#ffffff12;box-shadow:none;color:#fff;font-weight:650}
@@ -55,7 +75,7 @@ const panelGuidanceCSS = `
 .menu-chk:checked~.lado:not(:hover):not(:focus-within) .nav-context,.menu-chk:checked~.lado .nav-chevron{display:none}
 .menu-chk:checked~.lado:not(:hover):not(:focus-within) .nav-tools>summary{justify-content:center;padding:.6rem 0}
 .menu-chk:checked~.lado:not(:hover):not(:focus-within) .cont{top:-.1rem;right:-.22rem}
-.menu-chk:checked~.lado:not(:hover):not(:focus-within) .cont+.cont{top:auto;bottom:-.1rem}
+.menu-chk:checked~.lado:not(:hover):not(:focus-within) a:has(+.nav-pendencias)::after{content:"";position:absolute;top:.3rem;right:.3rem;width:.55rem;height:.55rem;border-radius:50%;background:#ffd795}
 .menu-chk:checked~.lado:is(:hover,:focus-within){width:var(--lado-w);box-shadow:0 10px 35px #07172f42}
 .menu-chk:checked~.lado:is(:hover,:focus-within) .rot{display:block}
 .menu-chk:checked~.lado:is(:hover,:focus-within) .marca{justify-content:flex-start;padding-inline:1.15rem}

@@ -125,6 +125,7 @@ func category(manufacturer, model, chassis string) string {
 // equip é uma máquina na lista: os valores mostrados e as chaves de ordem.
 type equip struct {
 	ID, Name, OS, Agent, IP, Channel, Category, Serial, Manufacturer, Model string
+	OSFamily                                                                string
 	Server                                                                  bool // servidor ou máquina virtual (servers.go)
 	IPFromCheckin                                                           bool // sem estado: o IP é o que o servidor viu
 	Online, HasState                                                        bool
@@ -215,6 +216,14 @@ func buildEquip(rows []store.InventoryRow, now time.Time) []equip {
 			Manufacturer: r.Manufacturer, Model: r.Model, Category: category(r.Manufacturer, r.Model, r.ChassisType),
 			LastSeen: r.LastSeenAt, Collected: r.CollectedAt, Online: now.Sub(r.LastSeenAt) <= onlineWithin,
 			FWMode: r.FWMode, FWTPM: r.FWTPM, FWInterface: r.FWInterface, FWSecureBoot: r.FWSecureBoot, FWAdmin: r.FWAdmin}
+		e.OSFamily = strings.ToLower(strings.TrimSpace(r.OSFamily))
+		// Para inventários antigos sem família, use apenas o nome do sistema.
+		if e.OSFamily == "" {
+			name := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(r.OSName)), "microsoft ")
+			if name == "windows" || strings.HasPrefix(name, "windows ") {
+				e.OSFamily = "windows"
+			}
+		}
 		if s, ok := identity.NormalizeSerial(r.Serial); ok {
 			e.Serial = s
 		}
@@ -256,6 +265,7 @@ func buildEquip(rows []store.InventoryRow, now time.Time) []equip {
 
 // equipQuery é o que a URL pede, já conferido.
 type equipQuery struct {
+	OS                      string // família do sistema da visão atual
 	Field, Q, Status, Order string
 	Firmware                string // Aula 21.2
 	Building                string // Aula 23.6: o prédio do patrimônio (exato)
@@ -265,6 +275,9 @@ type equipQuery struct {
 
 func parseEquipQuery(v url.Values) equipQuery {
 	q := equipQuery{Field: "todos", Order: "nome", Per: defaultPerPage, Page: 1}
+	if v.Get("so") == "windows" {
+		q.OS = "windows"
+	}
 	if f := v.Get("campo"); slices.ContainsFunc(searchFields, func(s struct{ Key, Label string }) bool { return s.Key == f }) {
 		q.Field = f
 	}
@@ -293,6 +306,9 @@ func parseEquipQuery(v url.Values) equipQuery {
 // values é a URL canônica da consulta (sem os valores de partida).
 func (q equipQuery) values() url.Values {
 	v := url.Values{}
+	if q.OS != "" {
+		v.Set("so", q.OS)
+	}
 	if q.Q != "" {
 		v.Set("q", q.Q)
 		if q.Field != "todos" {
@@ -331,8 +347,7 @@ func (q equipQuery) ipRange() (ipRange, bool) {
 	return parseIPRange(q.Q)
 }
 
-// hasFilter: a lista está filtrada (o lote só vale com filtro: nada de mover o parque inteiro
-// por engano).
+// A visão por sistema sozinha não libera um lote de aposentadoria.
 func (q equipQuery) hasFilter() bool {
 	return q.Q != "" || q.Status != "" || q.Firmware != "" || q.Building != ""
 }
@@ -386,6 +401,10 @@ func (e equip) userTexts() []string {
 // inRange: algum IPv4 da máquina está na faixa.
 func (e equip) inRange(r ipRange) bool { return slices.ContainsFunc(e.ips, r.contains) }
 
+func (q equipQuery) outsideOS(e equip) bool {
+	return q.OS != "" && e.OSFamily != q.OS
+}
+
 // filterEquip: status e busca (sem diferença de maiúsculas, em qualquer parte do texto). Na
 // busca por IP (ou em todos os campos), uma faixa (10.1.2.0/24, 10.1.2.10-50, 10.1.2.*) vale
 // pela faixa, não pelo texto.
@@ -394,6 +413,9 @@ func filterEquip(list []equip, q equipQuery) []equip {
 	rng, isRange := q.ipRange()
 	out := []equip{}
 	for _, e := range list {
+		if q.outsideOS(e) {
+			continue
+		}
 		switch q.Status {
 		case statusOnline:
 			if !e.Online {
@@ -592,9 +614,9 @@ type equipView struct {
 // equipBatch: o formulário do lote, com o filtro em campos escondidos e a contagem que o
 // admin viu (o servidor refaz o filtro e confere).
 type equipBatch struct {
-	Q, Field, Status, Firmware, Building string
-	N                                    int
-	Offline                              int // aposentar: quantas das encontradas estão offline
+	OS, Q, Field, Status, Firmware, Building string
+	N                                        int
+	Offline                                  int // aposentar: quantas das encontradas estão offline
 }
 
 // fwCard: um cartão do firmware: a contagem e o link do filtro (que mantém a busca e o status).
@@ -642,6 +664,7 @@ func pageLinks(q equipQuery, pages int) []pageLink {
 func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 	q := parseEquipQuery(r.URL.Query())
 	v := equipView{pageBase: a.base(r, "Equipamentos", "inventario"), Q: q.Q, Status: q.Status, Order: q.Order}
+	v.Sub = q.OS
 	if q.Desc {
 		v.Dir = "desc"
 	}
@@ -652,6 +675,10 @@ func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	now := a.now()
 	all := buildEquip(rows, now)
+	// Os cartões e os prédios também devem refletir o sistema selecionado.
+	if q.OS != "" {
+		all = slices.DeleteFunc(all, q.outsideOS)
+	}
 	assets, err := a.assetMap(r.Context())
 	if err != nil {
 		a.internalError(w, r, "ler o patrimônio", err)
@@ -747,7 +774,7 @@ func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if off > 0 {
-			v.Retire = &equipBatch{Q: q.Q, Field: q.Field, Status: q.Status, Firmware: q.Firmware, Building: q.Building, N: len(found), Offline: off}
+			v.Retire = &equipBatch{OS: q.OS, Q: q.Q, Field: q.Field, Status: q.Status, Firmware: q.Firmware, Building: q.Building, N: len(found), Offline: off}
 		}
 	}
 	csvQ := q

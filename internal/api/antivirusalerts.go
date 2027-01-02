@@ -317,6 +317,7 @@ type antivirusView struct {
 	Top, Tabs               []alertTab
 	Rows                    []antivirusRow
 	Open, Unacked, Waiting  int
+	Absent, Stopped         int
 	Found                   int // os do filtro ainda sem reconhecimento
 	MaxNote                 int
 	Shown, Prev, Next, Back string
@@ -389,6 +390,12 @@ func (a *api) antivirusPage(w http.ResponseWriter, r *http.Request) {
 	isOpen := make(map[string]bool, len(open))
 	for _, x := range open {
 		isOpen[x.MachineID] = true
+		switch x.Kind {
+		case store.AntivirusAbsent:
+			v.Absent++
+		case store.AntivirusStopped:
+			v.Stopped++
+		}
 		if x.AckAt == nil {
 			v.Unacked++
 		}
@@ -527,30 +534,37 @@ func init() {
 {{if .Unavailable}}<p class="aviso atencao">Esta conferência precisa do PostgreSQL.</p>
 {{else if not .Configured}}<p class="aviso atencao"><strong>Nenhum serviço de antivírus cadastrado.</strong> Informe os nomes em <a href="{{.PolicyHref}}">Shield › Política</a>, em “Serviços obrigatórios do antivírus”. O Shield não precisa estar ligado.</p>
 {{else if .Suspect}}<p class="aviso atencao"><strong>Quase todos aparecem sem os serviços.</strong> Confira se o nome está certo em <a href="{{.PolicyHref}}">Shield › Política</a> antes de ir até os computadores.</p>{{end}}
-<div class="card"><div class="card-cab"><h2>{{if .List.All}}Todos{{else}}Abertos{{end}}</h2><span class="muted">{{.Open}} abertos · {{.Unacked}} sem reconhecimento</span></div>
+{{if or .Open .Configured}}
+<ul class="kpis av-indicadores" aria-label="Situação do antivírus no parque">
+<li><a class="kpi" href="/painel/alertas/antivirus?tipo=ausente"><span class="kpi-rot">Não instalado</span><span class="kpi-val {{cor "v-vermelho" .Absent}}">{{.Absent}}</span><span class="kpi-sub">Alertas sem indícios de instalação</span></a></li>
+<li><a class="kpi" href="/painel/alertas/antivirus?tipo=parado"><span class="kpi-rot">Instalado, mas parado</span><span class="kpi-val {{cor "v-laranja" .Stopped}}">{{.Stopped}}</span><span class="kpi-sub">Alertas de serviço inativo</span></a></li>
+{{if .Configured}}<li><a class="kpi" href="#servicos-av"><span class="kpi-rot">Serviços ativos</span><span class="kpi-val {{cor "v-verde" .Fine}}">{{.Fine}}</span><span class="kpi-sub">Todos os serviços monitorados</span></a></li>
+<li><a class="kpi" href="#servicos-av"><span class="kpi-rot">Sem leitura há 48 h</span><span class="kpi-val">{{.Unread}}</span><span class="kpi-sub">Proteção desconhecida</span></a></li>{{end}}
+</ul>{{end}}
+<div class="card av-lista"><div class="card-cab"><h2>{{if .List.All}}Histórico de alertas{{else}}Alertas abertos{{end}}</h2><span class="muted">{{.Open}} abertos · {{.Unacked}} sem reconhecimento</span></div>
 <nav class="abas" aria-label="filtro dos alertas">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 <form class="busca" method="get" action="/painel/alertas/antivirus">{{if .List.All}}<input type="hidden" name="estado" value="todos">{{end}}{{with .List.Kind}}<input type="hidden" name="tipo" value="{{.}}">{{end}}<input type="search" name="busca" value="{{.List.Q}}" maxlength="100" placeholder="Computador, prédio ou sala" aria-label="buscar nos alertas"><button type="submit">Buscar</button>{{if .List.Q}} <a href="{{.Back}}">limpar</a>{{end}}</form>
-{{if .Open}}<p class="acoes"><a class="btn" href="/painel/resumo/sem-antivirus/xlsx">Baixar em Excel</a> <a class="btn" href="/painel/resumo/sem-antivirus/csv">CSV</a> <span class="muted">Todos os abertos, com tipo, modelo, prédio, sala, IP e usuário.</span></p>{{end}}
+{{if .Open}}<div class="rel-totais"><span>Exportar todos os alertas abertos <small class="muted">({{.Open}}) · sem os filtros da tela</small></span><span class="rel-formatos"><a href="/painel/resumo/sem-antivirus/xlsx" aria-label="Todos os alertas abertos em Excel">Excel</a><a href="/painel/resumo/sem-antivirus/csv" aria-label="Todos os alertas abertos em CSV">CSV</a></span></div>{{end}}
 {{if and .Support .Found (not .List.All)}}<form id="antivirus-lote" class="lote" method="post" action="/painel/alertas/antivirus/reconhecer">{{with .List.Kind}}<input type="hidden" name="tipo" value="{{.}}">{{end}}{{with .List.Q}}<input type="hidden" name="busca" value="{{.}}">{{end}}<input type="hidden" name="pagina" value="{{.List.Page}}">
 <label><input type="radio" name="quais" value="marcados" checked> os marcados na tabela</label>
 <label><input type="radio" name="quais" value="todos"> todos os {{.Found}} sem reconhecimento desta lista</label>
 <input name="nota" maxlength="{{.MaxNote}}" placeholder="nota (opcional): chamado, motivo" aria-label="nota">
 <button type="submit">Reconhecer</button></form>{{end}}
-{{if .Rows}}<div class="tabela"><table><thead><tr>{{if and .Support (not .List.All)}}<th></th>{{end}}<th>Computador</th><th>Situação</th><th>O que se viu</th><th>Desde</th><th>Estado</th></tr></thead><tbody>
+{{if .Rows}}<div class="tabela"><table><thead><tr>{{if and .Support (not .List.All)}}<th></th>{{end}}<th>Computador</th><th>Situação</th><th>Evidência</th><th>Desde</th><th>Estado</th></tr></thead><tbody>
 {{range .Rows}}<tr>{{if and $.Support (not $.List.All)}}<td>{{if .CanAck}}<input type="checkbox" name="alerta" value="{{.ID}}" form="antivirus-lote" aria-label="marcar {{.Name}}">{{end}}</td>{{end}}<td class="nowrap"><a href="/painel/maquinas/{{.MachineID}}?aba=seguranca">{{.Name}}</a>{{with .Place}}<div class="muted nota">{{.}}</div>{{end}}</td>
 <td><span class="nivel-{{.Level}}">{{.Kind}}</span></td><td>{{.Detail}}</td><td class="nowrap">{{.Since}}<div class="muted nota">visto em {{.Read}}</div></td><td><span class="nivel-{{.StateLevel}}">{{.State}}</span>{{with .Ack}}<br><span class="muted">{{.}}</span>{{end}}</td></tr>
 {{end}}</tbody></table></div>
 {{if .Shown}}<nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>{{end}}
 {{else if .List.Q}}<p class="vazio"><strong>Nenhum alerta com “{{.List.Q}}”.</strong> <a href="{{.Back}}">Ver todos</a></p>
-{{else if .Configured}}<p class="vazio"><strong>Nenhum alerta aqui.</strong> Em {{.Fine}} computador(es), todos os serviços cadastrados estão rodando.</p>{{end}}
+{{else if .Configured}}<p class="vazio"><strong>Nenhum alerta aqui.</strong> Consulte os serviços monitorados para conferir a cobertura.</p>{{end}}
 </div>
-{{if .Configured}}<div class="card"><h2>O que é conferido</h2><dl class="dados">
+{{if .Configured}}<div class="card" id="servicos-av"><div class="card-cab"><h2>Serviços monitorados</h2><a href="{{.PolicyHref}}">Ver política</a></div><dl class="dados">
 {{range .Services}}<dt>{{.System}}</dt><dd>{{.Names}}</dd>{{end}}
 <dt>Com todos rodando</dt><dd>{{.Fine}}</dd>
 {{if .Waiting}}<dt>À espera da segunda leitura</dt><dd>{{.Waiting}} <span class="muted">O alerta abre se, 30 minutos depois, os serviços continuarem parados: quem acabou de ligar não entra.</span></dd>{{end}}
 <dt>Sem leitura há 48 h</dt><dd>{{.Unread}} <span class="muted">Desligados, sem contato ou com o agente antigo: não dá para dizer.</span></dd>
 {{with .NoList}}<dt>Sem serviço cadastrado</dt><dd>{{.}}</dd>{{end}}
 {{if .Excused}}<dt>Com exceção no Shield</dt><dd>{{.Excused}}</dd>{{end}}</dl>
-<p class="muted">O alerta fecha sozinho quando os serviços voltam a rodar. Os nomes vêm de <a href="{{.PolicyHref}}">Shield › Política</a>.</p></div>{{end}}
+<p class="muted">Quando todos os serviços voltam a funcionar, o alerta é encerrado automaticamente.</p></div>{{end}}
 {{template "fim" .}}`))
 }

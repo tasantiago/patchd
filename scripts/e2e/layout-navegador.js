@@ -48,23 +48,28 @@ async function open(page, base, p) {
           await page.locator('.hamb').click();
           if (width === 390) {
             await sidebar.waitFor({ state: 'visible' });
+          } else {
+            // Recolhido, o menu sinaliza pendências no ícone. Ao expandir, cada
+            // contador precisa ter nome e destino próprios.
+            const updates = sidebar.locator('a[title="Atualizações"]');
+            const marked = await updates.evaluate(link => {
+              const dot = getComputedStyle(link, '::after');
+              return dot.content !== 'none' && parseFloat(dot.width) > 0 && parseFloat(dot.height) > 0;
+            });
+            if (!marked) problems.push('faltou o indicador de atualizações no menu recolhido');
+            await page.locator('.hamb').click();
+          }
+          const separated = await sidebar.locator('.nav-pendencias a').evaluateAll(links => {
+            if (links.length !== 2) return false;
+            const [sources, installers] = links;
+            if (!sources.href.includes('aba=fontes') || !installers.href.includes('instalador=pendentes')) return false;
+            const [a, b] = links.map(link => link.querySelector('.cont').getBoundingClientRect());
+            return a.height > 0 && b.height > 0 && a.bottom <= b.top && links.every(link => link.scrollWidth <= link.clientWidth);
+          });
+          if (!separated) problems.push(width + 'px: contadores de atualizações sem destino, ocultos ou sobrepostos');
+          if (width === 390) {
             await page.locator('.fechar-menu').click();
             await sidebar.waitFor({ state: 'hidden' });
-          } else {
-            // Simula as duas pendências mesmo sem catálogo de terceiros no servidor de teste.
-            const updates = sidebar.locator('a[title="Atualizações"]');
-            const separated = await updates.evaluate(link => {
-              for (const count of ['123', '45'].slice(link.querySelectorAll('.cont').length)) {
-                const badge = document.createElement('span');
-                badge.className = 'cont';
-                badge.textContent = count;
-                link.append(badge);
-              }
-              const [a, b] = [...link.querySelectorAll('.cont')].map(el => el.getBoundingClientRect());
-              return a.height > 0 && b.height > 0 && a.bottom <= b.top;
-            });
-            if (!separated) problems.push('contadores ocultos ou sobrepostos no menu recolhido');
-            await page.locator('.hamb').click();
           }
           await page.locator('.dash-personalizar summary').click();
           await page.locator('.dash-personalizar form').waitFor({ state: 'visible' });

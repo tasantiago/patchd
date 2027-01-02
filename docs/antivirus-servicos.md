@@ -21,6 +21,13 @@ Windows Server): [seguranca-dispositivos.md](seguranca-dispositivos.md).
 
 ## O alerta: computadores sem antivírus
 
+Em **Visão geral › Alertas › Antivírus**, os cartões **Não instalado** e
+**Instalado, mas parado** abrem os alertas de cada tipo. Os cartões **Serviços
+ativos** e **Sem leitura há 48 h** levam aos detalhes da conferência. Uma leitura
+ausente deixa a proteção desconhecida. Os arquivos Excel e CSV dessa tela
+incluem todos os alertas abertos, mesmo quando a lista está filtrada.
+
+
 **Alertas › Antivírus** lista os computadores em que algum dos serviços cadastrados não está rodando. Basta ter os nomes na política: o Shield
 e o critério podem continuar desligados. O servidor confere a cada 5 minutos, com o que os agentes já mandam.
 

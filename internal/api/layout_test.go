@@ -123,7 +123,7 @@ func TestContadoresDoMenu(t *testing.T) {
 	for _, tr := range []string{
 		`<span class="rot">Pedidos de software</span><span class="cont" title="pedidos e sugestões aguardando a TI">2</span>`,
 		`<span class="rot">Campanhas</span><span class="cont" title="campanhas pausadas">1</span>`,
-		`<span class="rot">Atualizações</span><span class="cont" title="1 máquina com a fonte de busca falhando">1</span>`,
+		`<a href="/painel/patch?aba=fontes">Falhas na busca<span class="cont" title="1 máquina com a fonte de busca falhando">1</span></a>`,
 	} {
 		if !strings.Contains(b, tr) {
 			t.Errorf("faltou %q", tr)

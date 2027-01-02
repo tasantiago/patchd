@@ -36,7 +36,7 @@ func (a *api) equipRetireAction(w http.ResponseWriter, r *http.Request, s panel.
 		}
 		http.Redirect(w, r, to+sep+extra, http.StatusSeeOther)
 	}
-	if !q.hasFilter() {
+	if !q.hasFilter() || r.PostFormValue("so") != q.OS {
 		back("erro=lote-filtro")
 		return
 	}

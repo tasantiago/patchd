@@ -32,6 +32,7 @@ type labelItem struct {
 type labelsView struct {
 	pageBase
 	Items         []labelItem
+	TooLong       bool
 	Found, Sheets int
 	Shown         string
 	Prev, Next    string
@@ -72,6 +73,7 @@ func (a *api) labelsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		list, v.Back = all[i:i+1], machinePath(id)
 	} else {
+		v.Sub = q.OS
 		list = filterEquip(all, q)
 		back := q
 		back.Page = 1
@@ -104,7 +106,13 @@ func (a *api) labelsPage(w http.ResponseWriter, r *http.Request) {
 	address, announced := a.panelAddress(r)
 	v.Address, v.NoAddress = address, !announced
 	for _, e := range list {
-		item, err := label(address+machinePath(e.ID), cmp.Or(e.Name, short(e.ID)), e.Asset.Tombo, e.localText())
+		target := address + machinePath(e.ID)
+		if len(target) > qr.MaxBytes {
+			v.TooLong = true
+			v.Items = nil
+			break
+		}
+		item, err := label(target, cmp.Or(e.Name, short(e.ID)), e.Asset.Tombo, e.localText())
 		if err != nil {
 			a.internalError(w, r, "montar o QR da etiqueta", err)
 			return
@@ -152,7 +160,13 @@ func (a *api) provisionLabelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Address, v.NoAddress, v.Sheets = address, !announced, (len(list)+labelsPerSheet-1)/labelsPerSheet
 	for _, o := range list {
-		item, err := label(address+provisionPath(o.ID), o.Hostname, o.Tombo, provisionPlace(o))
+		target := address + provisionPath(o.ID)
+		if len(target) > qr.MaxBytes {
+			v.TooLong = true
+			v.Items = nil
+			break
+		}
+		item, err := label(target, o.Hostname, o.Tombo, provisionPlace(o))
 		if err != nil {
 			a.internalError(w, r, "montar o QR da etiqueta", err)
 			return
@@ -186,10 +200,11 @@ const labelsCSS = `
 func init() {
 	template.Must(pages.New("etiquetas").Parse(`{{template "topo" .}}
 <div><h1>Etiquetas</h1>
+{{if .TooLong}}<p class="aviso atencao" role="alert"><strong>O endereço completo não cabe no QR Code.</strong> A página de etiquetas precisa de um endereço público mais curto. Confira <code>PATCHD_PUBLIC_URL</code> com a administração do servidor.</p><a class="btn" href="{{.Back}}">Voltar</a>{{else}}
 <p class="muted">{{if .Bench}}Cole no gabinete, ainda na bancada: a câmera do celular abre a ficha do computador, com o que falta nele, e depois da entrega o nome continua servindo ao telefone.{{else}}Cole no gabinete ou no monitor: a pessoa lê o nome ao telefone, e a câmera do celular abre a página do computador no painel.{{end}} Para imprimir, use Ctrl+P (⌘P no Mac), papel A4, sem margens extras.</p>
 {{if .NoAddress}}<p class="aviso atencao">O servidor não tem endereço HTTPS configurado (PATCHD_PUBLIC_URL). O QR leva a <code>{{.Address}}</code>, o endereço que você está usando agora: confira se o celular chega nele.</p>{{end}}
 <div class="card"><div class="card-cab"><h2>{{.Found}} etiqueta(s){{if .Shown}} <span class="muted">({{.Shown}})</span>{{end}}</h2><span class="grupo-btn">{{if .Prev}}<a class="btn" href="{{.Prev}}">‹ anteriores</a>{{end}}{{if .Next}}<a class="btn" href="{{.Next}}">próximas ›</a>{{end}}<a class="btn" href="{{.Back}}">Voltar</a></span></div>
-<p class="muted">{{if .Items}}{{.Sheets}} folha(s) A4 nesta página, 24 por folha, {{if .Bench}}da ficha mais nova para a mais antiga{{else}}na ordem de prédio e sala{{end}}.{{else}}Nenhum computador {{if .Bench}}com ficha aberta{{else}}com este filtro{{end}}.{{end}}</p></div></div>
+<p class="muted">{{if .Items}}{{.Sheets}} folha(s) A4 nesta página, 24 por folha, {{if .Bench}}da ficha mais nova para a mais antiga{{else}}na ordem de prédio e sala{{end}}.{{else}}Nenhum computador {{if .Bench}}com ficha aberta{{else}}com este filtro{{end}}.{{end}}</p></div>{{end}}</div>
 {{if .Items}}<ul class="etiquetas">{{range .Items}}<li class="etiqueta">{{.QR}}<div><b{{if .Long}} class="longo"{{end}}>{{.Name}}</b>{{if .Tombo}}Tombo {{.Tombo}}<br>{{end}}{{if .Local}}<span class="muted onde">{{.Local}}</span>{{end}}<span class="muted">Precisou de ajuda? Diga este nome.</span></div></li>{{end}}</ul>{{end}}
 {{template "fim" .}}`))
 }
